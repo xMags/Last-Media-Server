@@ -5,6 +5,7 @@ import type { Db } from '../db/client.js'
 import { linkedServices } from '../db/schema.js'
 import type { Logger } from '../log.js'
 import { AnswerCache, type FetchLike, LinkError, type LinkRequest, type Resolve, TtlCache, fetchJson, isHomeService, openAnswer } from './http.js'
+import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, parseSongAddress, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
 import { type MediaRequest, mediaRequestHeaders, relayCover, relayMedia, relaySubtitle } from './relay.js'
 import { type RelayTarget, type RelayViewer, relayAnswer, relayStreams, relaySubtitles, withoutEmbeddedStreams } from './relayLinks.js'
 
@@ -13,8 +14,22 @@ export const LINK_TOKEN_PURPOSE = 'link-token'
 export type Viewer = Pick<RelayViewer, 'origin' | 'keyPublicId'>
 /** How long a linked service gets to start sending a song or video, or to send a whole cover or subtitle. */
 const MEDIA_TIMEOUT_MS = 30_000
+/** How a music add-on answers when it has nothing for a request, which is no fault of its own. */
+const MUSIC_ADDON_MISSES = [400, 404]
 
 export type LinkRow = typeof linkedServices.$inferSelect
+
+/** What an address turned out to serve, as it is saved. */
+export interface FoundService {
+  kind: LinkRow['kind']
+  base: string
+  name: string
+  /** The key it is asked with; null for a video add-on, whose key is part of its address. */
+  token: string | null
+  /** Null for a provider, which has none. */
+  manifest: AddonManifest | MusicAddonManifest | null
+  onHomeNetwork: boolean
+}
 
 // ---- What we accept from other services ----------------------------------
 
@@ -192,6 +207,12 @@ export function addonBase(input: string): string {
   return input.trim().replace(/\/manifest\.json$/i, '').replace(/\/+$/, '')
 }
 
+/** What a music add-on says about itself; null for any other service. Music providers have no manifest. */
+export function musicAddonManifest(link: Pick<LinkRow, 'kind' | 'manifest'>): MusicAddonManifest | null {
+  if (link.kind !== 'provider' || !link.manifest) return null
+  return MusicAddonManifest.safeParse(JSON.parse(link.manifest)).data ?? null
+}
+
 // ---- The service -----------------------------------------------------------
 
 export interface LinkDeps {
@@ -229,7 +250,7 @@ export class LinkedServices {
   }
 
   /**
-   * Fetches the manifest of any enabled add-on that has none stored yet (the built-in
+   * Fetches the manifest of any enabled video add-on that has none stored yet (the built-in
    * ones are added before the server has been online). Each is retried at most every
    * ten minutes, so an add-on that is down costs nothing between tries. With `all`
    * (once at start), every enabled add-on's manifest is fetched again, so a new
@@ -237,12 +258,13 @@ export class LinkedServices {
    */
   async fillManifests(opts: { all?: boolean } = {}): Promise<void> {
     const now = this.deps.now().getTime()
-    const missing = this.enabled('addon').filter((l) => (opts.all || !l.manifest) && now - (this.manifestTries.get(l.id) ?? 0) > 10 * 60 * 1000)
+    const addons = [...this.enabled('addon'), ...this.enabled('provider').filter(musicAddonManifest)]
+    const missing = addons.filter((l) => (opts.all || !l.manifest) && now - (this.manifestTries.get(l.id) ?? 0) > 10 * 60 * 1000)
     await Promise.all(
       missing.map(async (link) => {
         this.manifestTries.set(link.id, now)
         try {
-          const { manifest } = await this.probeAddon(link.url, link)
+          const { manifest } = await this.probeAgain(link)
           this.deps.db.update(linkedServices).set({ manifest: JSON.stringify(manifest), lastError: null, lastCheckAt: this.deps.now() }).where(eq(linkedServices.id, link.id)).run()
           this.manifestTries.delete(link.id)
         } catch (err) {
@@ -343,13 +365,20 @@ export class LinkedServices {
     return fetchJson(url, { ...req, onHomeNetwork, resolve: this.deps.resolve }, doFetch)
   }
 
-  /** Runs one request against a service, recording the outcome; failures become null, never errors for the caller. */
-  private async ask(link: LinkRow, url: string, req: LinkRequest = {}): Promise<unknown | null> {
+  /**
+   * Runs one request against a service, recording the outcome; failures become null, never errors
+   * for the caller. The statuses in `misses` aren't failures: the service just has nothing to send.
+   */
+  private async ask(link: LinkRow, url: string, req: LinkRequest = {}, misses: number[] = []): Promise<unknown | null> {
     try {
       const out = await this.fetchFrom(link, url, req)
       this.note(link, null)
       return out
     } catch (err) {
+      if (err instanceof LinkError && err.status !== undefined && misses.includes(err.status)) {
+        this.note(link, null)
+        return null
+      }
       const message = err instanceof LinkError ? err.message : 'The service could not be read.'
       this.note(link, message)
       this.deps.log.debug('Linked service failed', { name: link.name, error: message })
@@ -359,23 +388,44 @@ export class LinkedServices {
 
   // -- Checking a service before it is saved, or a saved one (`link`) again --
 
-  async probeAddon(input: string, link?: LinkRow): Promise<{ base: string; manifest: AddonManifest; onHomeNetwork: boolean }> {
+  /** Checks a linked service again, or the address or key it is about to get instead. */
+  async probeAgain(link: LinkRow, change: { url?: string; token?: string | null } = {}): Promise<FoundService> {
+    // An address the owner typed may be somewhere else now; a new key doesn't move the service.
+    const known = change.url === undefined ? link : undefined
+    const token = change.token === undefined ? this.token(link) : change.token
+    const isMusicAddon = musicAddonManifest(link) !== null
+    if (link.kind === 'provider' && !isMusicAddon) return this.probeProvider(change.url ?? link.url, token, known)
+
+    const current = isMusicAddon ? `${link.url}/${encodeURIComponent(token ?? '')}` : link.url
+    const found = await this.probeAddon(change.url ?? current, known)
+    if (found.kind !== link.kind) throw new LinkError('That is another kind of add-on. Add it as a new one.')
+    return found
+  }
+
+  /** Reads a video or a music add-on's manifest, which says which of the two it is. */
+  async probeAddon(input: string, link?: LinkRow): Promise<FoundService> {
     const base = addonBase(input)
     const { raw, onHomeNetwork } = await this.probe(base, '/manifest.json', {}, link)
+    const music = MusicAddonManifest.safeParse(raw)
+    if (music.success) {
+      const { address, key } = readMusicAddonLink(base, music.data)
+      return { kind: 'provider', base: address, name: music.data.name, token: key, manifest: music.data, onHomeNetwork }
+    }
+
     const parsed = AddonManifest.safeParse(raw)
     if (!parsed.success) throw new LinkError("That address doesn't serve an add-on manifest.")
     const serves = parsed.data.resources.some((r) => PASSED_ON.includes(typeof r === 'string' ? r : r.name))
     if (!serves) throw new LinkError('That add-on offers nothing this server can pass on.')
-    return { base, manifest: parsed.data, onHomeNetwork }
+    return { kind: 'addon', base, name: parsed.data.name, token: null, manifest: parsed.data, onHomeNetwork }
   }
 
-  async probeProvider(input: string, token: string | null, link?: LinkRow): Promise<{ base: string; name: string; onHomeNetwork: boolean }> {
+  async probeProvider(input: string, token: string | null, link?: LinkRow): Promise<FoundService> {
     const base = input.trim().replace(/\/+$/, '')
     const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
     const { raw, onHomeNetwork } = await this.probe(base, '/v1/providers', headers, link)
     const providers = (raw as { providers?: Array<{ name?: unknown }> } | null)?.providers
     const name = Array.isArray(providers) && typeof providers[0]?.name === 'string' ? providers[0].name : new URL(base).host
-    return { base, name: String(name).slice(0, 64), onHomeNetwork }
+    return { kind: 'provider', base, name: String(name).slice(0, 64), token, manifest: null, onHomeNetwork }
   }
 
   /** Asks an address what it is. Where a new one is gets decided here, for the service to be saved with. */
@@ -463,37 +513,62 @@ export class LinkedServices {
     return this.remember(link, each(ProviderTrack, (raw as { results?: unknown } | null)?.results, max))
   }
 
-  async providerSearch(q: string): Promise<Array<{ link: LinkRow; tracks: ProviderTrack[] }>> {
-    return Promise.all(
-      this.enabled('provider').map(async (link) => ({
-        link,
-        tracks: this.tracksFrom(link, await this.ask(link, `${link.url}/v1/search?q=${encodeURIComponent(q)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })),
-      })),
-    )
+  /** Asks a music add-on, whose answer comes back as a provider's; null when it has none or offers no such call. */
+  private async askMusicAddon(link: LinkRow, call: MusicAddonCall | null, timeoutMs = 10_000): Promise<unknown | null> {
+    if (!call) return null
+    const request = { ...call.request, timeoutMs, headers: this.providerHeaders(link) }
+    const answer = await this.ask(link, `${link.url}${call.path}`, request, MUSIC_ADDON_MISSES)
+    return answer === null ? null : call.read(answer)
   }
 
-  /** Linked providers to ask about a foreign link, the one it came from first. */
+  async providerSearch(q: string): Promise<Array<{ link: LinkRow; tracks: ProviderTrack[] }>> {
+    return Promise.all(this.enabled('provider').map(async (link) => ({ link, tracks: this.tracksFrom(link, await this.search(link, q)) })))
+  }
+
+  private search(link: LinkRow, q: string): Promise<unknown | null> {
+    const addon = musicAddonManifest(link)
+    if (addon) return this.askMusicAddon(link, searchCall(addon, q))
+    return this.ask(link, `${link.url}/v1/search?q=${encodeURIComponent(q)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
+  }
+
+  /**
+   * Linked music services to ask about a foreign link, the one it came from first. A music
+   * add-on's song names its add-on, and no other service knows it; any other link is for the
+   * providers, which are the ones without a manifest.
+   */
   private candidates(sourceUrl: string): LinkRow[] {
-    const links = this.enabled('provider')
+    const addonId = parseSongAddress(sourceUrl)?.addonId
+    const links = this.enabled('provider').filter((l) => musicAddonManifest(l)?.id === addonId)
     const known = this.owners.get(sourceUrl)
     return [...links.filter((l) => l.id === known), ...links.filter((l) => l.id !== known)]
   }
 
-  /** The linked provider a foreign track link belongs to, if any has been seen handing it out. */
+  /** The linked service a foreign track link belongs to: a music add-on by the link itself, a provider if it was seen handing it out. */
   owner(sourceUrl: string): LinkRow | null {
-    const known = this.owners.get(sourceUrl)
-    return this.enabled('provider').find((l) => l.id === known) ?? null
+    const [first] = this.candidates(sourceUrl)
+    if (!first) return null
+    return parseSongAddress(sourceUrl) || this.owners.get(sourceUrl) === first.id ? first : null
   }
 
   async providerRelated(sourceUrl: string): Promise<{ link: LinkRow; tracks: ProviderTrack[] } | null> {
     const link = this.owner(sourceUrl)
     if (!link) return null
+    const addon = musicAddonManifest(link)
+    const song = parseSongAddress(sourceUrl)
+    if (addon && song) return { link, tracks: this.tracksFrom(link, await this.askMusicAddon(link, radioCall(addon, song.songId))) }
+
     const raw = await this.ask(link, `${link.url}/v1/related?sourceUrl=${encodeURIComponent(sourceUrl)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
     return { link, tracks: this.tracksFrom(link, raw) }
   }
 
-  /** Asks the provider the link came from, then the others, until one knows it. */
+  /** Asks the provider the link came from, then the others, until one knows it. A music add-on's song needs no asking. */
   async providerResolve(sourceUrl: string): Promise<{ link: LinkRow; track: ProviderTrack | null; streamUrl: string | null } | null> {
+    const song = parseSongAddress(sourceUrl)
+    if (song) {
+      const link = this.owner(sourceUrl)
+      return link && { link, track: null, streamUrl: `${link.url}/v1/stream/${song.songId}` }
+    }
+
     for (const link of this.candidates(sourceUrl)) {
       const raw = (await this.ask(link, `${link.url}/v1/resolve`, { method: 'POST', body: { url: sourceUrl }, timeoutMs: 10_000, headers: this.providerHeaders(link) })) as {
         result?: unknown
@@ -512,7 +587,10 @@ export class LinkedServices {
 
   async providerImport(url: string): Promise<{ link: LinkRow; tracks: ProviderTrack[] } | null> {
     for (const link of this.enabled('provider')) {
-      const raw = await this.ask(link, `${link.url}/v1/import-album`, { method: 'POST', body: { url }, timeoutMs: 15_000, headers: this.providerHeaders(link) })
+      const addon = musicAddonManifest(link)
+      const raw = addon
+        ? await this.askMusicAddon(link, importCall(addon, url), 15_000)
+        : await this.ask(link, `${link.url}/v1/import-album`, { method: 'POST', body: { url }, timeoutMs: 15_000, headers: this.providerHeaders(link) })
       const tracks = this.tracksFrom(link, raw, 1000)
       if (tracks.length) return { link, tracks }
     }
@@ -522,6 +600,10 @@ export class LinkedServices {
   async providerLyrics(sourceUrl: string, query: string): Promise<unknown | null> {
     const link = this.owner(sourceUrl)
     if (!link) return null
+    const addon = musicAddonManifest(link)
+    const song = parseSongAddress(sourceUrl)
+    if (addon && song) return this.askMusicAddon(link, lyricsCall(addon, song.songId, new URLSearchParams(query)))
+
     return this.ask(link, `${link.url}/v1/lyrics?${query}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
   }
 

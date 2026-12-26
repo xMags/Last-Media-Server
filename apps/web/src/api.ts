@@ -118,7 +118,7 @@ export interface LinkedService {
   /** The logo to show: the owner's choice, else the add-on's own; null when there is neither. */
   logo: string | null
   customLogo: boolean
-  /** Add-ons: what the manifest says about it; null for providers or before it was read. */
+  /** Add-ons, for video or music: what the manifest says about it; null for music providers or before it was read. */
   addon: {
     version: string | null
     description: string | null

@@ -16,6 +16,9 @@ const STATUS: Record<LinkedService['status'], { label: string; tone: string }> =
 const OFFERS: Record<string, string> = { catalog: 'Catalogs', meta: 'Details', stream: 'Streams', subtitles: 'Subtitles' }
 const TYPES: Record<string, string> = { movie: 'Films', series: 'Series', channel: 'Channels', tv: 'Live TV' }
 
+/** True for every add-on; only a music provider, which has no manifest, takes its key apart from its address. */
+const keepsKeyInAddress = (l: LinkedService) => l.kind === 'addon' || l.addon !== null
+
 const offers = (l: LinkedService) => (l.addon?.resources ?? []).map((r) => OFFERS[r]).filter(Boolean)
 const typeNames = (types: string[]) => types.map((t) => TYPES[t] ?? t)
 
@@ -67,14 +70,14 @@ function LinkDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       </>}
     >
       <form className="form" onSubmit={submit}>
-        <Field label="Address" hint="A video add-on's manifest address, or the address of a music provider server.">
+        <Field label="Address" hint="The link an add-on gave you, or the address of a music provider.">
           <input className="input mono" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/manifest.json" maxLength={2048} required autoFocus />
         </Field>
-        <Field label="Key" hint="Only if the service asks for one. Apps are sent to the service with this key, so anyone you give a key to can see it: use one made for sharing.">
+        <Field label="Key" hint="Only for a music provider that asks for one. An add-on's link already has its key.">
           <input className="input mono" type="password" value={token} onChange={(e) => setToken(e.target.value)} maxLength={1024} autoComplete="off" />
         </Field>
         <div className="muted">
-          The server checks the address before saving it. A music provider's key is stored encrypted, but apps playing its music are sent to it with that key, so anyone with a key to this server can see it.
+          The server checks the address before saving it. Keys for music are stored encrypted, and apps never see them.
         </div>
         {error && <div className="notice error" role="alert">{error}</div>}
       </form>
@@ -207,7 +210,7 @@ export function LinkedPage() {
 
   const groups: Array<{ kind: LinkedService['kind']; title: string; hint: string }> = [
     { kind: 'addon', title: 'Video add-ons', hint: 'Asked in this order. Their catalogues appear as rows in Halo in the same order.' },
-    { kind: 'provider', title: 'Music providers', hint: 'Their songs appear in Last Music Player next to yours.' },
+    { kind: 'provider', title: 'Music add-ons', hint: 'Their songs appear in Last Music Player next to yours.' },
   ]
 
   return (
@@ -220,7 +223,7 @@ export function LinkedPage() {
       {(links.error || error) && <div className="notice error" role="alert">{links.error ?? error}</div>}
 
       {list && list.length === 0 && (
-        <section className="box"><div className="empty">No add-ons yet. Add a video add-on to pass its catalogues, details, streams and subtitles on to Halo, or a music provider to add its songs to Last Music Player.</div></section>
+        <section className="box"><div className="empty">No add-ons yet. Add a video add-on to pass its catalogues, details, streams and subtitles on to Halo, or a music add-on to add its songs to Last Music Player.</div></section>
       )}
 
       {list && groups.map(({ kind, title, hint }) => {
@@ -242,9 +245,9 @@ export function LinkedPage() {
   )
 }
 
-/** Changes the address (add-ons, after changing their settings) or the key (music providers). The server checks it first. */
+/** Changes the address (add-ons, whose key is part of it) or the key (music providers). The server checks it first. */
 function ChangeDialog({ link, onClose, onSaved }: { link: LinkedServiceDetail; onClose: () => void; onSaved: () => void }) {
-  const addon = link.kind === 'addon'
+  const addon = keepsKeyInAddress(link)
   const [url, setUrl] = useState('')
   const [token, setToken] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -414,7 +417,7 @@ export function LinkedDetailPage({ id }: { id: string }) {
         <Logo src={link.logo} kind={link.kind} size={64} />
         <div className="svc-head-text">
           <h1>{link.name}</h1>
-          <span className="svc-meta">{[addon ? 'Video add-on' : 'Music provider', facts?.version && `Version ${facts.version}`].filter(Boolean).join(' · ')}</span>
+          <span className="svc-meta">{[addon ? 'Video add-on' : 'Music add-on', facts?.version && `Version ${facts.version}`].filter(Boolean).join(' · ')}</span>
         </div>
         <StatusChip link={link} />
       </header>
@@ -442,7 +445,7 @@ export function LinkedDetailPage({ id }: { id: string }) {
             {link.configureUrl && (
               <a className="btn" href={link.configureUrl} target="_blank" rel="noopener noreferrer"><I.External size={14} />Configure</a>
             )}
-            <button type="button" className="btn" onClick={() => setChanging(true)}>{addon ? 'Change address' : 'Change'}</button>
+            <button type="button" className="btn" onClick={() => setChanging(true)}>{keepsKeyInAddress(link) ? 'Change address' : 'Change'}</button>
           </span>
         </Setting>
       </section>

@@ -140,7 +140,11 @@ export async function isHomeService(url: string, resolve: Resolve = systemResolv
 }
 
 export class LinkError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The HTTP status, when the service did answer. */
+    readonly status?: number,
+  ) {
     super(message)
   }
 }
@@ -167,8 +171,8 @@ export type FetchLike = typeof fetch
 /** A linked service's answer to a request, as JSON; one deadline covers all of it. */
 export async function fetchJson(url: string, req: LinkRequest = {}, doFetch?: FetchLike): Promise<unknown> {
   const res = await openAnswer(url, { ...req, signal: AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS) }, doFetch)
-  if (res.status === 401 || res.status === 403) throw new LinkError('The service refused the key.')
-  if (!res.ok) throw new LinkError(`The service answered with HTTP ${res.status}.`)
+  if (res.status === 401 || res.status === 403) throw new LinkError('The service refused the key.', res.status)
+  if (!res.ok) throw new LinkError(`The service answered with HTTP ${res.status}.`, res.status)
   const answer = await readAnswer(res, req.maxBytes ?? DEFAULT_MAX_BYTES)
   try {
     return JSON.parse(answer.toString('utf8'))

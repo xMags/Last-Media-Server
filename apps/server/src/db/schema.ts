@@ -334,11 +334,11 @@ export const linkedServices = sqliteTable('linked_services', {
   publicId: text('public_id').notNull().unique(),
   kind: text('kind', { enum: LINK_KINDS }).notNull(),
   name: text('name').notNull(),
-  /** Add-ons: the base address (manifest address without /manifest.json). Providers: the base address. */
+  /** Video add-ons: the base address (manifest address without /manifest.json). Music providers and add-ons: the base address, without a key. */
   url: text('url').notNull(),
-  /** A provider's key, encrypted with the server secret; null when the service needs none. */
+  /** A music provider's or add-on's key, encrypted with the server secret; null when the service needs none. */
   tokenEnc: text('token_enc'),
-  /** Add-ons: the manifest's types, resources and id prefixes, as JSON, to know what to ask it for. */
+  /** Add-ons: the manifest as JSON, to know what to ask it for. A provider with one is a music add-on (links/musicAddon.ts). */
   manifest: text('manifest'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   /** The owner's order within a kind: the order services are asked in and shown to apps. */

@@ -8,7 +8,8 @@ import { linkedServices } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
 import { LinkError } from '../links/http.js'
-import { AddonManifest, LINK_TOKEN_PURPOSE, addonBase } from '../links/service.js'
+import { musicAddonLogo } from '../links/musicAddon.js'
+import { AddonManifest, type FoundService, LINK_TOKEN_PURPOSE, musicAddonManifest } from '../links/service.js'
 import { requireOwner } from './middleware.js'
 
 const MAX_LINKS = 20
@@ -70,6 +71,11 @@ export function maskAddress(url: string): string {
 
 /** What the console shows of an add-on's manifest: what it is and what it offers. */
 function addonFacts(row: LinkRow) {
+  const music = musicAddonManifest(row)
+  if (music) {
+    const logo = musicAddonLogo(row.url, music)
+    return { version: music.version ?? null, description: null, logo, types: [], resources: [], catalogs: [], configurable: false }
+  }
   if (row.kind !== 'addon' || !row.manifest) return null
   let m: AddonManifest
   try {
@@ -122,11 +128,10 @@ export function linkRoutes(deps: AppDeps) {
     return row
   }
 
-  /** Works out what the address serves: an add-on manifest, or a music provider. */
-  const probe = async (body: z.infer<typeof CreateBody>) => {
-    const token = body.token || null
-    const tryAddon = async () => ({ kind: 'addon' as const, ...(await deps.links.probeAddon(body.url)) })
-    const tryProvider = async () => ({ kind: 'provider' as const, ...(await deps.links.probeProvider(body.url, token)), manifest: null })
+  /** Works out what the address serves: a video or music add-on's manifest, or a music provider. */
+  const probe = async (body: z.infer<typeof CreateBody>): Promise<FoundService> => {
+    const tryAddon = () => deps.links.probeAddon(body.url)
+    const tryProvider = () => deps.links.probeProvider(body.url, body.token || null)
     if (body.kind === 'addon') return tryAddon()
     if (body.kind === 'provider') return tryProvider()
     if (/\/manifest\.json$/i.test(body.url)) return tryAddon()
@@ -182,14 +187,14 @@ export function linkRoutes(deps: AppDeps) {
     const body = await readJson(c, CreateBody)
     const total = db.select({ n: count() }).from(linkedServices).get()?.n ?? 0
     if (total >= MAX_LINKS) throw new ApiError(409, 'too_many', `A server can link up to ${MAX_LINKS} services.`)
-    let found: Awaited<ReturnType<typeof probe>>
+    let found: FoundService
     try {
       found = await probe(body)
     } catch (err) {
       if (err instanceof LinkError) throw new ApiError(422, 'link_failed', err.message)
       throw err
     }
-    const name = body.name ?? (found.kind === 'addon' ? found.manifest.name : found.name)
+    const name = body.name ?? found.name
     // New services go last in their kind.
     const last = db.select({ n: max(linkedServices.position) }).from(linkedServices).where(eq(linkedServices.kind, found.kind)).get()?.n
     try {
@@ -199,9 +204,8 @@ export function linkRoutes(deps: AppDeps) {
           publicId: newPublicId(),
           kind: found.kind,
           name: name.slice(0, 64),
-          url: found.kind === 'addon' ? addonBase(found.base) : found.base,
-          // Add-ons carry any key in their address; only providers keep a separate one.
-          tokenEnc: found.kind === 'provider' && body.token ? sealText(deps.secret, LINK_TOKEN_PURPOSE, body.token) : null,
+          url: found.base,
+          tokenEnc: found.token ? sealText(deps.secret, LINK_TOKEN_PURPOSE, found.token) : null,
           manifest: found.manifest ? JSON.stringify(found.manifest) : null,
           enabled: true,
           onHomeNetwork: found.onHomeNetwork,
@@ -236,26 +240,17 @@ export function linkRoutes(deps: AppDeps) {
       changes.relayed = body.relayed
     }
     if (body.token !== undefined) {
-      if (row.kind !== 'provider') throw new ApiError(400, 'not_a_provider', "An add-on's key is part of its address. Change the address instead.")
-      changes.tokenEnc = body.token ? sealText(deps.secret, LINK_TOKEN_PURPOSE, body.token) : null
+      const hasOwnKey = row.kind === 'provider' && !musicAddonManifest(row)
+      if (!hasOwnKey) throw new ApiError(400, 'not_a_provider', "An add-on's key is part of its address. Change the address instead.")
     }
     // A new address, or a new key, is checked before it's saved: it must still be the same kind of service and answer.
     if (body.url !== undefined || body.token !== undefined) {
-      const url = body.url ?? row.url
-      // An address the owner typed may be somewhere else now; a new key doesn't move the service.
-      const link = body.url === undefined ? row : undefined
       try {
-        if (row.kind === 'addon') {
-          const { base, manifest, onHomeNetwork } = await deps.links.probeAddon(url, link)
-          changes.url = addonBase(base)
-          changes.manifest = JSON.stringify(manifest)
-          changes.onHomeNetwork = onHomeNetwork
-        } else {
-          const token = body.token !== undefined ? body.token || null : deps.links.token(row)
-          const { base, onHomeNetwork } = await deps.links.probeProvider(url, token, link)
-          changes.url = base
-          changes.onHomeNetwork = onHomeNetwork
-        }
+        const found = await deps.links.probeAgain(row, { url: body.url, ...(body.token !== undefined && { token: body.token || null }) })
+        changes.url = found.base
+        changes.tokenEnc = found.token ? sealText(deps.secret, LINK_TOKEN_PURPOSE, found.token) : null
+        changes.manifest = found.manifest ? JSON.stringify(found.manifest) : null
+        changes.onHomeNetwork = found.onHomeNetwork
       } catch (err) {
         if (err instanceof LinkError) throw new ApiError(422, 'link_failed', err.message)
         throw err
@@ -279,8 +274,8 @@ export function linkRoutes(deps: AppDeps) {
     let lastError: string | null = null
     let manifest = row.manifest
     try {
-      if (row.kind === 'addon') manifest = JSON.stringify((await deps.links.probeAddon(row.url, row)).manifest)
-      else await deps.links.probeProvider(row.url, deps.links.token(row), row)
+      const found = await deps.links.probeAgain(row)
+      manifest = found.manifest ? JSON.stringify(found.manifest) : null
     } catch (err) {
       lastError = err instanceof LinkError ? err.message : 'The service could not be read.'
     }
