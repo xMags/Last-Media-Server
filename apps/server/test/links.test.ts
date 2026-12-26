@@ -76,7 +76,7 @@ describe('linking services', () => {
     const link = await (await s.request('/api/links', { body: { url: `${ADDON}/manifest.json` }, cookie })).json()
     expect(link.addon).toEqual({
       version: '1.0.0', description: 'Films from the family archive.', logo: 'https://addon.test/logo.png', types: ['movie'],
-      resources: ['stream', 'catalog'], catalogs: [{ type: 'movie', name: 'New arrivals' }], configurable: true,
+      resources: ['stream', 'catalog'], abilities: [], catalogs: [{ type: 'movie', name: 'New arrivals' }], configurable: true,
     })
     expect(await (await s.request(`/api/links/${link.id}`, { cookie })).json()).toMatchObject({ name: 'Family Archive', configureUrl: `${ADDON}/configure` })
     expect(JSON.stringify(await (await s.request('/api/links', { cookie })).json())).not.toContain(CONFIG)

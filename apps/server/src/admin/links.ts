@@ -74,7 +74,7 @@ function addonFacts(row: LinkRow) {
   const music = musicAddonManifest(row)
   if (music) {
     const logo = musicAddonLogo(row.url, music)
-    return { version: music.version ?? null, description: null, logo, types: [], resources: [], catalogs: [], configurable: false }
+    return { version: music.version ?? null, description: null, logo, types: [], resources: [], abilities: music.capabilities, catalogs: [], configurable: false }
   }
   if (row.kind !== 'addon' || !row.manifest) return null
   let m: AddonManifest
@@ -89,6 +89,7 @@ function addonFacts(row: LinkRow) {
     logo: m.logo ?? null,
     types: m.types,
     resources: [...new Set(m.resources.map((r) => (typeof r === 'string' ? r : r.name)))],
+    abilities: [],
     catalogs: m.catalogs.map((c) => ({ type: c.type, name: c.name ?? c.id })),
     configurable: m.behaviorHints?.configurable === true || m.behaviorHints?.configurationRequired === true,
   }
@@ -232,7 +233,8 @@ export function linkRoutes(deps: AppDeps) {
     if (body.enabled !== undefined) changes.enabled = body.enabled
     if (body.logo !== undefined) changes.logoUrl = body.logo || null
     if (body.hideCatalogs !== undefined) {
-      if (row.kind !== 'addon') throw new ApiError(400, 'not_an_addon', 'Only video add-ons have catalogues.')
+      const hasCatalogs = row.kind === 'addon' || musicAddonManifest(row) !== null
+      if (!hasCatalogs) throw new ApiError(400, 'not_an_addon', 'Only add-ons have rows on Home.')
       changes.hideCatalogs = body.hideCatalogs
     }
     if (body.relayed !== undefined) {

@@ -4,6 +4,7 @@ import { formatWhen } from '../format'
 import * as I from '../icons'
 import { Link, navigate } from '../router'
 import { Confirm, Dialog, Field, Setting, useData } from '../ui'
+import { MusicCountrySetting } from './MusicCountrySetting'
 
 const STATUS: Record<LinkedService['status'], { label: string; tone: string }> = {
   online: { label: 'Online', tone: 'ok' },
@@ -14,12 +15,27 @@ const STATUS: Record<LinkedService['status'], { label: string; tone: string }> =
 
 /** What an add-on's resources and types are called in the console. */
 const OFFERS: Record<string, string> = { catalog: 'Catalogs', meta: 'Details', stream: 'Streams', subtitles: 'Subtitles' }
+/** The same for what a music add-on can do, in the order shown. */
+const MUSIC_OFFERS: Record<string, string> = {
+  search: 'Search',
+  pages: 'Artists, albums and playlists',
+  home: 'Home rows',
+  moods: 'Moods and genres',
+  podcasts: 'Podcasts',
+  stations: 'Live radio',
+  radio: 'Similar songs',
+  lyrics: 'Lyrics',
+  import: 'Playlist import',
+}
+/** The abilities that come with rows of their own on Home. */
+const HOME_ABILITIES = ['home', 'moods', 'podcasts', 'stations']
 const TYPES: Record<string, string> = { movie: 'Films', series: 'Series', channel: 'Channels', tv: 'Live TV' }
 
 /** True for every add-on; only a music provider, which has no manifest, takes its key apart from its address. */
 const keepsKeyInAddress = (l: LinkedService) => l.kind === 'addon' || l.addon !== null
 
 const offers = (l: LinkedService) => (l.addon?.resources ?? []).map((r) => OFFERS[r]).filter(Boolean)
+const musicOffers = (abilities: string[]) => Object.keys(MUSIC_OFFERS).filter((ability) => abilities.includes(ability)).map((ability) => MUSIC_OFFERS[ability])
 const typeNames = (types: string[]) => types.map((t) => TYPES[t] ?? t)
 
 function StatusChip({ link }: { link: LinkedService }) {
@@ -210,7 +226,7 @@ export function LinkedPage() {
 
   const groups: Array<{ kind: LinkedService['kind']; title: string; hint: string }> = [
     { kind: 'addon', title: 'Video add-ons', hint: 'Asked in this order. Their catalogues appear as rows in Halo in the same order.' },
-    { kind: 'provider', title: 'Music add-ons', hint: 'Their songs appear in Last Music Player next to yours.' },
+    { kind: 'provider', title: 'Music add-ons', hint: 'Their music appears in Last Music Player after yours: on Home, in search and on artist and album pages.' },
   ]
 
   return (
@@ -408,6 +424,7 @@ export function LinkedDetailPage({ id }: { id: string }) {
   const addon = link.kind === 'addon'
   const facts = link.addon
   const catalogs = facts?.catalogs ?? []
+  const hasMusicRows = facts?.abilities.some((ability) => HOME_ABILITIES.includes(ability)) ?? false
   const hasMedia = facts?.resources.some((resource) => resource === 'stream' || resource === 'subtitles') ?? false
 
   return (
@@ -433,6 +450,12 @@ export function LinkedDetailPage({ id }: { id: string }) {
             <input id="svc-home" type="checkbox" role="switch" className="switch" checked={!link.hideCatalogs} disabled={saving} onChange={(e) => void patch({ hideCatalogs: !e.target.checked })} />
           </Setting>
         )}
+        {hasMusicRows && (
+          <Setting label="Show on Home" hint={link.hideCatalogs ? 'Its rows stay off Home for everyone. Search still works.' : 'Its rows appear on Home, below your own.'} htmlFor="svc-home">
+            <input id="svc-home" type="checkbox" role="switch" className="switch" checked={!link.hideCatalogs} disabled={saving} onChange={(e) => void patch({ hideCatalogs: !e.target.checked })} />
+          </Setting>
+        )}
+        {hasMusicRows && <MusicCountrySetting />}
         {hasMedia && (
           <Setting label="Play through this server" hint={link.relayed ? "Apps never see its links. Its videos use this server's internet connection." : 'Videos play straight from the add-on. Turn on if its address has a personal key: apps can see that key in its links.'} htmlFor="svc-relay">
             <input id="svc-relay" type="checkbox" role="switch" className="switch" checked={link.relayed} disabled={saving} onChange={(e) => void patch({ relayed: e.target.checked })} />
@@ -459,6 +482,7 @@ export function LinkedDetailPage({ id }: { id: string }) {
           {facts?.description && <><dt>From its developer</dt><dd>{facts.description}</dd></>}
           {facts && facts.types.length > 0 && <><dt>For</dt><dd>{typeNames(facts.types).join(' · ')}</dd></>}
           {addon && <><dt>Offers</dt><dd>{offers(link).join(' · ') || <span className="muted">Not read yet</span>}</dd></>}
+          {facts && facts.abilities.length > 0 && <><dt>Offers</dt><dd>{musicOffers(facts.abilities).join(' · ')}</dd></>}
           {catalogs.length > 0 && <><dt>Catalogs</dt><dd><CatalogList catalogs={catalogs} /></dd></>}
           {!addon && <><dt>Key</dt><dd>{link.hasToken ? 'Saved, encrypted. Its music plays through this server, so apps never see the key.' : <span className="muted">None</span>}</dd></>}
           <dt>Last answered</dt>

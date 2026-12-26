@@ -111,7 +111,7 @@ export interface LinkedService {
   hasToken: boolean
   enabled: boolean
   position: number
-  /** Add-ons: catalogues kept out of apps (off Halo's Home). */
+  /** Add-ons: catalogues kept out of apps (off Home in Halo, or in Last Music Player for music). */
   hideCatalogs: boolean
   /** Add-ons: videos and subtitles pass through this server, so apps never see the add-on's links. */
   relayed: boolean
@@ -125,6 +125,8 @@ export interface LinkedService {
     logo: string | null
     types: string[]
     resources: string[]
+    /** Music add-ons: what they can do, as they call it. */
+    abilities: string[]
     catalogs: Array<{ type: string; name: string }>
     configurable: boolean
   } | null
@@ -155,6 +157,8 @@ export interface Settings {
   watchFolders: boolean
   rescanHours: number
   metadataLanguage: string
+  /** Two capital letters, or empty for the whole world. */
+  musicCountry: string
   tmdbKey: 'none' | 'working' | 'refused'
   behindProxy: boolean
   outsideMode: OutsideMode
