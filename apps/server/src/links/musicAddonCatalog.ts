@@ -13,6 +13,8 @@ import {
   albumsOf,
   artistOf,
   artistsOf,
+  countriesOf,
+  countryOf,
   episodesOf,
   moodsOf,
   playlistOf,
@@ -241,6 +243,7 @@ const HomeRow = z.object({
   albums: List,
   artists: List,
   playlists: List,
+  countries: List,
 })
 const HomeAnswer = z.object({ rows: List })
 
@@ -262,12 +265,32 @@ function homeCall({ id: addonId }: MusicAddonManifest, country: Country): MusicA
   }
 }
 
-/** The one list a row holds. A row of countries, which the Player has no use for, comes out empty. */
+/** The one list a row holds. */
 function rowItems(addonId: string, row: z.infer<typeof HomeRow>): RowItems {
   if (row.songs) return { kind: 'song', items: songsOf(addonId, row.songs) }
   if (row.albums) return { kind: 'album', items: albumsOf(addonId, row.albums) }
   if (row.artists) return { kind: 'artist', items: artistsOf(addonId, row.artists) }
+  if (row.countries) return { kind: 'playlist', items: countriesOf(addonId, row.countries) }
   return { kind: 'playlist', items: playlistsOf(addonId, row.playlists) }
+}
+
+/** A country opens as the songs at the top there: what Home would show its listeners. */
+export function countryCall(manifest: MusicAddonManifest, code: string): MusicAddonCall<LinkedPlaylistPage> | null {
+  if (!manifest.capabilities.includes('home')) return null
+  return {
+    path: withCountry('/v1/home', code),
+    request: {},
+    read: (answer) => {
+      const rows = each(HomeRow, HomeAnswer.safeParse(answer).data?.rows, MAX_ROWS)
+      const songs = songsOf(manifest.id, rows.find((row) => row.songs)?.songs)
+      if (!songs.length) return null
+      return {
+        playlist: { ...countryOf(manifest.id, code), trackCount: songs.length },
+        description: 'What people there listen to most now.',
+        songs,
+      }
+    },
+  }
 }
 
 const MoodsAnswer = z.object({ moods: List, genres: List, decades: List })

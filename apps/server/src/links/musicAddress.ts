@@ -56,6 +56,11 @@ export function decoded(part: string): string | null {
   }
 }
 
+/** Whether an address is that of an episode or a live station, and not of a song. */
+export function isBroadcast(address: string): boolean {
+  return BROADCAST_ADDRESS.test(address)
+}
+
 const SONG_ID_LENGTH = 32
 
 /** The Player drops a song without an id. This one leads nowhere, and is the same each time for one address. */
@@ -65,7 +70,7 @@ export function linkedSongId(address: string): string {
 
 // ---- Pages ------------------------------------------------------------------
 
-const PAGE_KINDS = ['album', 'artist', 'playlist', 'podcast', 'mood'] as const
+const PAGE_KINDS = ['album', 'artist', 'playlist', 'podcast', 'mood', 'country'] as const
 export type PageKind = (typeof PAGE_KINDS)[number]
 
 export interface AddonPage {

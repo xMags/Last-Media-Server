@@ -3,6 +3,7 @@ const RETRY_AFTER_MS = 60_000
 
 interface Entry<T> {
   value: T | null
+  version: string
   /** From when it is worth asking again. */
   dueAt: number
   loading: Promise<T | null> | null
@@ -21,12 +22,19 @@ export class RefreshingCache<T> {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** `load` gives null when there is no answer to be had. */
-  async get(key: string, load: () => Promise<T | null>): Promise<T | null> {
-    const entry = this.entries.get(key) ?? { value: null, dueAt: -Infinity, loading: null }
+  /**
+   * `load` gives null when there is no answer to be had. An answer for another `version` counts
+   * as old, however fresh it is.
+   */
+  async get(key: string, load: () => Promise<T | null>, version = ''): Promise<T | null> {
+    const entry = this.entries.get(key) ?? { value: null, version, dueAt: -Infinity, loading: null }
     this.keep(key, entry)
 
-    if (!entry.loading && this.now() >= entry.dueAt) entry.loading = this.refresh(entry, load)
+    const isDue = this.now() >= entry.dueAt || entry.version !== version
+    if (!entry.loading && isDue) {
+      entry.version = version
+      entry.loading = this.refresh(entry, load)
+    }
     if (entry.value !== null || !entry.loading) return entry.value
     return firstOf(entry.loading, this.options.waitMs)
   }

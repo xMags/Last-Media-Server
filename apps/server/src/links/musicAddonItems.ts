@@ -19,7 +19,7 @@ export interface LinkedArtist {
   artworkUrl?: string
 }
 
-/** A playlist, or something else that opens as a list of songs: a podcast or a mood. */
+/** A playlist, or something else that opens as a list of songs: a podcast, a mood or a country. */
 export interface LinkedPlaylist {
   pageId: string
   title: string
@@ -163,6 +163,21 @@ const Mood = z.object({ id: Id, title: Name })
 
 export function moodsOf(addonId: string, list: unknown): LinkedPlaylist[] {
   return each(Mood, list, MAX_ITEMS).map(({ id, title }) => ({ pageId: pageId({ addonId, kind: 'mood', id }), title }))
+}
+
+const CountryCode = z.string().regex(/^[A-Za-z]{2}$/)
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
+
+/** Countries with charts of their own, by name. */
+export function countriesOf(addonId: string, list: unknown): LinkedPlaylist[] {
+  return each(CountryCode, list, MAX_ITEMS)
+    .map((code) => countryOf(addonId, code))
+    .sort((one, other) => one.title.localeCompare(other.title))
+}
+
+export function countryOf(addonId: string, code: string): LinkedPlaylist {
+  const id = code.toUpperCase()
+  return { pageId: pageId({ addonId, kind: 'country', id }), title: countryNames.of(id) ?? id }
 }
 
 function namesOf(artists: string[] | null | undefined): string | undefined {

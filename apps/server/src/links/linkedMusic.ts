@@ -10,6 +10,7 @@ import {
   type LinkedSearch,
   albumCall,
   artistCall,
+  countryCall,
   findCall,
   homeCalls,
   moodCall,
@@ -20,6 +21,7 @@ import type { LinkedArtist } from './musicAddonItems.js'
 import { RefreshingCache } from './refreshingCache.js'
 import type { ProviderTrack } from './schemas.js'
 import { type LinkRow, type LinkedServices, musicAddonManifest } from './service.js'
+import { isSameName, plain, takingTurns } from './songNames.js'
 
 const MINUTE_MS = 60_000
 /** How long an add-on may work on an answer. It goes on after the app stopped waiting, for the next time. */
@@ -89,7 +91,7 @@ export class LinkedMusic {
   async songNamed(title: string, artist: string): Promise<ProviderTrack | null> {
     const { songs } = await this.search(`${title} ${artist}`.trim())
     const isIt = (song: ProviderTrack) =>
-      isSameName(song.title ?? '', title) && (!artist || fold(song.artist ?? '').includes(fold(artist)))
+      isSameName(song.title ?? '', title) && (!artist || plain(song.artist ?? '').includes(plain(artist)))
     return songs.find((song) => song.albumCatalogId && isIt(song)) ?? null
   }
 
@@ -97,8 +99,7 @@ export class LinkedMusic {
 
   /** The rows of every add-on shown on Home, in the owner's order. Of a kind several have, the first one's is shown. */
   async rows(): Promise<LinkedRow[]> {
-    const shown = this.addons().filter((addon) => !addon.link.hideCatalogs)
-    const rows = (await Promise.all(shown.map((addon) => this.rowsOf(addon)))).flat()
+    const rows = (await Promise.all(this.shownOnHome().map((addon) => this.rowsOf(addon)))).flat()
 
     const seen = new Set<string>()
     return rows.filter((row) => {
@@ -123,11 +124,12 @@ export class LinkedMusic {
     return this.page(this.artists, 'artist', id, artistCall)
   }
 
-  /** Anything that opens as a list of songs: a playlist, a podcast or a mood. */
+  /** Anything that opens as a list of songs: a playlist, a podcast, a mood or a country. */
   async playlist(id: string | undefined): Promise<LinkedPlaylistPage | null> {
     const kind = parsePageId(id)?.kind
     if (kind === 'podcast') return this.page(this.playlists, kind, id, podcastCall)
     if (kind === 'mood') return this.moodPlaylist(id)
+    if (kind === 'country') return this.page(this.playlists, kind, id, countryCall)
     return this.page(this.playlists, 'playlist', id, playlistCall)
   }
 
@@ -159,6 +161,14 @@ export class LinkedMusic {
   async related(sourceUrl: string): Promise<ProviderTrack[]> {
     const found = await this.links.providerRelated(sourceUrl)
     return found ? this.withCovers(found.link, found.tracks) : []
+  }
+
+  /** Songs that go with an artist, theirs among them. */
+  async radioOfArtist(pageId: string): Promise<ProviderTrack[]> {
+    const page = parsePageId(pageId)
+    const addon = page?.kind === 'artist' ? this.addonOf(page) : undefined
+    const answer = page && addon && (await this.links.askMusicAddon(addon.link, radioCall(addon.manifest, { artistId: page.id })))
+    return answer?.results ?? []
   }
 
   /** Songs to play after one that no linked service knows, by its name. */
@@ -193,6 +203,19 @@ export class LinkedMusic {
 
   // ---- Helpers --------------------------------------------------------------
 
+  /**
+   * Names the add-ons that can choose music for a person's Home, to notice when they change;
+   * empty when there are none.
+   */
+  personalSources(): string {
+    const able = this.shownOnHome().filter(({ manifest }) => manifest.capabilities.includes('radio') || manifest.capabilities.includes('pages'))
+    return able.map(({ link }) => `${link.id} ${link.url}`).join('\n')
+  }
+
+  private shownOnHome(): Addon[] {
+    return this.addons().filter((addon) => !addon.link.hideCatalogs)
+  }
+
   private addons(): Addon[] {
     return this.links.enabled('provider').flatMap((link) => {
       const manifest = musicAddonManifest(link)
@@ -216,23 +239,4 @@ export class LinkedMusic {
 
 function pageCache<T>(): RefreshingCache<T> {
   return new RefreshingCache<T>({ freshMs: 30 * MINUTE_MS, waitMs: PAGE_WAIT_MS, maxEntries: 60 })
-}
-
-const fold = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase()
-
-function isSameName(one: string, other: string): boolean {
-  return fold(one) === fold(other)
-}
-
-/** The first song of each list, then the second of each, and so on, every song once. */
-function takingTurns(lists: ProviderTrack[][]): ProviderTrack[] {
-  const songs = new Map<string, ProviderTrack>()
-  const longest = Math.max(0, ...lists.map((list) => list.length))
-  for (let turn = 0; turn < longest; turn++) {
-    for (const list of lists) {
-      const song = list[turn]
-      if (song && !songs.has(song.sourceUrl)) songs.set(song.sourceUrl, song)
-    }
-  }
-  return [...songs.values()]
 }

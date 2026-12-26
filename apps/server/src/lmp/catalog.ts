@@ -46,7 +46,9 @@ import {
   linkedSongItem,
   linkedTrackJson,
 } from './linkedShapes.js'
+import { readTaste } from './listenerTaste.js'
 import { linkedSongs } from './listening.js'
+import { type Listener, PersonalRows, isMixId } from './personalRows.js'
 
 /**
  * The catalogue part of Last Music Player's account API, built from the
@@ -80,6 +82,7 @@ export function catalogRoutes(deps: AppDeps) {
   const { db, linkedMusic } = deps
   const sid = serverId(deps.secret)
   const shapes = accountShapes(sid)
+  const personal = new PersonalRows(linkedMusic, deps.now)
   const app = new Hono()
   const auth = (c: Context) => accountAuth(deps, c)
   const notFound = () => new ApiError(404, 'not_found', "That isn't on this server.")
@@ -173,10 +176,18 @@ export function catalogRoutes(deps: AppDeps) {
     return { id: row.id, title: row.title, resourceType: row.kind, total: items.length, items: (o, l) => items.slice(o, o + l) }
   }
 
+  const listenerOf = ({ user, libIds }: ReturnType<typeof auth>): Listener => ({ userId: user.id, taste: readTaste(db, user.id, libIds) })
+
+  /** What linked services have for one person's Home: the rows chosen for them, then those everybody gets. */
+  const linkedRows = async (listener: Listener): Promise<Row[]> => {
+    const rows = await Promise.all([personal.rows(listener), linkedMusic.rows()])
+    return rows.flat().map(linkedRow)
+  }
+
   app.get('/music/catalog/discovery', async (c) => {
-    const { libIds } = auth(c)
-    const linked = await linkedMusic.rows()
-    const shelves = [...homeRows(libIds), ...linked.map(linkedRow)].map((r) => ({
+    const person = auth(c)
+    const linked = await linkedRows(listenerOf(person))
+    const shelves = [...homeRows(person.libIds), ...linked].map((r) => ({
       id: r.id,
       title: r.title,
       resourceType: r.resourceType,
@@ -189,10 +200,9 @@ export function catalogRoutes(deps: AppDeps) {
 
   /** A Home row in full, a page at a time: "See all". */
   app.get('/music/catalog/shelves/:id', async (c) => {
-    const { libIds } = auth(c)
-    const isWanted = (r: { id: string }) => r.id === c.req.param('id')
-    const linked = async () => (await linkedMusic.rows()).filter(isWanted).map(linkedRow)[0]
-    const row = homeRows(libIds).find(isWanted) ?? (await linked())
+    const person = auth(c)
+    const isWanted = (r: Row) => r.id === c.req.param('id')
+    const row = homeRows(person.libIds).find(isWanted) ?? (await linkedRows(listenerOf(person))).find(isWanted)
     if (!row) throw notFound()
     const offset = Math.max(0, Number.parseInt(c.req.query('offset') ?? '0', 10) || 0)
     const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query('limit') ?? '50', 10) || 50))
@@ -301,10 +311,11 @@ export function catalogRoutes(deps: AppDeps) {
     return c.json({ album: shapes.albumItem(album), tracks: tracksOfAlbum(db, libIds, album.id).map(shapes.songItem) })
   })
 
-  /** Only linked services have playlists to browse; a person's own are part of their library. */
+  /** Only linked services have playlists to browse, and mixes made of their songs; a person's own are part of their library. */
   app.get('/music/catalog/playlists/:id', async (c) => {
-    auth(c)
-    const page = await linkedMusic.playlist(c.req.param('id'))
+    const person = auth(c)
+    const id = c.req.param('id')
+    const page = isMixId(id) ? await personal.mix(listenerOf(person), id) : await linkedMusic.playlist(id)
     if (!page) throw notFound()
     return c.json(linkedPlaylistPageJson(page))
   })

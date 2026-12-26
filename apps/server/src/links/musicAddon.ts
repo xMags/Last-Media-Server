@@ -67,10 +67,10 @@ export function searchCall(manifest: MusicAddonManifest, query: string): MusicAd
   return { path: `/v1/search?${parameters}`, request: {}, read: (answer) => songResults(manifest, answer) }
 }
 
-/** What to find similar songs for: one of the add-on's own, or any other by its name. */
-export type RadioSeed = { songId: string } | { title: string; artists: string[] }
+/** What to find similar songs for: a song or artist of the add-on's own, or any other song by its name. */
+export type RadioSeed = { songId: string } | { artistId: string } | { title: string; artists: string[] }
 
-/** Songs that go with one; null when the add-on doesn't offer this. */
+/** Songs that go with the seed; null when the add-on doesn't offer this. */
 export function radioCall(manifest: MusicAddonManifest, seed: RadioSeed): MusicAddonCall<SongResults> | null {
   if (!manifest.capabilities.includes('radio')) return null
   return { path: '/v1/radio', request: { method: 'POST', body: seed }, read: (answer) => songResults(manifest, answer) }
