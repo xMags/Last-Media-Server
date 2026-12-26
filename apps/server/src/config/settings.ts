@@ -16,6 +16,8 @@ export const SETTINGS = {
   /** Hours between full rescans; 0 turns them off. */
   rescanHours: { schema: z.number().int().min(0).max(168), default: 6 },
   metadataLanguage: { schema: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), default: 'en' },
+  /** Two capital letters: whose charts and new music the music add-ons show. Empty means the whole world. */
+  musicCountry: { schema: z.string().regex(/^(?:[A-Z]{2})?$/), default: '' },
   /** Whether a reverse proxy or tunnel on the home network forwards requests here; see http/clientAddress.ts. */
   behindProxy: { schema: z.boolean(), default: false },
   /** How the server is reached from outside: not at all, through the built-in Cloudflare Tunnel, or through the owner's own reverse proxy. */

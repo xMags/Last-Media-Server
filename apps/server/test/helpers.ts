@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { createApp, createRequestListener } from '../src/app.js'
 import { PasswordSignIn } from '../src/auth/passwordSignIn.js'
 import { SetupCode } from '../src/auth/setupCode.js'
+import { getSetting } from '../src/config/settings.js'
 import type { Env } from '../src/config/env.js'
 import type { AppDeps } from '../src/context.js'
 import { openDb } from '../src/db/client.js'
@@ -14,6 +15,7 @@ import type { Prober } from '../src/library/probe.js'
 import { MusicScanner, type TagReader } from '../src/library/music.js'
 import { Scanner } from '../src/library/scanner.js'
 import type { FetchLike, Resolve } from '../src/links/http.js'
+import { LinkedMusic } from '../src/links/linkedMusic.js'
 import { LinkedServices } from '../src/links/service.js'
 import { silentLogger } from '../src/log.js'
 import { ArtworkCache } from '../src/metadata/artwork.js'
@@ -57,6 +59,7 @@ export function makeServer(opts: { now?: () => Date; metadata?: MetadataProvider
   const env: Env = { configDir: dir, mediaRoot, host: '127.0.0.1', port: 0, logLevel: 'error' }
   const secret = Buffer.alloc(32, 7)
   const passwordSignIn = new PasswordSignIn(database.db)
+  const links = new LinkedServices({ db: database.db, secret, log: silentLogger, now, fetch: opts.fetch, resolve: opts.resolve ?? (async () => [PUBLIC_ADDRESS]) })
   const deps: AppDeps = {
     db: database.db,
     env,
@@ -69,7 +72,8 @@ export function makeServer(opts: { now?: () => Date; metadata?: MetadataProvider
     artwork,
     stills,
     tmdb: new TmdbKey({ db: database.db, secret, log: silentLogger, fetch: opts.tmdbFetch ?? (async () => { throw new Error('No TMDB in this test') }) }),
-    links: new LinkedServices({ db: database.db, secret, log: silentLogger, now, fetch: opts.fetch, resolve: opts.resolve ?? (async () => [PUBLIC_ADDRESS]) }),
+    links,
+    linkedMusic: new LinkedMusic(links, () => getSetting(database.db, 'musicCountry')),
     passwordSignIn,
     oidc: new SignInService({ db: database.db, secret, configDir: dir, log: silentLogger, signIn: passwordSignIn }),
     outside: new OutsideAccess({

@@ -7,6 +7,7 @@ import type { UserRow } from './auth/sessions.js'
 import type { Env } from './config/env.js'
 import type { Db } from './db/client.js'
 import type { Scanner } from './library/scanner.js'
+import type { LinkedMusic } from './links/linkedMusic.js'
 import type { LinkedServices } from './links/service.js'
 import type { Logger } from './log.js'
 import type { ArtworkCache } from './metadata/artwork.js'
@@ -35,6 +36,8 @@ export interface AppDeps {
   stills: VideoStills
   /** Other servers the owner linked; their results are merged into ours. */
   links: LinkedServices
+  /** The music of those servers as one catalogue. */
+  linkedMusic: LinkedMusic
   /** Name and password checks with their guessing limits, shared by the console and the sign-in page. */
   passwordSignIn: PasswordSignIn
   /** The built-in sign-in service apps use (OpenID Connect, under /oidc). */

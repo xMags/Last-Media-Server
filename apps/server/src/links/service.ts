@@ -5,17 +5,23 @@ import type { Db } from '../db/client.js'
 import { linkedServices } from '../db/schema.js'
 import type { Logger } from '../log.js'
 import { AnswerCache, type FetchLike, LinkError, type LinkRequest, type Resolve, TtlCache, fetchJson, isHomeService, openAnswer } from './http.js'
-import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, parseSongAddress, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
+import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
+import { parseSongAddress } from './musicAddress.js'
 import { type MediaRequest, mediaRequestHeaders, relayCover, relayMedia, relaySubtitle } from './relay.js'
 import { type RelayTarget, type RelayViewer, relayAnswer, relayStreams, relaySubtitles, withoutEmbeddedStreams } from './relayLinks.js'
+import { Http, ProviderTrack, Text, each } from './schemas.js'
 
 export const LINK_TOKEN_PURPOSE = 'link-token'
 /** Who an add-on's streams are for: the access key they came with, and where this server is for them. */
 export type Viewer = Pick<RelayViewer, 'origin' | 'keyPublicId'>
 /** How long a linked service gets to start sending a song or video, or to send a whole cover or subtitle. */
 const MEDIA_TIMEOUT_MS = 30_000
-/** How a music add-on answers when it has nothing for a request, which is no fault of its own. */
-const MUSIC_ADDON_MISSES = [400, 404]
+/**
+ * How a music add-on answers when it has nothing for a request, or when its owner switched
+ * this one ability off. Neither is a fault; a refused key is a 401.
+ */
+const MUSIC_ADDON_MISSES = [400, 403, 404]
+const PREPARE_TIMEOUT_MS = 10_000
 
 export type LinkRow = typeof linkedServices.$inferSelect
 
@@ -32,9 +38,6 @@ export interface FoundService {
 }
 
 // ---- What we accept from other services ----------------------------------
-
-const Http = z.string().max(16_384).refine((u) => /^https?:\/\//i.test(u), 'http(s) only')
-const Text = (max: number) => z.string().max(max)
 
 /** A catalogue as an add-on declares it; its other fields (extra, genres, ...) are passed on to apps as they are. */
 const AddonCatalog = z.looseObject({ type: Text(64), id: Text(256), name: Text(256).optional() })
@@ -162,31 +165,6 @@ const Stream = z.object({
     .partial()
     .optional(),
 })
-
-const ProviderTrack = z.object({
-  sourceUrl: Http,
-  title: Text(1024).optional(),
-  artist: Text(1024).optional(),
-  album: Text(1024).optional(),
-  durationMs: z.number().nonnegative().optional(),
-  artworkUrl: Text(16_384).optional(),
-  provider: Text(128).optional(),
-  catalogId: Text(256).optional(),
-  albumCatalogId: Text(256).optional(),
-  artistCatalogId: Text(256).optional(),
-})
-export type ProviderTrack = z.infer<typeof ProviderTrack>
-
-/** Keeps the entries that parse; one bad entry doesn't sink the list. */
-function each<T>(schema: z.ZodType<T>, list: unknown, max: number): T[] {
-  if (!Array.isArray(list)) return []
-  const out: T[] = []
-  for (const item of list.slice(0, max)) {
-    const r = schema.safeParse(item)
-    if (r.success) out.push(r.data)
-  }
-  return out
-}
 
 /** Whether an add-on's manifest says it answers `resource` for this type and id (any id when left out). */
 export function addonServes(m: Pick<AddonManifest, 'types' | 'idPrefixes' | 'resources'>, resource: string, type: string, id?: string): boolean {
@@ -513,8 +491,8 @@ export class LinkedServices {
     return this.remember(link, each(ProviderTrack, (raw as { results?: unknown } | null)?.results, max))
   }
 
-  /** Asks a music add-on, whose answer comes back as a provider's; null when it has none or offers no such call. */
-  private async askMusicAddon(link: LinkRow, call: MusicAddonCall | null, timeoutMs = 10_000): Promise<unknown | null> {
+  /** Asks a music add-on; null when it has no answer or offers no such call. */
+  async askMusicAddon<T>(link: LinkRow, call: MusicAddonCall<T> | null, timeoutMs = 10_000): Promise<T | null> {
     if (!call) return null
     const request = { ...call.request, timeoutMs, headers: this.providerHeaders(link) }
     const answer = await this.ask(link, `${link.url}${call.path}`, request, MUSIC_ADDON_MISSES)
@@ -522,13 +500,16 @@ export class LinkedServices {
   }
 
   async providerSearch(q: string): Promise<Array<{ link: LinkRow; tracks: ProviderTrack[] }>> {
-    return Promise.all(this.enabled('provider').map(async (link) => ({ link, tracks: this.tracksFrom(link, await this.search(link, q)) })))
+    return Promise.all(this.enabled('provider').map(async (link) => ({ link, tracks: await this.songsNamed(link, q) })))
   }
 
-  private search(link: LinkRow, q: string): Promise<unknown | null> {
+  /** The songs one linked music service finds. */
+  async songsNamed(link: LinkRow, q: string): Promise<ProviderTrack[]> {
     const addon = musicAddonManifest(link)
-    if (addon) return this.askMusicAddon(link, searchCall(addon, q))
-    return this.ask(link, `${link.url}/v1/search?q=${encodeURIComponent(q)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
+    const raw = addon
+      ? await this.askMusicAddon(link, searchCall(addon, q))
+      : await this.ask(link, `${link.url}/v1/search?q=${encodeURIComponent(q)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
+    return this.tracksFrom(link, raw)
   }
 
   /**
@@ -543,6 +524,11 @@ export class LinkedServices {
     return [...links.filter((l) => l.id === known), ...links.filter((l) => l.id !== known)]
   }
 
+  /** Whether a song kept earlier could still play: the add-on it came from is on, or a provider that may know it. */
+  mayHave(sourceUrl: string): boolean {
+    return this.candidates(sourceUrl).length > 0
+  }
+
   /** The linked service a foreign track link belongs to: a music add-on by the link itself, a provider if it was seen handing it out. */
   owner(sourceUrl: string): LinkRow | null {
     const [first] = this.candidates(sourceUrl)
@@ -555,7 +541,7 @@ export class LinkedServices {
     if (!link) return null
     const addon = musicAddonManifest(link)
     const song = parseSongAddress(sourceUrl)
-    if (addon && song) return { link, tracks: this.tracksFrom(link, await this.askMusicAddon(link, radioCall(addon, song.songId))) }
+    if (addon && song) return { link, tracks: this.tracksFrom(link, await this.askMusicAddon(link, radioCall(addon, { songId: song.songId }))) }
 
     const raw = await this.ask(link, `${link.url}/v1/related?sourceUrl=${encodeURIComponent(sourceUrl)}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
     return { link, tracks: this.tracksFrom(link, raw) }
@@ -585,14 +571,15 @@ export class LinkedServices {
     return null
   }
 
-  async providerImport(url: string): Promise<{ link: LinkRow; tracks: ProviderTrack[] } | null> {
+  async providerImport(url: string): Promise<{ link: LinkRow; tracks: ProviderTrack[]; title?: string } | null> {
     for (const link of this.enabled('provider')) {
       const addon = musicAddonManifest(link)
+      const list = addon ? await this.askMusicAddon(link, importCall(addon, url), 15_000) : null
       const raw = addon
-        ? await this.askMusicAddon(link, importCall(addon, url), 15_000)
+        ? list
         : await this.ask(link, `${link.url}/v1/import-album`, { method: 'POST', body: { url }, timeoutMs: 15_000, headers: this.providerHeaders(link) })
       const tracks = this.tracksFrom(link, raw, 1000)
-      if (tracks.length) return { link, tracks }
+      if (tracks.length) return { link, tracks, title: list?.title }
     }
     return null
   }
@@ -605,6 +592,27 @@ export class LinkedServices {
     if (addon && song) return this.askMusicAddon(link, lyricsCall(addon, song.songId, new URLSearchParams(query)))
 
     return this.ask(link, `${link.url}/v1/lyrics?${query}`, { timeoutMs: 10_000, headers: this.providerHeaders(link) })
+  }
+
+  /** Tells a music add-on that one of its songs is about to play, so it can have it ready. Nothing depends on its answer. */
+  async prepareSong(sourceUrl: string): Promise<void> {
+    const song = parseSongAddress(sourceUrl)
+    const link = this.owner(sourceUrl)
+    if (!link || !song || song.isStation || !musicAddonManifest(link)?.capabilities.includes('prepare')) return
+
+    try {
+      const request = {
+        method: 'POST' as const,
+        headers: this.providerHeaders(link),
+        onHomeNetwork: await this.isOnHomeNetwork(link),
+        resolve: this.deps.resolve,
+        signal: AbortSignal.timeout(PREPARE_TIMEOUT_MS),
+      }
+      const answer = await openAnswer(`${link.url}/v1/prepare/${song.songId}`, request, this.deps.fetch)
+      await answer.body?.cancel()
+    } catch (err) {
+      this.deps.log.debug('A song could not be prepared', { name: link.name, error: (err as Error).message })
+    }
   }
 
   /**
@@ -665,6 +673,23 @@ export class LinkedServices {
     const url = withToken(`${link.url}${pathAndQuery}`, this.token(link))
     const untilDone = AbortSignal.any([AbortSignal.timeout(MEDIA_TIMEOUT_MS), signal])
     return relayCover(await this.openMedia(link, url, { accept: 'image/*' }, untilDone))
+  }
+
+  /**
+   * A picture by the address a linked service gave for it. Anyone signed in can ask for any
+   * address, so apart from the services' own only public ones are opened.
+   */
+  async openPicture(address: string, signal: AbortSignal): Promise<Response | null> {
+    const url = URL.parse(address)
+    if (url?.protocol !== 'https:') return null
+
+    const untilDone = AbortSignal.any([AbortSignal.timeout(MEDIA_TIMEOUT_MS), signal])
+    const headers = { accept: 'image/*' }
+    const link = this.enabled('provider').find((l) => new URL(l.url).origin === url.origin)
+    if (link) return relayCover(await this.openMedia(link, address, headers, untilDone))
+
+    const { resolve, fetch: doFetch } = this.deps
+    return relayCover(await openAnswer(address, { headers, resolve, onHomeNetwork: false, signal: untilDone }, doFetch))
   }
 
   /**

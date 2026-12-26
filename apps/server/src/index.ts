@@ -8,6 +8,7 @@ import { loadOrCreateSecret } from './auth/secret.js'
 import { SetupCode } from './auth/setupCode.js'
 import { PasswordSignIn } from './auth/passwordSignIn.js'
 import { loadEnv } from './config/env.js'
+import { getSetting } from './config/settings.js'
 import type { AppDeps } from './context.js'
 import { openDb } from './db/client.js'
 import { findWebDir } from './http/static.js'
@@ -16,6 +17,7 @@ import { MusicScanner } from './library/music.js'
 import { Scanner } from './library/scanner.js'
 import { ScanScheduler } from './library/scheduler.js'
 import { addDefaultAddons } from './links/defaults.js'
+import { LinkedMusic } from './links/linkedMusic.js'
 import { LinkedServices } from './links/service.js'
 import { OutsideAccess } from './outside/service.js'
 import { TunnelRunner } from './outside/tunnel.js'
@@ -28,6 +30,8 @@ import { SignInService } from './oidc/service.js'
 import { VERSION } from './version.js'
 
 const CLOUDFLARED = '/usr/local/bin/cloudflared'
+/** How often linked add-ons are asked again what they are and can do. */
+const MANIFEST_REFRESH_MS = 6 * 60 * 60 * 1000
 
 function main(): void {
   const env = loadEnv()
@@ -42,6 +46,7 @@ function main(): void {
   const artwork = new ArtworkCache(path.join(env.configDir, 'artwork'), log)
   const stills = new VideoStills(path.join(env.configDir, 'stills'), log, createFfmpegStillMaker(log))
   const scanner = new Scanner({ db: database.db, log, prober: createFfprobe(), metadata, now, artwork, stills, music: new MusicScanner(database.db, log, now) })
+  const links = new LinkedServices({ db: database.db, secret, log, now })
   const deps: AppDeps = {
     db: database.db,
     env,
@@ -54,7 +59,8 @@ function main(): void {
     artwork,
     stills,
     tmdb: new TmdbKey({ db: database.db, secret, log, fetch: safeFetch }),
-    links: new LinkedServices({ db: database.db, secret, log, now }),
+    links,
+    linkedMusic: new LinkedMusic(links, () => getSetting(database.db, 'musicCountry')),
     passwordSignIn,
     oidc: new SignInService({ db: database.db, secret, configDir: env.configDir, log, signIn: passwordSignIn }),
     outside: new OutsideAccess({
@@ -77,7 +83,8 @@ function main(): void {
 
   const added = addDefaultAddons(database.db, now())
   if (added) log.info('Added the default add-ons', { count: added })
-  void deps.links.fillManifests({ all: true })
+  void links.fillManifests({ all: true })
+  const manifestTimer = setInterval(() => void links.fillManifests({ all: true }), MANIFEST_REFRESH_MS)
 
   if (!ownerExists(deps)) {
     deps.setupCode = new SetupCode()
@@ -106,6 +113,7 @@ function main(): void {
     stopping = true
     log.info('Shutting down', { signal })
     scheduler.stop()
+    clearInterval(manifestTimer)
     void deps.outside.shutdown()
     server.close(() => {
       database.close()

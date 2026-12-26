@@ -2,7 +2,6 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { visibleLibraryIds } from '../auth/access.js'
 import { resolveKey } from '../auth/keys.js'
-import { sha256Hex } from '../auth/tokens.js'
 import { getSetting } from '../config/settings.js'
 import { type AppDeps, forwardedTrusted } from '../context.js'
 import { ApiError } from '../http/errors.js'
@@ -27,8 +26,9 @@ import {
 } from '../music/catalog.js'
 import { releaseType } from '../music/releaseType.js'
 import { audioFormat } from '../music/audioFormat.js'
+import { linkedSongId } from '../links/musicAddress.js'
 import { relayedAnswer } from '../links/relayedAnswer.js'
-import type { ProviderTrack } from '../links/service.js'
+import type { ProviderTrack } from '../links/schemas.js'
 import type { linkedServices } from '../db/schema.js'
 import { publicOrigin, serverId } from './common.js'
 
@@ -45,7 +45,6 @@ import { publicOrigin, serverId } from './common.js'
  */
 
 const ID = '[0-9A-Za-z]{16}'
-const LINKED_ID_LENGTH = 32
 type Kind = 'track' | 'album' | 'artist'
 
 export function sourceUrl(sid: string, kind: Kind, publicId: string): string {
@@ -57,6 +56,11 @@ export function parseSourceUrl(sid: string, url: string | undefined): { kind: Ki
   const m = new RegExp(`^https://lms\\.invalid/([0-9a-f]{12})/(track|album|artist)/(${ID})$`).exec(url.trim())
   if (!m || m[1] !== sid) return null
   return { kind: m[2] as Kind, id: m[3]! }
+}
+
+/** Whether a song's address is a web address that isn't one of ours, so a linked service may know it. */
+export function isForeignUrl(sid: string, url: string | undefined): url is string {
+  return !!url && /^https?:\/\//i.test(url) && !parseSourceUrl(sid, url)
 }
 
 const UrlBody = z.object({ url: z.string().min(1).max(2048) })
@@ -115,7 +119,7 @@ export function providerRoutes(deps: AppDeps) {
    * its own artwork paths are rewritten to come through this server.
    */
   const linkedJson = (origin: string, link: typeof linkedServices.$inferSelect, t: ProviderTrack) => ({
-    id: linkedTrackId(t.sourceUrl),
+    id: linkedSongId(t.sourceUrl),
     title: t.title,
     artist: t.artist,
     album: t.album,
@@ -137,7 +141,7 @@ export function providerRoutes(deps: AppDeps) {
     return out
   }
 
-  const isForeign = (url: string | undefined): url is string => !!url && /^https?:\/\//i.test(url) && !parseSourceUrl(sid, url)
+  const isForeign = (url: string | undefined): url is string => isForeignUrl(sid, url)
 
   app.get('/providers', (c) => {
     auth(c)
@@ -340,13 +344,8 @@ export function providerRoutes(deps: AppDeps) {
   return app
 }
 
-/** The Player drops a track without an id. This one leads nowhere, and is the same each time for one song. */
-function linkedTrackId(address: string): string {
-  return `x-${sha256Hex(address).slice(0, LINKED_ID_LENGTH)}`
-}
-
 /** Passes on only the lyrics fields the Player reads, with sane sizes. */
-function lyricsShape(raw: Record<string, unknown>) {
+export function lyricsShape(raw: Record<string, unknown>) {
   if (raw.found !== true) return { found: false }
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined)
   const synced = Array.isArray(raw.synced)

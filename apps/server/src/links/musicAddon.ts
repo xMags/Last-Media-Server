@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import { LinkError, type LinkRequest } from './http.js'
+import { Id, decoded } from './musicAddress.js'
+import { songsOf } from './musicAddonItems.js'
+import { type ProviderTrack, Text, maybe } from './schemas.js'
 
 /**
  * Music add-ons: servers that speak Last Music Player's playback addon contract
@@ -10,14 +13,9 @@ import { LinkError, type LinkRequest } from './http.js'
 
 const CONTRACT_VERSION = 1
 /** The longest text an add-on has to accept in a search. */
-const MAX_QUERY_LENGTH = 300
+export const MAX_QUERY_LENGTH = 300
 /** A playlist of a few thousand songs. */
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024
-
-const Text = (max: number) => z.string().max(max)
-/** Goes into addresses as it is, so it may hold nothing that has a meaning there. */
-const ID_PATTERN = '[\\w:~-][\\w.:~-]{0,255}'
-const Id = z.string().regex(new RegExp(`^${ID_PATTERN}$`))
 
 export const MusicAddonManifest = z.object({
   id: Id,
@@ -37,17 +35,9 @@ export function readMusicAddonLink(link: string, manifest: MusicAddonManifest): 
 
   const { origin, pathname } = new URL(link)
   const slash = pathname.lastIndexOf('/')
-  const key = decodedPart(pathname.slice(slash + 1))
+  const key = decoded(pathname.slice(slash + 1))
   if (!key) throw new LinkError('That link has no key in it. Copy the whole link the add-on gave you.')
   return { address: `${origin}${pathname.slice(0, slash)}`, key }
-}
-
-function decodedPart(part: string): string | null {
-  try {
-    return decodeURIComponent(part)
-  } catch {
-    return null
-  }
 }
 
 export function musicAddonLogo(address: string, manifest: MusicAddonManifest): string | null {
@@ -56,72 +46,38 @@ export function musicAddonLogo(address: string, manifest: MusicAddonManifest): s
   return /^https?:\/\//i.test(manifest.logo) ? manifest.logo : null
 }
 
-// ---- Songs ------------------------------------------------------------------
-
-/**
- * An add-on's songs have ids, not addresses, while the Player knows a linked song by its
- * address. So each gets one under the reserved `.invalid` name, which never resolves. It
- * names the add-on by its own id, to stay the same when the add-on is linked again.
- */
-const SONG_ADDRESS = new RegExp(`^https://addon\\.invalid/(${ID_PATTERN})/(${ID_PATTERN})$`)
-
-export interface AddonSong {
-  addonId: string
-  songId: string
-}
-
-const songAddress = (song: AddonSong) => `https://addon.invalid/${song.addonId}/${song.songId}`
-
-export function parseSongAddress(address: string): AddonSong | null {
-  const [, addonId, songId] = SONG_ADDRESS.exec(address) ?? []
-  return addonId && songId ? { addonId, songId } : null
-}
-
-const Song = z.object({
-  id: Id,
-  title: Text(1024),
-  artists: z.array(Text(1024)).max(50).nullish(),
-  album: Text(1024).optional(),
-  durationMs: z.number().nonnegative().optional(),
-  artworkUrl: Text(16_384).optional(),
-})
-
-/** The songs of an answer, as a provider would list them; one bad entry doesn't sink the rest. */
-function songResults(manifest: MusicAddonManifest, answer: unknown): { results: object[] } {
-  const songs = (answer as { songs?: unknown } | null)?.songs
-  if (!Array.isArray(songs)) return { results: [] }
-
-  const results = songs.flatMap((entry) => {
-    const song = Song.safeParse(entry)
-    if (!song.success) return []
-    const { id, artists, ...details } = song.data
-    return [{ ...details, artist: artists?.join(', ') || undefined, sourceUrl: songAddress({ addonId: manifest.id, songId: id }) }]
-  })
-  return { results }
-}
-
 // ---- Calls ------------------------------------------------------------------
 
-/** One request to an add-on, and how to read its answer as a provider's. */
-export interface MusicAddonCall {
+/** One request to an add-on, and how to read its answer; null when that can't be used. */
+export interface MusicAddonCall<T> {
   path: string
   request: Pick<LinkRequest, 'method' | 'body' | 'maxBytes'>
-  read: (answer: unknown) => unknown
+  read: (answer: unknown) => T | null
 }
 
-export function searchCall(manifest: MusicAddonManifest, query: string): MusicAddonCall {
+/** Songs as a music provider lists them. */
+export interface SongResults {
+  results: ProviderTrack[]
+  /** What the list is called, when it has a name. */
+  title?: string
+}
+
+export function searchCall(manifest: MusicAddonManifest, query: string): MusicAddonCall<SongResults> {
   const parameters = new URLSearchParams({ q: query.slice(0, MAX_QUERY_LENGTH), kind: 'songs' })
   return { path: `/v1/search?${parameters}`, request: {}, read: (answer) => songResults(manifest, answer) }
 }
 
+/** What to find similar songs for: one of the add-on's own, or any other by its name. */
+export type RadioSeed = { songId: string } | { title: string; artists: string[] }
+
 /** Songs that go with one; null when the add-on doesn't offer this. */
-export function radioCall(manifest: MusicAddonManifest, songId: string): MusicAddonCall | null {
+export function radioCall(manifest: MusicAddonManifest, seed: RadioSeed): MusicAddonCall<SongResults> | null {
   if (!manifest.capabilities.includes('radio')) return null
-  return { path: '/v1/radio', request: { method: 'POST', body: { songId } }, read: (answer) => songResults(manifest, answer) }
+  return { path: '/v1/radio', request: { method: 'POST', body: seed }, read: (answer) => songResults(manifest, answer) }
 }
 
 /** The songs behind a playlist's or album's address; null when the add-on doesn't offer this. */
-export function importCall(manifest: MusicAddonManifest, url: string): MusicAddonCall | null {
+export function importCall(manifest: MusicAddonManifest, url: string): MusicAddonCall<SongResults> | null {
   if (!manifest.capabilities.includes('import')) return null
   return {
     path: '/v1/import',
@@ -130,8 +86,18 @@ export function importCall(manifest: MusicAddonManifest, url: string): MusicAddo
   }
 }
 
-/** A song's lyrics, for what the Player says about it; null when the add-on doesn't offer this. */
-export function lyricsCall(manifest: MusicAddonManifest, songId: string, about: URLSearchParams): MusicAddonCall | null {
+const Titled = z.object({ title: maybe(Text(1024)), songs: z.unknown() })
+
+function songResults(manifest: MusicAddonManifest, answer: unknown): SongResults {
+  const list = Titled.safeParse(answer).data
+  return { results: songsOf(manifest.id, list?.songs), title: list?.title }
+}
+
+/**
+ * A song's lyrics, for what the Player says about it; null when the add-on doesn't offer this.
+ * `songId` is left out for a song the add-on doesn't know, which it then looks for by name.
+ */
+export function lyricsCall(manifest: MusicAddonManifest, songId: string | undefined, about: URLSearchParams): MusicAddonCall<object> | null {
   if (!manifest.capabilities.includes('lyrics')) return null
   const artist = about.get('artist')
   const body = {
