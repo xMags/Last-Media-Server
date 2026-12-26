@@ -17,14 +17,14 @@ const radio: Answer = ({ body }) => {
   return Response.json({ songs: [{ ...song('own', 'Opening'), artists: ['Harbour Lights'] }, song(`${name}-1`), song(`${name}-2`)] })
 }
 
-const answers: Record<string, Answer> = {
+const listenerAnswers: Record<string, Answer> = {
   '/v1/radio': radio,
   '/v1/artists/UC1': () => Response.json({ ...REMOTE_BAND, songs: [FAR_SONG], albums: [newAlbum, FAR_ALBUM], singles: [] }),
 }
 
 async function setupListener() {
   let now = TODAY
-  const server = await setup(answers, () => now)
+  const server = await setup(listenerAnswers, () => now)
   const { call, read, askedPaths } = server
   let plays = 0
   const play = (track: object) => call('/music/history/batch', { events: [{ eventId: `event-${++plays}`, track, playedAt: now.getTime() + plays }] })
@@ -72,6 +72,15 @@ describe('Home rows for one person', () => {
     await play(tracks.find((track: { title: string }) => track.title === 'Undertow'))
     expect((await personal())[0]).toMatchObject({ title: 'More like Undertow' })
     expect(asked.map((request) => request.body)).toContainEqual({ title: 'Undertow', artists: ['Harbour Lights'] })
+  })
+
+  it('take the song before when nothing goes with the last one', async () => {
+    const { personal, play, read, answers } = await setupListener()
+    answers['/v1/radio'] = (asked) => ((asked.body as { title?: string }).title ? new Response('unknown', { status: 404 }) : radio(asked))
+    const { tracks } = await read('/music/library')
+    await play(farSong)
+    await play(tracks[0])
+    expect((await personal())[0]).toMatchObject({ title: 'More like Far Song' })
   })
 
   it('follow the last song at once, and are otherwise chosen again the next day', async () => {

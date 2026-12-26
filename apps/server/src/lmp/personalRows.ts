@@ -15,6 +15,8 @@ const DAILY_FRESH_MS = 6 * HOUR_MS
 const HOME_WAIT_MS = 6_000
 const MAX_LISTENERS = 200
 
+/** An add-on may not know the last song, or nothing that goes with it; the ones before it are next. */
+const SIMILAR_TO_RECENT = 3
 const MIXED_ARTISTS = 4
 const ARTIST_MIX_SONGS = 25
 /** Songs the discovery mix sets out from. */
@@ -77,14 +79,18 @@ export class PersonalRows {
 
   private async similarSongs({ userId, taste }: Listener): Promise<LinkedRow | null> {
     const sources = this.music.personalSources()
-    const song = taste.lastPlayed
-    if (!sources || !song) return null
+    const recent = taste.recent.slice(0, SIMILAR_TO_RECENT)
+    const [last] = recent
+    if (!sources || !last) return null
 
     const load = async (): Promise<LinkedRow | null> => {
-      const items = await this.songsLike(song)
-      return items.length ? { id: 'personal-similar', title: `More like ${song.title}`, kind: 'song', items } : null
+      for (const song of recent) {
+        const items = await this.songsLike(song)
+        if (items.length) return { id: 'personal-similar', title: `More like ${song.title}`, kind: 'song', items }
+      }
+      return null
     }
-    return this.similar.get(`${userId} ${sources}`, load, songName(song.title, song.artist))
+    return this.similar.get(`${userId} ${sources}`, load, songName(last.title, last.artist))
   }
 
   private songsLike({ title, artist, linkedAddress }: KnownSong): Promise<ProviderTrack[]> {

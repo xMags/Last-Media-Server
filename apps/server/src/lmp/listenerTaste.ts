@@ -23,7 +23,8 @@ export interface FavouriteArtist {
 }
 
 export interface ListenerTaste {
-  lastPlayed?: KnownSong
+  /** The songs played last, the latest first and each once. */
+  recent: KnownSong[]
   /** What they liked, the newest first, or what they play most while they like nothing. */
   songs: KnownSong[]
   /** The best loved first. */
@@ -44,6 +45,7 @@ export function readTaste(db: Db, userId: number, libIds: number[]): ListenerTas
   const likes = db.select({ id: lmpLikes.trackId }).from(lmpLikes).where(eq(lmpLikes.userId, userId)).orderBy(desc(lmpLikes.likedAt)).limit(SONGS_WEIGHED).all()
   const plays = db.select({ id: lmpPlays.trackId }).from(lmpPlays).where(eq(lmpPlays.userId, userId))
   const lastPlays = plays.orderBy(desc(lmpPlays.playedAt), desc(lmpPlays.id)).limit(RECENT_PLAYS).all()
+  const recent = [...new Map(lastPlays.map((play) => [play.id, play])).values()]
   const mostPlayed = db
     .select({ id: lmpPlays.trackId })
     .from(lmpPlays)
@@ -54,14 +56,14 @@ export function readTaste(db: Db, userId: number, libIds: number[]): ListenerTas
     .all()
 
   const kept = keptLinkedSongs(db, userId)
-  const ids = [...new Set([...likes, ...lastPlays, ...mostPlayed].map(({ id }) => id))]
+  const ids = [...new Set([...likes, ...recent, ...mostPlayed].map(({ id }) => id))]
   const own = new Map(tracksByIds(db, libIds, ids).map((track) => [track.id, track]))
   const songsOf = (rows: Array<{ id: string }>): HeardSong[] => rows.flatMap(({ id }) => heardSong(own.get(id), kept.get(id)))
 
   const liked = songsOf(likes)
   const played = songsOf(mostPlayed)
   return {
-    lastPlayed: songsOf(lastPlays)[0],
+    recent: songsOf(recent),
     songs: liked.length ? liked : played,
     artists: favouriteArtists(liked, played),
     ownedSongs: () => new Set([...allTracks(db, libIds).map((t) => songName(t.title, t.artistName)), ...[...kept.values()].map((s) => songName(s.title, s.artist))]),
