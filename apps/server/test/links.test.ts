@@ -207,6 +207,9 @@ describe('linked music providers in Last Music Player', () => {
     const { results } = await (await s.request('/v1/search?q=far', { headers: { authorization: `Bearer ${lmp}` } })).json()
     expect(results).toHaveLength(2)
     expect(results[0]).toMatchObject({ sourceUrl: SRC, title: 'Far Song', provider: 'radio' })
+    // The Player drops a song without an id.
+    expect(results[0].id).toMatch(/^x-[0-9a-f]{32}$/)
+    expect(results[0].id).not.toBe(results[1].id)
     expect(results[0].catalogId).toBeUndefined()
     expect(results[0].albumCatalogId).toBeUndefined()
     expect(results[0].artworkUrl).toBe(`http://lms.test/v1/artwork/x-${link.id}?p=${encodeURIComponent('/v1/artwork/abc?size=300')}`)

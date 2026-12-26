@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { visibleLibraryIds } from '../auth/access.js'
 import { resolveKey } from '../auth/keys.js'
+import { sha256Hex } from '../auth/tokens.js'
 import { getSetting } from '../config/settings.js'
 import { type AppDeps, forwardedTrusted } from '../context.js'
 import { ApiError } from '../http/errors.js'
@@ -44,6 +45,7 @@ import { publicOrigin, serverId } from './common.js'
  */
 
 const ID = '[0-9A-Za-z]{16}'
+const LINKED_ID_LENGTH = 32
 type Kind = 'track' | 'album' | 'artist'
 
 export function sourceUrl(sid: string, kind: Kind, publicId: string): string {
@@ -113,6 +115,7 @@ export function providerRoutes(deps: AppDeps) {
    * its own artwork paths are rewritten to come through this server.
    */
   const linkedJson = (origin: string, link: typeof linkedServices.$inferSelect, t: ProviderTrack) => ({
+    id: linkedTrackId(t.sourceUrl),
     title: t.title,
     artist: t.artist,
     album: t.album,
@@ -335,6 +338,11 @@ export function providerRoutes(deps: AppDeps) {
   })
 
   return app
+}
+
+/** The Player drops a track without an id. This one leads nowhere, and is the same each time for one song. */
+function linkedTrackId(address: string): string {
+  return `x-${sha256Hex(address).slice(0, LINKED_ID_LENGTH)}`
 }
 
 /** Passes on only the lyrics fields the Player reads, with sane sizes. */
