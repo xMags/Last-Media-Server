@@ -1,24 +1,23 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { type Context, Hono, type Next } from 'hono'
 import { z } from 'zod'
-import { keyByPublicId, visibleLibraryIds } from '../auth/access.js'
 import { resolveKey } from '../auth/keys.js'
 import { newPublicId } from '../auth/tokens.js'
 import { getSetting } from '../config/settings.js'
-import { type AppDeps, clientIp, forwardedTrusted } from '../context.js'
+import { type AppDeps, clientIp } from '../context.js'
 import { accessKeys, lmpLikes, lmpPlaylistTracks, lmpPlaylists, lmpPlays, lmpPreferences } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson, requireJson } from '../http/validate.js'
-import { libraryArea } from '../media/libraryFile.js'
-import { serveFile } from '../media/range.js'
-import { type TrackRow, albumCover, allTracks, lyricsOf, randomTracks, searchTracks, trackById, tracksOfArtist } from '../music/catalog.js'
-import { audioFormat } from '../music/audioFormat.js'
+import { linkedSongId } from '../links/musicAddress.js'
+import type { ProviderTrack } from '../links/schemas.js'
+import { allTracks, trackById } from '../music/catalog.js'
 import { LMP_CLIENT_ID } from '../oidc/service.js'
-import { parseSourceUrl } from '../surfaces/provider.js'
-import { publicOrigin, serverId } from '../surfaces/common.js'
-import { COVER_PREFIX, accountAuth, accountShapes, bearerOf } from './common.js'
+import { serverId } from '../surfaces/common.js'
+import { isForeignUrl, parseSourceUrl } from '../surfaces/provider.js'
+import { accountAuth, accountShapes, bearerOf } from './common.js'
+import { linkedTrackJson } from './linkedShapes.js'
+import { forgetUnusedSongs, keepLinkedSong, keptLinkedSong, keptLinkedSongs, readSentSong } from './linkedSongs.js'
 import { isPlayerSignInKey, makePlayerKey } from './signInKey.js'
-import { STREAM_LINK_TTL_MS, streamToken, verifyStreamToken } from './streamLinks.js'
 
 /**
  * Last Music Player's account API, for a person who signs in to the Player
@@ -32,9 +31,13 @@ import { STREAM_LINK_TTL_MS, streamToken, verifyStreamToken } from './streamLink
  * way the Player ends up with its own access key, sent as the bearer on
  * every call here; signing out deletes it.
  *
- * Songs are named by their public id. Cover links are `/v1/music/art/album_<album id>`
+ * Songs are named by their public id, and those of linked services by an id made from their
+ * address (links/musicAddress.ts). Cover links are `/v1/music/art/album_<album id>`
  * (the Player wants 22 characters there); stream links are signed
  * (streamLinks.ts) because the Player plays them with no credential.
+ *
+ * Playing and pictures are in playback.ts; search, lyrics and radio in listening.ts; Home and
+ * the album and artist pages in catalog.ts.
  */
 
 const ID = /^[0-9A-Za-z]{16}$/
@@ -72,7 +75,13 @@ const PlaylistUpdate = z.object({
   description: z.string().max(2000).optional(),
   tracks: z.array(TrackRef).max(MAX_PLAYLIST_TRACKS).optional(),
 })
-const ResolveBody = z.object({ url: z.string().min(1).max(2048), quality: z.string().max(16).optional() })
+
+/** A song a person can keep: one of this server's, or a linked service's with what it is called. */
+interface KeepableSong {
+  id: string
+  json: object
+  linked: ProviderTrack | null
+}
 
 export function accountRoutes(deps: AppDeps) {
   const { db } = deps
@@ -82,8 +91,6 @@ export function accountRoutes(deps: AppDeps) {
   const auth = (c: Context) => accountAuth(deps, c)
 
   const notFound = () => new ApiError(404, 'not_found', "That isn't on this server.")
-  /** Where a song's files may really be: in its own library's folders. */
-  const areaOf = (song: Pick<TrackRow, 'libraryId'>) => libraryArea(db, deps.env.mediaRoot, song.libraryId)
   const now = () => deps.now().getTime()
   const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -101,6 +108,18 @@ export function accountRoutes(deps: AppDeps) {
     return id ? trackById(db, libIds, id) : undefined
   }
 
+  /** The song the Player means, when this person can have it. */
+  const keepableSong = (userId: number, libIds: number[], ref: z.infer<typeof TrackRef>): KeepableSong | null => {
+    const own = visibleTrack(libIds, ref)
+    if (own) return { id: own.id, json: trackJson(own), linked: null }
+
+    const linked = readSentSong(ref) ?? (ref.id ? keptLinkedSong(db, userId, ref.id) : null)
+    if (!linked || !isLinkedSong(linked)) return null
+    return { id: linkedSongId(linked.sourceUrl), json: linkedTrackJson(linked), linked }
+  }
+
+  const isLinkedSong = (song: ProviderTrack) => isForeignUrl(sid, song.sourceUrl) && deps.links.mayHave(song.sourceUrl)
+
   /** "When" as the Player sends it: an ISO time or milliseconds. Unreadable or future times become now. */
   const playedAtMs = (value: string | number) => {
     const ms = typeof value === 'number' ? value : Date.parse(value)
@@ -117,7 +136,7 @@ export function accountRoutes(deps: AppDeps) {
         browser: { authorizePath: '/oidc/auth', tokenPath: '/oidc/token', clientId: LMP_CLIENT_ID, sessionPath: '/v1/sign-in/key' },
         password: true,
       },
-      features: ['catalog', 'search', 'lyrics', 'related'],
+      features: ['catalog', 'search', 'lyrics', 'related', ...(deps.linkedMusic.canImport() ? ['import'] : [])],
     })
   })
 
@@ -158,7 +177,9 @@ export function accountRoutes(deps: AppDeps) {
     const { user, libIds } = auth(c)
     const historyLimit = Math.min(HISTORY_LIMIT_MAX, Math.max(0, Number.parseInt(c.req.query('historyLimit') ?? '300', 10) || 0))
     const songs = allTracks(db, libIds)
-    const byId = new Map(songs.map((t) => [t.id, t]))
+    const ownIds = new Set(songs.map((t) => t.id))
+    const linked = [...keptLinkedSongs(db, user.id)].filter(([, song]) => isLinkedSong(song))
+    const byId = new Map<string, object>([...songs.map((t) => [t.id, trackJson(t)] as const), ...linked.map(([id, song]) => [id, linkedTrackJson(song)] as const)])
     const likes = new Map(db.select().from(lmpLikes).where(eq(lmpLikes.userId, user.id)).all().map((l) => [l.trackId, l.likedAt]))
     const stats = new Map(
       db
@@ -187,7 +208,7 @@ export function accountRoutes(deps: AppDeps) {
     const liked = [...likes]
       .filter(([id]) => byId.has(id))
       .sort((a, b) => b[1] - a[1])
-      .map(([id, at]) => ({ ...trackJson(byId.get(id)!), addedAt: iso(at), liked: true }))
+      .map(([id, at]) => ({ ...byId.get(id), addedAt: iso(at), liked: true }))
     const history = historyLimit
       ? db
           .select()
@@ -197,7 +218,7 @@ export function accountRoutes(deps: AppDeps) {
           .limit(historyLimit)
           .all()
           .filter((p) => byId.has(p.trackId))
-          .map((p) => ({ ...trackJson(byId.get(p.trackId)!), playedAt: iso(p.playedAt), lastPositionSec: p.positionSec }))
+          .map((p) => ({ ...byId.get(p.trackId), playedAt: iso(p.playedAt), lastPositionSec: p.positionSec }))
       : []
     const lists = db.select().from(lmpPlaylists).where(eq(lmpPlaylists.userId, user.id)).orderBy(asc(lmpPlaylists.createdAt)).all()
     const entries = lists.length
@@ -214,7 +235,8 @@ export function accountRoutes(deps: AppDeps) {
       description: p.description,
       ...(p.sourceUrl ? { sourceUrl: p.sourceUrl } : {}),
       updatedAt: iso(p.updatedAt),
-      tracks: entries.filter((e) => e.playlistId === p.id && byId.has(e.trackId)).map((e) => e.trackId),
+      // An id is enough for the songs in `tracks`; linked songs aren't among them.
+      tracks: entries.filter((e) => e.playlistId === p.id && byId.has(e.trackId)).map((e) => (ownIds.has(e.trackId) ? e.trackId : byId.get(e.trackId))),
     }))
     c.header('cache-control', 'no-store')
     return c.json({ tracks, liked, history, playlists })
@@ -223,9 +245,12 @@ export function accountRoutes(deps: AppDeps) {
   app.post('/music/liked', async (c) => {
     const { user, libIds } = auth(c)
     const { track } = await readJson(c, TrackBody)
-    const found = visibleTrack(libIds, track)
+    const found = keepableSong(user.id, libIds, track)
     if (!found) throw notFound()
-    db.insert(lmpLikes).values({ userId: user.id, trackId: found.id, likedAt: now() }).onConflictDoNothing().run()
+    db.transaction((tx) => {
+      if (found.linked) keepLinkedSong(tx, user.id, found.linked)
+      tx.insert(lmpLikes).values({ userId: user.id, trackId: found.id, likedAt: now() }).onConflictDoNothing().run()
+    })
     return c.json({ ok: true })
   })
 
@@ -233,7 +258,10 @@ export function accountRoutes(deps: AppDeps) {
     const { user, libIds } = auth(c)
     const sent = c.req.query('id') ?? ''
     const id = trackById(db, libIds, sent)?.id ?? sent
-    db.delete(lmpLikes).where(and(eq(lmpLikes.userId, user.id), eq(lmpLikes.trackId, id))).run()
+    db.transaction((tx) => {
+      tx.delete(lmpLikes).where(and(eq(lmpLikes.userId, user.id), eq(lmpLikes.trackId, id))).run()
+      forgetUnusedSongs(tx, user.id)
+    })
     return c.json({ ok: true })
   })
 
@@ -250,11 +278,12 @@ export function accountRoutes(deps: AppDeps) {
     const duplicates: string[] = []
     db.transaction((tx) => {
       for (const event of events) {
-        const found = visibleTrack(libIds, event.track)
+        const found = keepableSong(user.id, libIds, event.track)
         if (!found) {
           accepted.push(event.eventId)
           continue
         }
+        if (found.linked) keepLinkedSong(tx, user.id, found.linked)
         const added = tx
           .insert(lmpPlays)
           .values({ userId: user.id, eventId: event.eventId, trackId: found.id, playedAt: playedAtMs(event.playedAt), positionSec: event.positionSec ?? 0 })
@@ -269,14 +298,18 @@ export function accountRoutes(deps: AppDeps) {
         .orderBy(desc(lmpPlays.playedAt), desc(lmpPlays.id))
         .limit(events.length)
         .offset(MAX_PLAYS)
-      tx.delete(lmpPlays).where(inArray(lmpPlays.id, oldest)).run()
+      const dropped = tx.delete(lmpPlays).where(inArray(lmpPlays.id, oldest)).run()
+      if (dropped.changes) forgetUnusedSongs(tx, user.id)
     })
     return c.json({ accepted, duplicates })
   })
 
   app.delete('/music/history', (c) => {
     const { user } = auth(c)
-    db.delete(lmpPlays).where(eq(lmpPlays.userId, user.id)).run()
+    db.transaction((tx) => {
+      tx.delete(lmpPlays).where(eq(lmpPlays.userId, user.id)).run()
+      forgetUnusedSongs(tx, user.id)
+    })
     return c.json({ ok: true })
   })
 
@@ -288,33 +321,34 @@ export function accountRoutes(deps: AppDeps) {
     return p
   }
 
-  /** Our songs among `refs`, each once, in order. */
-  const songsOf = (libIds: number[], refs: Array<z.infer<typeof TrackRef>>) => {
-    const seen = new Set<string>()
-    const out: TrackRow[] = []
+  /** The songs among `refs` this person can have, each once, in order. */
+  const songsOf = (userId: number, libIds: number[], refs: Array<z.infer<typeof TrackRef>>) => {
+    const songs = new Map<string, KeepableSong>()
     for (const ref of refs) {
-      const found = visibleTrack(libIds, ref)
-      if (found && !seen.has(found.id)) {
-        seen.add(found.id)
-        out.push(found)
-      }
+      const found = keepableSong(userId, libIds, ref)
+      if (found && !songs.has(found.id)) songs.set(found.id, found)
     }
-    return out
+    return [...songs.values()]
   }
 
-  const playlistJson = (p: typeof lmpPlaylists.$inferSelect, songs: TrackRow[]) => ({
+  const writePlaylistSongs = (tx: Pick<typeof db, 'insert' | 'delete' | 'select'>, userId: number, playlistId: number, songs: KeepableSong[]) => {
+    for (const { linked } of songs) if (linked) keepLinkedSong(tx, userId, linked)
+    if (songs.length) tx.insert(lmpPlaylistTracks).values(songs.map((song, position) => ({ playlistId, trackId: song.id, position }))).run()
+  }
+
+  const playlistJson = (p: typeof lmpPlaylists.$inferSelect, songs: KeepableSong[]) => ({
     id: p.publicId,
     name: p.name,
     description: p.description,
     ...(p.sourceUrl ? { sourceUrl: p.sourceUrl } : {}),
     updatedAt: iso(p.updatedAt),
-    tracks: songs.map(trackJson),
+    tracks: songs.map((song) => song.json),
   })
 
   app.post('/music/playlists', async (c) => {
     const { user, libIds } = auth(c)
     const body = await readJson(c, PlaylistCreate)
-    const songs = songsOf(libIds, body.tracks ?? [])
+    const songs = songsOf(user.id, libIds, body.tracks ?? [])
     const at = now()
     const created = db.transaction((tx) => {
       const [{ n }] = tx.select({ n: sql<number>`count(*)` }).from(lmpPlaylists).where(eq(lmpPlaylists.userId, user.id)).all() as [{ n: number }]
@@ -324,7 +358,7 @@ export function accountRoutes(deps: AppDeps) {
         .values({ publicId: newPublicId(), userId: user.id, name: body.name, description: body.description?.trim() ?? '', sourceUrl: body.sourceUrl?.trim() || null, createdAt: at, updatedAt: at })
         .returning()
         .get()
-      if (songs.length) tx.insert(lmpPlaylistTracks).values(songs.map((t, i) => ({ playlistId: row.id, trackId: t.id, position: i }))).run()
+      writePlaylistSongs(tx, user.id, row.id, songs)
       return row
     })
     return c.json({ playlist: playlistJson(created, songs) }, 201)
@@ -334,7 +368,7 @@ export function accountRoutes(deps: AppDeps) {
     const { user, libIds } = auth(c)
     const body = await readJson(c, PlaylistUpdate)
     const p = ownPlaylist(user.id, c.req.param('id'))
-    const songs = body.tracks ? songsOf(libIds, body.tracks) : null
+    const songs = body.tracks ? songsOf(user.id, libIds, body.tracks) : null
     db.transaction((tx) => {
       tx.update(lmpPlaylists)
         .set({ ...(body.name !== undefined ? { name: body.name } : {}), ...(body.description !== undefined ? { description: body.description.trim() } : {}), updatedAt: now() })
@@ -342,7 +376,8 @@ export function accountRoutes(deps: AppDeps) {
         .run()
       if (!songs) return
       tx.delete(lmpPlaylistTracks).where(eq(lmpPlaylistTracks.playlistId, p.id)).run()
-      if (songs.length) tx.insert(lmpPlaylistTracks).values(songs.map((t, i) => ({ playlistId: p.id, trackId: t.id, position: i }))).run()
+      writePlaylistSongs(tx, user.id, p.id, songs)
+      forgetUnusedSongs(tx, user.id)
     })
     return c.json({ ok: true })
   })
@@ -350,7 +385,10 @@ export function accountRoutes(deps: AppDeps) {
   app.delete('/music/playlists/:id', (c) => {
     const { user } = auth(c)
     const p = ownPlaylist(user.id, c.req.param('id'))
-    db.delete(lmpPlaylists).where(eq(lmpPlaylists.id, p.id)).run()
+    db.transaction((tx) => {
+      tx.delete(lmpPlaylists).where(eq(lmpPlaylists.id, p.id)).run()
+      forgetUnusedSongs(tx, user.id)
+    })
     return c.json({ ok: true })
   })
 
@@ -358,9 +396,10 @@ export function accountRoutes(deps: AppDeps) {
     const { user, libIds } = auth(c)
     const { track } = await readJson(c, TrackBody)
     const p = ownPlaylist(user.id, c.req.param('id'))
-    const found = visibleTrack(libIds, track)
+    const found = keepableSong(user.id, libIds, track)
     if (!found) throw notFound()
     db.transaction((tx) => {
+      if (found.linked) keepLinkedSong(tx, user.id, found.linked)
       const [{ n, last }] = tx
         .select({ n: sql<number>`count(*)`, last: sql<number | null>`max(${lmpPlaylistTracks.position})` })
         .from(lmpPlaylistTracks)
@@ -378,6 +417,7 @@ export function accountRoutes(deps: AppDeps) {
     const p = ownPlaylist(user.id, c.req.param('id'))
     db.transaction((tx) => {
       tx.delete(lmpPlaylistTracks).where(and(eq(lmpPlaylistTracks.playlistId, p.id), eq(lmpPlaylistTracks.trackId, c.req.param('trackId')))).run()
+      forgetUnusedSongs(tx, user.id)
       tx.update(lmpPlaylists).set({ updatedAt: now() }).where(eq(lmpPlaylists.id, p.id)).run()
     })
     return c.json({ ok: true })
@@ -442,123 +482,5 @@ export function accountRoutes(deps: AppDeps) {
     return c.json({ preferences: withWelcomeDone(preferencesOf(user.id), user) })
   })
 
-  // ---- Playback and pictures ----------------------------------------------------------
-
-  app.post('/music/resolve', async (c) => {
-    const { key, libIds } = auth(c)
-    const { url } = await readJson(c, ResolveBody)
-    const ref = parseSourceUrl(sid, url)
-    const track = ref?.kind === 'track' ? trackById(db, libIds, ref.id) : undefined
-    if (!track) throw notFound()
-    const origin = publicOrigin(c, forwardedTrusted(c, deps))
-    const token = streamToken(deps.secret, track.id, key.publicId, now() + STREAM_LINK_TTL_MS)
-    c.header('cache-control', 'no-store')
-    return c.json({ result: { ...trackJson(track), audio: audioFormat(track), streamUrl: `${origin}/v1/stream/a-${track.id}?media_token=${token}` } })
-  })
-
-  /** The song a signed stream link opens, for a key that still exists and still sees its library. */
-  const streamTarget = (trackId: string, token: string) => {
-    const keyId = verifyStreamToken(deps.secret, trackId, token, now())
-    const owner = keyId ? keyByPublicId(db, keyId) : undefined
-    if (!owner) return undefined
-    return trackById(db, visibleLibraryIds(db, owner.user), trackId)
-  }
-
-  /**
-   * Signed stream links share /v1/stream/ with the Provider API's key-in-query
-   * links (surfaces/provider.ts); a request without `media_token` is theirs.
-   */
-  app.on(['GET', 'HEAD'], '/stream/:streamId', async (c: Context, next: Next) => {
-    const token = c.req.query('media_token')
-    if (token === undefined) return next()
-    const trackId = /^a-([0-9A-Za-z]{16})$/.exec(c.req.param('streamId') ?? '')?.[1]
-    const track = trackId ? streamTarget(trackId, token) : undefined
-    if (!track) throw new ApiError(403, 'link_invalid', 'This link is no longer valid.')
-    return serveFile(track.path, { method: c.req.method, range: c.req.header('range'), ifRange: c.req.header('if-range'), within: areaOf(track) })
-  })
-
-  /** Whether a stream link still plays, for the Player to tell an expired link from a missing song. */
-  app.get('/music/stream', (c) => {
-    auth(c)
-    let target: URL
-    try {
-      target = new URL(c.req.query('url') ?? '')
-    } catch {
-      throw notFound()
-    }
-    const trackId = /^\/v1\/stream\/a-([0-9A-Za-z]{16})$/.exec(target.pathname)?.[1]
-    const token = target.searchParams.get('media_token')
-    if (!trackId || !token) throw notFound()
-    if (!streamTarget(trackId, token)) throw new ApiError(403, 'link_invalid', 'This link is no longer valid.')
-    return c.body(null, 200)
-  })
-
-  app.on(['GET', 'HEAD'], '/music/art/:coverId', async (c) => {
-    const { libIds } = auth(c)
-    const cover = c.req.param('coverId')
-    const albumId = cover.startsWith(COVER_PREFIX) ? cover.slice(COVER_PREFIX.length) : ''
-    if (!ID.test(albumId)) throw notFound()
-    const res = await albumCover(db, libIds, albumId, c.req.method, deps.env.mediaRoot)
-    if (!res) throw notFound()
-    return res
-  })
-
-  // ---- Optional features: search, lyrics, related -------------------------------------
-
-  app.get('/music/search', (c) => {
-    const { libIds } = auth(c)
-    const q = (c.req.query('q') ?? '').trim().slice(0, 500)
-    return c.json({ results: q ? searchTracks(db, libIds, q, 50).map(trackJson) : [] })
-  })
-
-  app.get('/music/lyrics', async (c) => {
-    const { libIds } = auth(c)
-    const ref = parseSourceUrl(sid, c.req.query('sourceUrl'))
-    let track = ref?.kind === 'track' ? trackById(db, libIds, ref.id) : undefined
-    if (!track) {
-      const title = (c.req.query('title') ?? '').trim().toLowerCase()
-      const artist = (c.req.query('artist') ?? '').trim().toLowerCase()
-      if (title) track = searchTracks(db, libIds, title, 50).find((t) => t.title.toLowerCase() === title && (!artist || t.artistName.toLowerCase() === artist))
-    }
-    const lyrics = track ? await lyricsOf(track, areaOf(track)) : null
-    if (!track || !lyrics || (!lyrics.plain && !lyrics.synced.length)) return c.json({ found: false })
-    return c.json({
-      found: true,
-      instrumental: false,
-      source: 'library',
-      trackName: track.title,
-      artistName: track.artistName,
-      plain: lyrics.plain,
-      ...(lyrics.synced.length ? { synced: lyrics.synced } : {}),
-    })
-  })
-
-  /** Songs to play after one: the same artist first, then the same genre, then anything. */
-  app.get('/music/related', (c) => {
-    const { libIds } = auth(c)
-    const ref = parseSourceUrl(sid, c.req.query('sourceUrl'))
-    const seed = ref?.kind === 'track' ? trackById(db, libIds, ref.id) : undefined
-    if (!seed) return c.json({ results: [] })
-    const picks = shuffle(tracksOfArtist(db, libIds, seed.artistId, 200).filter((t) => t.id !== seed.id)).slice(0, 10)
-    const seen = new Set([seed.id, ...picks.map((t) => t.id)])
-    const more = [...(seed.genre ? randomTracks(db, libIds, 40, { genre: seed.genre, excludeId: seed.id }) : []), ...randomTracks(db, libIds, 40, { excludeId: seed.id })]
-    for (const t of more) {
-      if (picks.length >= 25) break
-      if (seen.has(t.id)) continue
-      seen.add(t.id)
-      picks.push(t)
-    }
-    return c.json({ results: shuffle(picks).map(trackJson) })
-  })
-
   return app
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const a = [...items]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j]!, a[i]!]
-  }
-  return a
 }

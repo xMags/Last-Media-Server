@@ -494,6 +494,24 @@ export const lmpPlaylistTracks = sqliteTable(
   (t) => [primaryKey({ columns: [t.playlistId, t.trackId] }), index('lmp_playlist_tracks_order').on(t.playlistId, t.position)],
 )
 
+/**
+ * What a linked service's songs are called, for those kept in the tables above: they aren't in
+ * this server's library, so there is nowhere else to read it. The app says it when it keeps one,
+ * so it is written down per person: nobody can rename a song for somebody else.
+ */
+export const lmpLinkedSongs = sqliteTable(
+  'lmp_linked_songs',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    trackId: text('track_id').notNull(),
+    /** The song (JSON), as links/schemas.ts describes one. */
+    song: text('song').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.trackId] })],
+)
+
 export const lmpPreferences = sqliteTable('lmp_preferences', {
   userId: integer('user_id')
     .primaryKey()

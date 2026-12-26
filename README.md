@@ -20,7 +20,9 @@ link.
   your files as streams on matching titles, sidecar subtitles.
 - **Music** for Last Music Player through its Provider API or as a
   playback addon, and for Subsonic and OpenSubsonic apps: browse, search,
-  stream with seeking, covers, timed lyrics.
+  stream with seeking, covers, timed lyrics. Music add-ons you link bring
+  their charts, artists, albums and songs to people signed in to Last Music
+  Player.
 - **A browser console** to add folders, fix unmatched titles, manage people and
   their keys, and manage add-ons: other servers you link, shown in the order
   and with the logos you choose.

@@ -22,6 +22,8 @@ import { meRoutes } from './admin/me.js'
 import { inviteRoutes } from './admin/invites.js'
 import { haloRoutes } from './halo/routes.js'
 import { accountRoutes } from './lmp/account.js'
+import { listeningRoutes } from './lmp/listening.js'
+import { playbackRoutes } from './lmp/playback.js'
 import { catalogRoutes } from './lmp/catalog.js'
 import { PLAYBACK_ADDON_PATH, playbackAddonRoutes } from './lmp/playbackAddon.js'
 import { playerSignInRoutes } from './lmp/signInKey.js'
@@ -106,6 +108,8 @@ export function createApp(deps: AppDeps) {
   app.route('/v1/sign-in', playerSignInRoutes(deps))
   // Before the Provider API: its signed stream links share /v1/stream/ and pass the rest on.
   app.route('/v1', accountRoutes(deps))
+  app.route('/v1', playbackRoutes(deps))
+  app.route('/v1', listeningRoutes(deps))
   app.route('/v1', catalogRoutes(deps))
   app.route('/v1', providerRoutes(deps))
   app.route('/rest', subsonicRoutes(deps))
