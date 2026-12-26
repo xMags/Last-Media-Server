@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lmpLinkedSongs } from '../src/db/schema.js'
 import { broadcastAddress, linkedSongId, parsePageId, parseSongAddress, songAddress } from '../src/links/musicAddress.js'
 import { RefreshingCache } from '../src/links/refreshingCache.js'
+import { isSameName, songName } from '../src/links/songNames.js'
 import { FAR_ALBUM, KEY, LISTS, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
 
 /** The music of a linked music add-on for people signed in to this server with Last Music Player: links/linkedMusic.ts. */
@@ -280,6 +281,17 @@ describe('addresses and ids', () => {
 
     expect(parsePageId(page('mood', 'chill'))).toEqual({ addonId: 'songbird', kind: 'mood', id: 'chill' })
     for (const id of [undefined, '', 'x!songbird!song!1', 'x!songbird!album!../admin', 'aB3dE5gH7jK9mN1p']) expect(parsePageId(id)).toBeNull()
+  })
+})
+
+describe('names', () => {
+  it('are the same however a service writes them', () => {
+    expect(isSameName('A.R. Rahman', 'A. R. Rahman')).toBe(true)
+    expect(isSameName('Björk', 'BJORK')).toBe(true)
+    expect(songName('Far Song', 'Remote Band')).toBe(songName('Far Song ', 'Remote Band, Other Band'))
+    // Vowel signs are marks too, and tell words apart; and a name may be all punctuation.
+    expect(isSameName('की', 'का')).toBe(false)
+    expect(isSameName('!!!', '???')).toBe(false)
   })
 })
 

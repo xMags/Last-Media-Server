@@ -2,18 +2,24 @@ import type { ProviderTrack } from './schemas.js'
 
 /** Telling songs and artists apart by what they are called, across services that write names differently. */
 
-/** A name without case and accents. */
+const ACCENTS = /[\u0300-\u036f]/g
+const PUNCTUATION = /[^\p{L}\p{M}\p{N}]/gu
+
+/** A name without what services write differently: case, accents, spaces and punctuation. */
 export function plain(name: string): string {
-  return name.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase()
+  const lowered = name.normalize('NFKD').replace(ACCENTS, '').trim().toLowerCase()
+  // Some names are nothing but punctuation.
+  return lowered.replace(PUNCTUATION, '') || lowered
 }
 
 export function isSameName(one: string, other: string): boolean {
   return plain(one) === plain(other)
 }
 
-/** The same for one song, whichever service it comes from. */
+/** The same for one song, whichever service it comes from. Not every service names all of its artists. */
 export function songName(title = '', artist = ''): string {
-  return `${plain(title)}\n${plain(artist)}`
+  const [firstArtist = ''] = artist.split(/[,;]/)
+  return `${plain(title)}\n${plain(firstArtist)}`
 }
 
 /** The first song of each list, then the second of each, and so on, every song once. */
