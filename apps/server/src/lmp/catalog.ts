@@ -26,7 +26,7 @@ import { releaseType } from '../music/releaseType.js'
 import { parseSourceUrl } from '../surfaces/provider.js'
 import { serverId } from '../surfaces/common.js'
 import { parsePageId } from '../links/musicAddress.js'
-import type { LinkedAlbumPage, LinkedRow, LinkedSearch } from '../links/musicAddonCatalog.js'
+import type { LinkedAlbumPage, LinkedRow } from '../links/musicAddonCatalog.js'
 import type { LinkedMusic } from '../links/linkedMusic.js'
 import { plain } from '../links/songNames.js'
 import { ArtistPictures } from './artistPictures.js'
@@ -41,11 +41,11 @@ import {
   linkedReleaseDetailJson,
   linkedReleaseJson,
   linkedRowItems,
-  linkedTrackJson,
 } from './linkedShapes.js'
 import { readTaste } from './listenerTaste.js'
 import { linkedSongs } from './listening.js'
 import { type Listener, PersonalRows, isMixId } from './personalRows.js'
+import { topResult } from './topResult.js'
 
 /**
  * The catalogue part of Last Music Player's account API, built from the
@@ -321,20 +321,21 @@ export function catalogRoutes(deps: AppDeps) {
     const songs = searchTracks(db, libIds, q, 25).map(shapes.trackJson)
     const artists = searchArtists(db, libIds, q, 10).map((a) => shapes.providerArtistJson(a, artistArt(libIds, a)))
     const albums = searchAlbums(db, libIds, q, 10).map(shapes.releaseJson)
-    const hasOwn = songs.length + artists.length + albums.length > 0
     // An own artist's page holds what a linked service has of them, so they are listed once.
     const ownArtists = new Set(artists.map((artist) => plain(artist.name)))
     const otherArtists = linked.artists.filter((artist) => !ownArtists.has(plain(artist.name)))
-    return c.json({
+    const all = {
       songs: [...songs, ...linkedSongs(apart.has('videos') ? linked.songs : [...linked.songs, ...linked.videos])],
       artists: [...artists, ...otherArtists.map(linkedArtistJson)],
       albums: [...albums, ...linked.albums.map(linkedReleaseJson)],
+    }
+    return c.json({
+      ...all,
       playlists: (apart.has('podcasts') ? linked.playlists : [...linked.playlists, ...linked.podcasts]).map(linkedPlaylistItem),
       ...(apart.has('videos') && { videos: linkedSongs(linked.videos) }),
       ...(apart.has('podcasts') && { podcasts: linked.podcasts.map(linkedPlaylistItem) }),
       ...(apart.has('stations') && { stations: linkedSongs(stations) }),
-      // What the person has here comes first, so the best match of all is only named when that is nothing.
-      top: hasOwn ? undefined : topOf(linked),
+      top: topResult(q, { songs, artists, albums }, linked, all),
     })
   })
 
@@ -357,13 +358,4 @@ function fewOfEachAlbum(songs: TrackRow[]): TrackRow[] {
     taken.set(albumId, count)
     return count <= GENRE_SONGS_PER_ALBUM
   })
-}
-
-/** The best match of a search, as the Player's result card takes it. */
-function topOf({ top, songs, artists, albums, playlists }: LinkedSearch) {
-  if (top === 'songs' && songs[0]) return { kind: 'song', item: linkedTrackJson(songs[0]) }
-  if (top === 'artists' && artists[0]) return { kind: 'artist', item: linkedArtistJson(artists[0]) }
-  if (top === 'albums' && albums[0]) return { kind: 'album', item: linkedReleaseJson(albums[0]) }
-  if (top === 'playlists' && playlists[0]) return { kind: 'playlist', item: linkedPlaylistItem(playlists[0]) }
-  return undefined
 }

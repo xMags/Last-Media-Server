@@ -335,7 +335,7 @@ describe("a linked add-on's podcasts, stations and skips", () => {
 })
 
 describe('searching a linked add-on', () => {
-  it('adds to what the own library has, and names the best match when that is nothing', async () => {
+  it('adds to what the own library has, and names the best match', async () => {
     const { read } = await setup()
     const far = await read('/music/search/all?q=far')
     expect(far.songs.map((found: { title: string }) => found.title)).toEqual(['Far Song', 'Far Song (Live)'])
@@ -345,8 +345,27 @@ describe('searching a linked add-on', () => {
 
     const own = await read('/music/search/all?q=undertow')
     expect(own.songs.map((found: { title: string }) => found.title)).toEqual(['Undertow', 'Far Song', 'Far Song (Live)'])
-    expect(own.top).toBeUndefined()
+    expect(own.top).toEqual({ kind: 'song', item: own.songs[0] })
     expect((await read('/music/search?q=undertow')).results).toEqual(own.songs)
+  })
+
+  it('names the first song when a video or nothing at all matches best', async () => {
+    const lists = { songs: [FAR_SONG], videos: [song('yt-live', 'Far Song (Live)')], albums: [FAR_ALBUM], artists: [REMOTE_BAND], playlists: LISTS, podcasts: [] }
+    for (const top of ['videos', undefined]) {
+      const { read } = await setup({ '/v1/search': () => Response.json({ ...lists, top }) })
+      const found = await read('/music/search/all?q=far&apart=videos')
+      expect(found.top).toEqual({ kind: 'song', item: found.songs[0] })
+      expect(found.top.item.title).toBe('Far Song')
+    }
+  })
+
+  it('names own music of exactly that name first, and an own artist instead of the linked one', async () => {
+    const harbour = { ...REMOTE_BAND, name: 'HARBOUR LIGHTS' }
+    const { read } = await setup({ '/v1/search': () => Response.json({ top: 'artists', songs: [FAR_SONG], artists: [harbour] }) })
+    expect((await read('/music/search/all?q=tidal')).top).toMatchObject({ kind: 'album', item: { name: 'Tidal' } })
+    const found = await read('/music/search/all?q=harbour')
+    expect(found.top).toEqual({ kind: 'artist', item: found.artists[0] })
+    expect(found.top.item.name).toBe('Harbour Lights')
   })
 
   it('lists videos, podcasts and stations by themselves for a Player that asks', async () => {
