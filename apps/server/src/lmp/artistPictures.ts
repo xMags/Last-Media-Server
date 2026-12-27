@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { artistPictures } from '../db/schema.js'
 import type { LinkedMusic } from '../links/linkedMusic.js'
+import type { LinkedArtist } from '../links/musicAddonItems.js'
 import { plain } from '../links/songNames.js'
 import { pictureOf } from './linkedShapes.js'
 
@@ -9,8 +10,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const FOUND_LASTS_MS = 60 * DAY_MS
 /** An add-on may learn of an artist later. */
 const MISSING_LASTS_MS = 7 * DAY_MS
-/** Between two lookups, so that a big library doesn't flood an add-on. */
-const PAUSE_MS = 3_000
+/** Between two lookups. What an add-on gets its answers from may refuse them all when it is asked too often. */
+const PAUSE_MS = 60_000
+/** After a lookup without an answer. */
+const REST_MS = 15 * 60_000
 /** The rest is looked up when it is shown again. */
 const MAX_WAITING = 100
 
@@ -22,6 +25,7 @@ const MAX_WAITING = 100
 export class ArtistPictures {
   private readonly waiting = new Map<string, string>()
   private isLooking = false
+  private restsUntil = 0
 
   constructor(
     private readonly db: Db,
@@ -45,7 +49,7 @@ export class ArtistPictures {
   }
 
   private lookUp(nameKey: string, name: string): void {
-    if (this.waiting.size >= MAX_WAITING) return
+    if (this.waiting.size >= MAX_WAITING || this.now().getTime() < this.restsUntil) return
     this.waiting.set(nameKey, name)
     if (!this.isLooking) void this.lookUpWaiting()
   }
@@ -53,8 +57,7 @@ export class ArtistPictures {
   private async lookUpWaiting(): Promise<void> {
     this.isLooking = true
     for (const [nameKey, name] of this.waiting) {
-      // A failure is no answer: the artist is looked up when shown again.
-      await this.find(nameKey, name).catch(() => undefined)
+      await this.find(nameKey, name).catch(() => this.rest())
       this.waiting.delete(nameKey)
       await pause(this.pauseMs)
     }
@@ -62,12 +65,18 @@ export class ArtistPictures {
   }
 
   private async find(nameKey: string, name: string): Promise<void> {
-    const found = await this.music.search(name)
-    const artist = found.artists.find((one) => plain(one.name) === nameKey)
-    const foundNothing = !found.artists.length && !found.songs.length
-    // An add-on that can't be reached finds nothing either, which says nothing about the artist.
-    if (foundNothing) return
+    const artist = await this.music.lookUpArtist(name)
+    if (artist === undefined) this.rest()
+    else this.keep(nameKey, artist)
+  }
 
+  /** The artists still waiting are looked up when they are shown again. */
+  private rest(): void {
+    this.waiting.clear()
+    this.restsUntil = this.now().getTime() + REST_MS
+  }
+
+  private keep(nameKey: string, artist: LinkedArtist | null): void {
     const url = artist ? (pictureOf(artist) ?? null) : null
     const lookedUpAt = this.now()
     this.db

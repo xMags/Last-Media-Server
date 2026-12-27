@@ -76,7 +76,9 @@ export class LinkedMusic {
   // ---- Search ---------------------------------------------------------------
 
   async search(query: string): Promise<LinkedSearch> {
-    const found = await Promise.all(this.links.enabled('provider').map((link) => this.searchIn(link, query)))
+    const nothing: LinkedSearch = { songs: [], videos: [], albums: [], artists: [], playlists: [], podcasts: [] }
+    const answers = await Promise.all(this.links.enabled('provider').map((link) => this.searchIn(link, query)))
+    const found = answers.map((answer) => answer ?? nothing)
     return {
       songs: found.flatMap((part) => part.songs),
       videos: found.flatMap((part) => part.videos),
@@ -88,18 +90,25 @@ export class LinkedMusic {
     }
   }
 
-  private async searchIn(link: LinkRow, query: string): Promise<LinkedSearch> {
-    const nothing: LinkedSearch = { songs: [], videos: [], albums: [], artists: [], playlists: [], podcasts: [] }
+  /** What one service finds; null when it had no answer. */
+  private async searchIn(link: LinkRow, query: string): Promise<LinkedSearch | null> {
     const manifest = musicAddonManifest(link)
-    if (!manifest) return { ...nothing, songs: this.withCovers(link, await this.links.songsNamed(link, query)) }
+    if (manifest) return this.cached(this.answers.searches, link, findCall(manifest, query, this.country()))
 
-    const call = findCall(manifest, query, this.country())
-    return (await this.cached(this.answers.searches, link, call)) ?? nothing
+    const songs = this.withCovers(link, await this.links.songsNamed(link, query))
+    return { songs, videos: [], albums: [], artists: [], playlists: [], podcasts: [] }
   }
 
   async artistNamed(name: string): Promise<LinkedArtist | null> {
     const { artists } = await this.search(name)
     return artists.find((artist) => isSameName(artist.name, name)) ?? null
+  }
+
+  /** The artist as a music add-on lists them: null when none knows them, undefined when one that may had no answer. */
+  async lookUpArtist(name: string): Promise<LinkedArtist | null | undefined> {
+    const answers = await Promise.all(this.addons().map(({ link }) => this.searchIn(link, name)))
+    const artist = answers.flatMap((answer) => answer?.artists ?? []).find((one) => isSameName(one.name, name))
+    return artist ?? (answers.includes(null) ? undefined : null)
   }
 
   /** The song as its add-on lists it, to learn what album it is on. */

@@ -3,6 +3,7 @@ import { artistPictures, lmpLinkedSongs } from '../src/db/schema.js'
 import { broadcastAddress, linkedSongId, parsePageId, parseSongAddress, songAddress } from '../src/links/musicAddress.js'
 import { RefreshingCache } from '../src/links/refreshingCache.js'
 import { isSameName, songName } from '../src/links/songNames.js'
+import { ArtistPictures } from '../src/lmp/artistPictures.js'
 import { type Answer, FAR_ALBUM, FAR_SONG, KEY, LISTS, MANIFEST, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup, song } from './songbird.js'
 
 /** The music of a linked music add-on for people signed in to this server with Last Music Player: links/linkedMusic.ts. */
@@ -240,6 +241,30 @@ describe("an own artist whom a linked add-on knows too", () => {
     await vi.waitFor(async () => expect((await ownArtist(read)).artworkUrl).toBe(LIGHTS.artworkUrl))
     expect(s.deps.db.select().from(artistPictures).all()).toMatchObject([{ nameKey: 'harbourlights', url: LIGHTS.artworkUrl }])
     expect(askedPaths().filter((p) => p.startsWith('/v1/search'))).toHaveLength(1)
+  })
+
+  it('is not looked up again for a while when the add-on has no answer', async () => {
+    let time = Date.now()
+    const { s, askedPaths, answers: current } = await setup({ '/v1/search': () => new Response('busy', { status: 503 }) })
+    const pictures = new ArtistPictures(s.deps.db, s.deps.linkedMusic, () => new Date(time), 0)
+    const lookups = () => askedPaths().filter((p) => p.startsWith('/v1/search')).length
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+    pictures.photoOf('Harbour Lights')
+    pictures.photoOf('Remote Band')
+    await settled()
+    pictures.photoOf('Remote Band')
+    await settled()
+    expect(lookups()).toBe(1)
+    expect(s.deps.db.select().from(artistPictures).all()).toEqual([])
+
+    current['/v1/search'] = answers['/v1/search']!
+    time += 16 * 60_000
+    pictures.photoOf('Remote Band')
+    pictures.photoOf('Nobody At All')
+    await vi.waitFor(() => expect(s.deps.db.select().from(artistPictures).all()).toHaveLength(2))
+    expect(pictures.photoOf('Remote Band')).toBe(REMOTE_BAND.artworkUrl)
+    expect(pictures.photoOf('Nobody At All')).toBeUndefined()
   })
 
   it('is listed once in a search', async () => {
