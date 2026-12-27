@@ -5,7 +5,7 @@ import { Setting, useData } from '../ui'
 
 const COUNTRIES = listCountries()
 
-/** Whose charts and new music the music add-ons show: one choice for the whole server, saved as it is made. */
+/** Whose charts and new music the music add-ons show: one choice for the whole server, saved as it is made. An app with a country of its own uses that. */
 export function MusicCountrySetting() {
   const settings = useData(() => api<Settings>('/settings'))
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export function MusicCountrySetting() {
   }
 
   const problem = error ?? settings.error
-  const hint = problem ? <span role="alert" style={{ color: 'var(--danger)' }}>{problem}</span> : 'Whose charts to show. The same for every music add-on.'
+  const hint = problem ? <span role="alert" style={{ color: 'var(--danger)' }}>{problem}</span> : 'Whose charts to show in apps without a country setting. The same for every music add-on.'
   return (
     <Setting label="Country" hint={hint} htmlFor="svc-country">
       <select id="svc-country" className="select" value={settings.data?.musicCountry ?? ''} disabled={saving || !settings.data} onChange={(e) => void save(e.target.value)}>
