@@ -75,6 +75,7 @@ export function linkedPlaylistItem(playlist: LinkedPlaylist) {
     curatorName: playlist.curator,
     artworkUrl: pictureOf(playlist),
     trackCount: playlist.trackCount,
+    countryCode: playlist.countryCode,
   }
 }
 

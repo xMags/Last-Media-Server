@@ -3,7 +3,7 @@ import { lmpLinkedSongs } from '../src/db/schema.js'
 import { broadcastAddress, linkedSongId, parsePageId, parseSongAddress, songAddress } from '../src/links/musicAddress.js'
 import { RefreshingCache } from '../src/links/refreshingCache.js'
 import { isSameName, songName } from '../src/links/songNames.js'
-import { FAR_ALBUM, KEY, LISTS, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
+import { FAR_ALBUM, FAR_SONG, KEY, LISTS, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
 
 /** The music of a linked music add-on for people signed in to this server with Last Music Player: links/linkedMusic.ts. */
 
@@ -60,6 +60,44 @@ describe("a linked add-on's Home rows", () => {
     await s.request('/api/settings', { method: 'PATCH', body: { musicCountry: 'IN' }, cookie })
     await read('/music/catalog/discovery')
     expect(askedPaths()).toEqual(expect.arrayContaining(['/v1/home?country=IN', '/v1/moods?country=IN']))
+  })
+
+  it('say what they are about, so the Player keeps its own look', async () => {
+    const genres = Array.from({ length: 30 }, (_, n) => ({ id: `genre-${n}`, title: `Genre ${n}` }))
+    const { read, s, call } = await setup({
+      '/v1/home': () =>
+        Response.json({
+          rows: [
+            { id: 'top', category: 'top-songs', title: 'LOUD NAME', songs: [FAR_SONG] },
+            { id: 'lands', category: 'countries', title: 'Lands', countries: ['IN'] },
+            { id: 'odd', category: 'for-you', title: 'Not for them to say', songs: [FAR_SONG] },
+            { id: 'plain', title: 'Our favourites', songs: [FAR_SONG] },
+          ],
+        }),
+      '/v1/moods': () => Response.json({ moods: [], genres, decades: [] }),
+    })
+    const discovery = async () => ((await read('/music/catalog/discovery')) as { shelves: Shelf[] }).shelves
+    const shelves = await discovery()
+    expect(shelves.map((shelf) => [shelf.title, shelf.category])).toEqual([
+      ['Albums', undefined],
+      ['Artists', undefined],
+      ['LOUD NAME', 'top-songs'],
+      ['Lands', 'countries'],
+      ['Not for them to say', 'other'],
+      ['Our favourites', 'other'],
+      ['Genres', 'genres'],
+      ['Podcasts', 'podcasts'],
+      ['Live radio', 'stations'],
+    ])
+    // All tiles come at once: their page is made from what Home got.
+    expect(shelves.find((shelf) => shelf.category === 'genres')!.items).toHaveLength(genres.length)
+    expect(shelves.find((shelf) => shelf.category === 'countries')!.items).toMatchObject([{ title: 'India', countryCode: 'IN' }])
+
+    const { tracks } = await read('/music/library')
+    await call('/music/history/batch', { events: [{ eventId: 'event-1', track: tracks[0], playedAt: s.deps.now().getTime() }] })
+    const chosen = (await discovery()).filter((shelf) => shelf.id.startsWith('personal-'))
+    expect(chosen.length).toBeGreaterThan(0)
+    expect(new Set(chosen.map((shelf) => shelf.category))).toEqual(new Set(['for-you']))
   })
 
   it("show this server's own rows when the add-on fails", async () => {

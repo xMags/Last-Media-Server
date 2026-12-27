@@ -70,6 +70,16 @@ import { type Listener, PersonalRows, isMixId } from './personalRows.js'
 
 const ID = /^[0-9A-Za-z]{16}$/
 const SHELF_SIZE = 20
+/**
+ * What the Player has a section of its own for on Home. It names, draws and
+ * places these itself, so a linked add-on can't change how Home looks.
+ */
+const TILE_CATEGORIES = ['countries', 'moods', 'genres', 'decades']
+const PLAYER_CATEGORIES = [...TILE_CATEGORIES, 'top-songs', 'new-releases', 'popular-artists', 'popular-albums', 'podcasts', 'stations']
+/** Rows chosen for this person. */
+const FOR_YOU = 'for-you'
+/** Any other row of a linked add-on: the Player shows a few, after its own sections. */
+const OTHER_ROWS = 'other'
 const GENRE_ROWS = 3
 const GENRE_MIN_SONGS = 4
 /** The most albums or artists a row lists in full. */
@@ -131,6 +141,8 @@ export function catalogRoutes(deps: AppDeps) {
     resourceType: 'album' | 'artist' | 'song' | 'playlist'
     total: number
     items: (offset: number, limit: number) => object[]
+    /** What the row is about; none for this server's own music. */
+    category?: string
     /** What Home shows of the row, when that isn't simply how it starts. */
     sample?: () => object[]
   }
@@ -171,17 +183,28 @@ export function catalogRoutes(deps: AppDeps) {
     return rows.filter((r) => r.total > 0)
   }
 
-  const linkedRow = (row: LinkedRow): Row => {
+  const linkedRow = (row: LinkedRow, category: string): Row => {
     const items = linkedRowItems(row)
-    return { id: row.id, title: row.title, resourceType: row.kind, total: items.length, items: (o, l) => items.slice(o, o + l) }
+    return {
+      id: row.id,
+      title: row.title,
+      resourceType: row.kind,
+      category,
+      total: items.length,
+      items: (o, l) => items.slice(o, o + l),
+      // The Player's page with all tiles shows what Home was sent.
+      ...(TILE_CATEGORIES.includes(category) && { sample: () => items }),
+    }
   }
+
+  const categoryOf = ({ category }: LinkedRow) => (category && PLAYER_CATEGORIES.includes(category) ? category : OTHER_ROWS)
 
   const listenerOf = ({ user, libIds }: ReturnType<typeof auth>): Listener => ({ userId: user.id, taste: readTaste(db, user.id, libIds) })
 
   /** What linked services have for one person's Home: the rows chosen for them, then those everybody gets. */
   const linkedRows = async (listener: Listener): Promise<Row[]> => {
-    const rows = await Promise.all([personal.rows(listener), linkedMusic.rows()])
-    return rows.flat().map(linkedRow)
+    const [chosen, others] = await Promise.all([personal.rows(listener), linkedMusic.rows()])
+    return [...chosen.map((row) => linkedRow(row, FOR_YOU)), ...others.map((row) => linkedRow(row, categoryOf(row)))]
   }
 
   app.get('/music/catalog/discovery', async (c) => {
@@ -191,6 +214,7 @@ export function catalogRoutes(deps: AppDeps) {
       id: r.id,
       title: r.title,
       resourceType: r.resourceType,
+      category: r.category,
       items: r.sample?.() ?? r.items(0, SHELF_SIZE),
       seeAll: true,
     }))

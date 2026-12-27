@@ -26,6 +26,8 @@ export interface LinkedPlaylist {
   curator?: string
   artworkUrl?: string
   trackCount?: number
+  /** Set on a playlist that stands for a country: two capital letters. */
+  countryCode?: string
 }
 
 const MAX_SONGS = 1000
@@ -177,7 +179,7 @@ export function countriesOf(addonId: string, list: unknown): LinkedPlaylist[] {
 
 export function countryOf(addonId: string, code: string): LinkedPlaylist {
   const id = code.toUpperCase()
-  return { pageId: pageId({ addonId, kind: 'country', id }), title: countryNames.of(id) ?? id }
+  return { pageId: pageId({ addonId, kind: 'country', id }), title: countryNames.of(id) ?? id, countryCode: id }
 }
 
 function namesOf(artists: string[] | null | undefined): string | undefined {
