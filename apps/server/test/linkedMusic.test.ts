@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { lmpLinkedSongs } from '../src/db/schema.js'
+import { describe, expect, it, vi } from 'vitest'
+import { artistPictures, lmpLinkedSongs } from '../src/db/schema.js'
 import { broadcastAddress, linkedSongId, parsePageId, parseSongAddress, songAddress } from '../src/links/musicAddress.js'
 import { RefreshingCache } from '../src/links/refreshingCache.js'
 import { isSameName, songName } from '../src/links/songNames.js'
-import { FAR_ALBUM, FAR_SONG, KEY, LISTS, MANIFEST, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
+import { type Answer, FAR_ALBUM, FAR_SONG, KEY, LISTS, MANIFEST, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup, song } from './songbird.js'
 
 /** The music of a linked music add-on for people signed in to this server with Last Music Player: links/linkedMusic.ts. */
 
@@ -190,6 +190,68 @@ describe("a linked add-on's pages", () => {
       album: { provider: 'library', catalogId: page('album', 'al-1'), name: 'Far Album', artistName: 'Remote Band' },
     })
     expect((await call('/music/catalog/songs/album?title=Nothing&artist=Remote%20Band')).status).toBe(404)
+  })
+})
+
+describe("an own artist whom a linked add-on knows too", () => {
+  const LIGHTS = { id: 'UC9', name: 'Harbour Lights', artworkUrl: 'https://covers.test/lights.jpg' }
+  const ownAlbum = { id: 'al-7', title: 'Tidal', artists: ['Harbour Lights'], kind: 'album' }
+  const otherAlbum = { ...ownAlbum, id: 'al-8', title: 'Lowlands' }
+  const answers: Record<string, Answer> = {
+    '/v1/search': () => Response.json({ songs: [], artists: [REMOTE_BAND, LIGHTS] }),
+    '/v1/artists/UC9': () =>
+      Response.json({
+        ...LIGHTS,
+        description: 'From the coast.',
+        songs: [{ ...song('yt-1', 'UNDERTOW'), artists: ['Harbour Lights'] }, { ...song('yt-2', 'Ebb'), artists: ['Harbour Lights'] }],
+        albums: [ownAlbum, otherAlbum],
+        videos: [song('yt-3', 'Live at the pier')],
+        playlists: LISTS,
+        similarArtists: [REMOTE_BAND],
+      }),
+  }
+  const ownArtist = async (read: Awaited<ReturnType<typeof setup>>['read']) =>
+    ((await read('/music/catalog/discovery')) as { shelves: Shelf[] }).shelves.find((shelf) => shelf.id === 'artists')!.items[0]!
+
+  it('has one page with the music of both, and people like them', async () => {
+    const { read } = await setup(answers)
+    const names = (list: Array<{ title?: string; name?: string }>) => list.map((item) => item.title ?? item.name)
+
+    const byName = await read('/music/catalog/artists/detail?name=harbour%20lights')
+    expect(byName.artist).toMatchObject({ name: 'Harbour Lights', artworkUrl: LIGHTS.artworkUrl, biography: 'From the coast.', genreNames: ['Ambient'] })
+    expect(names(byName.topSongs).sort()).toEqual(['Ebb', 'Opening', 'Undertow'])
+    expect(names(byName.releases)).toEqual(['Tidal', 'Lowlands'])
+    expect(byName.releases[0].catalogId).not.toBe(page('album', 'al-7'))
+    expect(names(byName.videos)).toEqual(['Live at the pier'])
+    expect(names(byName.playlists)).toEqual(['Quiet', 'Slow'])
+    expect(byName.relatedArtists).toMatchObject([{ name: 'Remote Band', catalogId: page('artist', 'UC1') }])
+
+    const { catalogId } = await ownArtist(read)
+    const byId = await read(`/music/catalog/artists/${catalogId}`)
+    expect(byId.artist).toMatchObject({ title: 'Harbour Lights', artworkUrl: LIGHTS.artworkUrl, description: 'From the coast.' })
+    expect(names(byId.albums)).toEqual(['Tidal', 'Lowlands'])
+    expect(names(byId.similarArtists)).toEqual(['Remote Band'])
+    expect(names((await read(`/music/catalog/artists/${catalogId}/view/full-albums`)).items)).toEqual(['Tidal', 'Lowlands'])
+  })
+
+  it('gets a photo on Home once it is known, looked up only once', async () => {
+    const { s, read, askedPaths } = await setup(answers)
+    expect((await ownArtist(read)).artworkUrl).toBeUndefined()
+    await vi.waitFor(async () => expect((await ownArtist(read)).artworkUrl).toBe(LIGHTS.artworkUrl))
+    expect(s.deps.db.select().from(artistPictures).all()).toMatchObject([{ nameKey: 'harbourlights', url: LIGHTS.artworkUrl }])
+    expect(askedPaths().filter((p) => p.startsWith('/v1/search'))).toHaveLength(1)
+  })
+
+  it('is listed once in a search', async () => {
+    const { read } = await setup(answers)
+    const { artists } = await read('/music/search/all?q=harbour')
+    expect(artists.map((artist: { name: string }) => artist.name)).toEqual(['Harbour Lights', 'Remote Band'])
+  })
+
+  it('keeps the page of the own library when the add-on fails', async () => {
+    const { read } = await setup({ '/v1/search': () => new Response('oops', { status: 500 }) })
+    const found = await read('/music/catalog/artists/detail?name=harbour%20lights')
+    expect(found).toMatchObject({ artist: { name: 'Harbour Lights' }, releases: [{ name: 'Tidal' }], relatedArtists: [] })
   })
 })
 

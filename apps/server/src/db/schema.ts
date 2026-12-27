@@ -527,6 +527,14 @@ export const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 })
 
+/** Photos of the artists in the library, as linked music add-ons gave them. No address: none had one. */
+export const artistPictures = sqliteTable('artist_pictures', {
+  /** The artist's name without case, accents and punctuation. */
+  nameKey: text('name_key').primaryKey(),
+  url: text('url'),
+  lookedUpAt: integer('looked_up_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
 /**
  * What the built-in sign-in service (oidc/) keeps between requests: sign-ins
  * in progress, signed-in browsers, grants, codes and tokens, one row each,

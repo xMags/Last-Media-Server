@@ -43,6 +43,8 @@ export function countryFrom(c: Context): string | undefined {
   return country && COUNTRY.test(country) ? country.toUpperCase() : undefined
 }
 
+export type AccountShapes = ReturnType<typeof accountShapes>
+
 export function accountShapes(sid: string) {
   const cover = (albumId: string, hasCover: number | boolean) => (hasCover ? `/v1/music/art/${COVER_PREFIX}${albumId}` : undefined)
 

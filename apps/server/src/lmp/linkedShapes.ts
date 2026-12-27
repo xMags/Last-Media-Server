@@ -12,7 +12,7 @@ import { PROVIDER } from './common.js'
 const MAX_PICTURE_ADDRESS = 2048
 
 /** The Player asks this server for every picture, and this server opens only https ones. */
-function pictureOf(item: { artworkUrl?: string }): string | undefined {
+export function pictureOf(item: { artworkUrl?: string }): string | undefined {
   const address = item.artworkUrl ?? ''
   return address.startsWith('https://') && address.length <= MAX_PICTURE_ADDRESS ? address : undefined
 }
@@ -116,28 +116,9 @@ export function linkedPlaylistPageJson(page: LinkedPlaylistPage) {
   return { playlist: { ...linkedPlaylistItem(page.playlist), description: page.description }, tracks: page.songs.map(linkedSongItem) }
 }
 
-export function linkedArtistPageJson(page: LinkedArtistPage) {
-  return {
-    artist: { ...linkedArtistItem(page.artist), description: page.description },
-    topSongs: page.songs.map(linkedSongItem),
-    albums: page.albums.map(linkedAlbumItem),
-    singles: page.singles.map(linkedAlbumItem),
-    similarArtists: page.similarArtists.map(linkedArtistItem),
-  }
-}
-
 export function linkedReleaseDetailJson(page: LinkedAlbumPage) {
   const songs = songsOnAlbum(page)
   return { release: { ...linkedReleaseJson(page.album), trackCount: songs.length, description: page.description }, tracks: songs.map(linkedTrackJson) }
-}
-
-export function linkedArtistDetailJson(page: LinkedArtistPage) {
-  return {
-    artist: { ...linkedArtistJson(page.artist), biography: page.description, genreNames: [] },
-    topSongs: page.songs.map(linkedTrackJson),
-    releases: [...page.albums, ...page.singles].map(linkedReleaseJson),
-    relatedArtists: page.similarArtists.map(linkedArtistJson),
-  }
 }
 
 /** An episode's show opens as its album. */

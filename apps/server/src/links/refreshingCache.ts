@@ -61,7 +61,7 @@ export class RefreshingCache<T> {
 }
 
 /** What `answer` gives, or null when that takes longer than `waitMs`. */
-async function firstOf<T>(answer: Promise<T | null>, waitMs: number): Promise<T | null> {
+export async function firstOf<T>(answer: Promise<T | null>, waitMs: number): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined
   const givingUp = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), waitMs)
