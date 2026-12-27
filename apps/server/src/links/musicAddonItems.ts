@@ -84,7 +84,7 @@ export function episodesOf(addonId: string, list: unknown): ProviderTrack[] {
   )
 }
 
-const MAX_STATION_TAGS = 3
+const MAX_STATION_TAGS = 2
 const CountryCode = z.string().regex(/^[A-Za-z]{2}$/)
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
 const Station = z.object({ id: Id, name: Name, tags: maybe(z.array(Name).max(100)), country: maybe(CountryCode), artworkUrl: Picture })

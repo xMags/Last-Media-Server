@@ -412,7 +412,7 @@ describe("playing a linked add-on's songs", () => {
 
   it('says what a live station plays, or else where it is from', async () => {
     const stations = [
-      { id: 'a', name: 'Tagged', tags: ['jazz', 'soul'], country: 'BR' },
+      { id: 'a', name: 'Tagged', tags: ['jazz', 'soul', 'talk'], country: 'BR' },
       { id: 'b', name: 'Placed', tags: [], country: 'br' },
       { id: 'c', name: 'Unknown', country: 'nowhere' },
     ]
