@@ -329,8 +329,8 @@ describe('Last Music Player catalogue from the library', () => {
     expect(artists.items.map((a: { title: string }) => a.title).sort()).toEqual(['Glass Coast', 'Harbour Lights'])
   })
 
-  it('adds a row for a genre with enough songs', async () => {
-    const s = makeServer({ tagReader: async (file) => ({ common: { title: path.basename(file), artist: 'A', album: 'B', genres: ['Jazz'] }, format: { duration: 60 } }) as never })
+  it('adds a row for a genre with enough albums', async () => {
+    const s = makeServer({ tagReader: async (file) => ({ common: { title: path.basename(file), artist: 'A', album: `Album ${path.basename(file)}`, genres: ['Jazz'] }, format: { duration: 60 } }) as never })
     for (const n of [1, 2, 3, 4]) writeFile(s.deps.env.mediaRoot, `music/${n}.mp3`, 100)
     const cookie = await s.claim()
     await s.request('/api/libraries', { body: { name: 'Music', kind: 'music', folders: ['music'] }, cookie })
@@ -460,6 +460,33 @@ describe('See all on Home rows', () => {
       expect(new Set(all.map((i: { catalogId: string }) => i.catalogId)).size).toBe(25)
     }
     expect((await call('/music/catalog/shelves/nope')).status).toBe(404)
+  })
+
+  it('has a row only for genres of several albums, with few songs of each', async () => {
+    const albums = [
+      { genre: 'Soundtrack', album: 'One long score', songs: 9 },
+      { genre: 'Rock', album: 'Long', songs: 6 },
+      ...['Second', 'Third', 'Fourth'].map((album) => ({ genre: 'Rock', album, songs: 1 })),
+    ]
+    const songs = albums.flatMap(({ genre, album, songs: count }) => Array.from({ length: count }, (_, n) => ({ genre, album, title: `${album} ${n}` })))
+    const s = makeServer({
+      tagReader: async (file) => {
+        const { genre, album, title } = songs[Number.parseInt(path.basename(file), 10)]!
+        return { common: { title, artist: 'Somebody', album, genres: [genre] }, format: { duration: 60 } } as never
+      },
+    })
+    songs.forEach((_, n) => writeFile(s.deps.env.mediaRoot, `music/${n}.mp3`, 100 + n))
+    const cookie = await s.claim()
+    await s.request('/api/libraries', { body: { name: 'Music', kind: 'music', folders: ['music'] }, cookie })
+    await s.deps.scanner.whenIdle()
+    const { access_token } = await (await s.request('/v1/auth/password', { body: { name: 'Dev', password: 'correct horse' } })).json()
+    const read = async (p: string) => (await s.request(`/v1${p}`, { headers: { authorization: `Bearer ${access_token}` } })).json()
+
+    const rows = (await read('/music/catalog/discovery')).shelves.filter((shelf: { id: string }) => shelf.id.startsWith('genre-'))
+    expect(rows.map((row: { title: string }) => row.title)).toEqual(['Rock'])
+    const names = rows[0].items.map((item: { albumName: string }) => item.albumName)
+    expect(names.sort()).toEqual(['Fourth', 'Long', 'Long', 'Second', 'Third'])
+    expect((await read(`/music/catalog/shelves/${rows[0].id}`)).items).toHaveLength(9)
   })
 
   it('pages an artist section opened from Home', async () => {

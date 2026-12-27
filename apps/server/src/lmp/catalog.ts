@@ -6,6 +6,7 @@ import { ApiError } from '../http/errors.js'
 import {
   type AlbumRow,
   type ArtistRow,
+  type TrackRow,
   albumById,
   albumByName,
   albumList,
@@ -72,13 +73,21 @@ const SHELF_SIZE = 20
  * places these itself, so a linked add-on can't change how Home looks.
  */
 const TILE_CATEGORIES = ['countries', 'moods', 'genres', 'decades']
-const PLAYER_CATEGORIES = [...TILE_CATEGORIES, 'top-songs', 'new-releases', 'popular-artists', 'popular-albums', 'podcasts', 'stations']
+const POPULAR_ARTISTS = 'popular-artists'
+const PLAYER_CATEGORIES = [...TILE_CATEGORIES, 'top-songs', 'new-releases', POPULAR_ARTISTS, 'popular-albums', 'podcasts', 'stations']
+/** The row of the artists in this server's own music. */
+const OWN_ARTISTS = 'artists'
 /** Rows chosen for this person. */
 const FOR_YOU = 'for-you'
 /** Any other row of a linked add-on: the Player shows a few, after its own sections. */
 const OTHER_ROWS = 'other'
 const GENRE_ROWS = 3
-const GENRE_MIN_SONGS = 4
+/** A genre with fewer albums than this would only repeat the albums above it. */
+const GENRE_MIN_ALBUMS = 4
+/** On Home, so that a long album doesn't take over its genre's row. */
+const GENRE_SONGS_PER_ALBUM = 2
+/** The songs a genre's row is picked from. */
+const GENRE_POOL = 200
 /** The most albums or artists a row lists in full. */
 const MAX_LIST = 5000
 
@@ -152,7 +161,7 @@ export function catalogRoutes(deps: AppDeps) {
       { id: 'albums', title: 'Albums', resourceType: 'album', total: albums.length, items: (o, l) => albums.slice(o, o + l).map(shapes.albumItem) },
       { id: 'singles', title: singlesTitle, resourceType: 'album', total: singles.length, items: (o, l) => singles.slice(o, o + l).map(shapes.albumItem) },
       {
-        id: 'artists',
+        id: OWN_ARTISTS,
         title: 'Artists',
         resourceType: 'artist',
         total: artists.length,
@@ -160,7 +169,7 @@ export function catalogRoutes(deps: AppDeps) {
       },
     ]
     const biggest = genres(db, libIds)
-      .filter((g) => g.songCount >= GENRE_MIN_SONGS)
+      .filter((g) => g.albumCount >= GENRE_MIN_ALBUMS)
       .sort((a, b) => b.songCount - a.songCount)
       .slice(0, GENRE_ROWS)
     for (const g of biggest) {
@@ -170,7 +179,10 @@ export function catalogRoutes(deps: AppDeps) {
         resourceType: 'song',
         total: g.songCount,
         items: (o, l) => tracksByGenre(db, libIds, g.name, l, o).map(shapes.songItem),
-        ...(g.songCount > SHELF_SIZE && { sample: () => randomTracks(db, libIds, SHELF_SIZE, { genre: g.name }).map(shapes.songItem) }),
+        sample: () => {
+          const pool = g.songCount > SHELF_SIZE ? randomTracks(db, libIds, GENRE_POOL, { genre: g.name }) : tracksByGenre(db, libIds, g.name, SHELF_SIZE, 0)
+          return fewOfEachAlbum(pool).slice(0, SHELF_SIZE).map(shapes.songItem)
+        },
       })
     }
     return rows.filter((r) => r.total > 0)
@@ -207,7 +219,10 @@ export function catalogRoutes(deps: AppDeps) {
   app.get('/music/catalog/discovery', async (c) => {
     const person = auth(c)
     const linked = await linkedRows(listenerOf(c, person))
-    const shelves = [...homeRows(person.libIds), ...linked].map((r) => ({
+    // One row of artists is enough. The own ones are still in search and on their albums.
+    const hasPopularArtists = linked.some((r) => r.category === POPULAR_ARTISTS)
+    const own = homeRows(person.libIds).filter((r) => r.id !== OWN_ARTISTS || !hasPopularArtists)
+    const shelves = [...own, ...linked].map((r) => ({
       id: r.id,
       title: r.title,
       resourceType: r.resourceType,
@@ -333,6 +348,15 @@ export function catalogRoutes(deps: AppDeps) {
   }
 
   return app
+}
+
+function fewOfEachAlbum(songs: TrackRow[]): TrackRow[] {
+  const taken = new Map<string, number>()
+  return songs.filter(({ albumId }) => {
+    const count = (taken.get(albumId) ?? 0) + 1
+    taken.set(albumId, count)
+    return count <= GENRE_SONGS_PER_ALBUM
+  })
 }
 
 /** The best match of a search, as the Player's result card takes it. */

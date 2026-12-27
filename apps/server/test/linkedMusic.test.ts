@@ -101,6 +101,15 @@ describe("a linked add-on's Home rows", () => {
     expect(new Set(chosen.map((shelf) => shelf.category))).toEqual(new Set(['for-you']))
   })
 
+  it('have the only row of artists, when they have one', async () => {
+    const { read } = await setup({
+      '/v1/home': () => Response.json({ rows: [{ id: 'artists', category: 'popular-artists', title: 'Popular artists', artists: [REMOTE_BAND] }] }),
+    })
+    const { shelves } = (await read('/music/catalog/discovery')) as { shelves: Shelf[] }
+    expect(shelves.filter((shelf) => shelf.resourceType === 'artist').map((shelf) => shelf.title)).toEqual(['Popular artists'])
+    expect(await read('/music/catalog/shelves/artists')).toMatchObject({ items: [{ title: 'Harbour Lights' }] })
+  })
+
   it("show this server's own rows when the add-on fails", async () => {
     const broken = () => new Response('oops', { status: 500 })
     const { read } = await setup({ '/v1/home': broken, '/v1/moods': broken, '/v1/podcasts': () => Response.json([]), '/v1/stations': broken })
