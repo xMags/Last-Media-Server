@@ -4,6 +4,7 @@ import { MAX_QUERY_LENGTH, type MusicAddonCall, type MusicAddonManifest } from '
 import {
   Album,
   Artist,
+  CountryCode,
   type LinkedAlbum,
   type LinkedArtist,
   type LinkedPlaylist,
@@ -230,7 +231,11 @@ export type LinkedRow = RowItems & {
   title: string
   /** What the row is, to show each kind once when several add-ons have it. */
   category?: string
+  /** Whose list it is, when it isn't the whole world's. */
+  country?: string
 }
+
+export const TOP_SONGS = 'top-songs'
 
 /** Everything an add-on has for Home, a call for each part so that a slow one doesn't hold up the others. */
 export function homeCalls(manifest: MusicAddonManifest, country: Country): Array<MusicAddonCall<LinkedRow[]>> {
@@ -249,6 +254,7 @@ const HomeRow = z.object({
   title: Text(256),
   category: maybe(Text(64)),
   language: maybe(Text(16)),
+  country: maybe(CountryCode),
   songs: List,
   albums: List,
   artists: List,
@@ -268,6 +274,7 @@ function homeCall({ id: addonId }: MusicAddonManifest, country: Country): MusicA
           id: rowId(addonId, row.id),
           title: row.title,
           category: row.category && [row.category, row.language].filter(Boolean).join(' '),
+          country: row.country,
           ...rowItems(addonId, row),
         })),
       )
@@ -292,7 +299,8 @@ export function countryCall(manifest: MusicAddonManifest, code: string): MusicAd
     request: {},
     read: (answer) => {
       const rows = each(HomeRow, HomeAnswer.safeParse(answer).data?.rows, MAX_ROWS)
-      const songs = songsOf(manifest.id, rows.find((row) => row.songs)?.songs)
+      const top = rows.find((row) => row.songs && row.category === TOP_SONGS) ?? rows.find((row) => row.songs)
+      const songs = songsOf(manifest.id, top?.songs)
       if (!songs.length) return null
       return {
         playlist: { ...countryOf(manifest.id, code), trackCount: songs.length },

@@ -26,7 +26,7 @@ import { releaseType } from '../music/releaseType.js'
 import { parseSourceUrl } from '../surfaces/provider.js'
 import { serverId } from '../surfaces/common.js'
 import { parsePageId } from '../links/musicAddress.js'
-import type { LinkedAlbumPage, LinkedRow } from '../links/musicAddonCatalog.js'
+import { type LinkedAlbumPage, type LinkedRow, TOP_SONGS } from '../links/musicAddonCatalog.js'
 import type { LinkedMusic } from '../links/linkedMusic.js'
 import { plain, withoutOwn } from '../links/songNames.js'
 import { ArtistPictures } from './artistPictures.js'
@@ -73,8 +73,21 @@ const SHELF_SIZE = 20
  * places these itself, so a linked add-on can't change how Home looks.
  */
 const TILE_CATEGORIES = ['countries', 'moods', 'genres', 'decades']
+/** The charts of the genres, each a playlist and a tile too. */
+const GENRE_CHARTS = 'genre-charts'
+const SENT_WHOLE = [...TILE_CATEGORIES, GENRE_CHARTS]
 const POPULAR_ARTISTS = 'popular-artists'
-const PLAYER_CATEGORIES = [...TILE_CATEGORIES, 'top-songs', 'new-releases', POPULAR_ARTISTS, 'popular-albums', 'podcasts', 'stations']
+const PLAYER_CATEGORIES = [
+  ...SENT_WHOLE,
+  'new-songs',
+  'new-releases',
+  'biggest-hits',
+  POPULAR_ARTISTS,
+  TOP_SONGS,
+  'popular-albums',
+  'podcasts',
+  'stations',
+]
 /** The row of the artists in this server's own music. */
 const OWN_ARTISTS = 'artists'
 /** Rows chosen for this person. */
@@ -145,6 +158,8 @@ export function catalogRoutes(deps: AppDeps) {
     items: (offset: number, limit: number) => object[]
     /** What the row is about; none for this server's own music. */
     category?: string
+    /** Whose list it is, when it isn't the whole world's. */
+    country?: string
     /** What Home shows of the row, when that isn't simply how it starts. */
     sample?: () => object[]
   }
@@ -195,10 +210,11 @@ export function catalogRoutes(deps: AppDeps) {
       title: row.title,
       resourceType: row.kind,
       category,
+      country: row.country,
       total: items.length,
       items: (o, l) => items.slice(o, o + l),
       // The Player's page with all tiles shows what Home was sent.
-      ...(TILE_CATEGORIES.includes(category) && { sample: () => items }),
+      ...(SENT_WHOLE.includes(category) && { sample: () => items }),
     }
   }
 
@@ -227,6 +243,7 @@ export function catalogRoutes(deps: AppDeps) {
       title: r.title,
       resourceType: r.resourceType,
       category: r.category,
+      country: r.country,
       items: r.sample?.() ?? r.items(0, SHELF_SIZE),
       seeAll: true,
     }))

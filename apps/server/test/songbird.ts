@@ -111,4 +111,4 @@ export async function setup(changes: Record<string, Answer> = {}, now?: () => Da
   return { s, cookie, call, read, change, asked, askedPaths, answers }
 }
 
-export type Shelf = { id: string; title: string; resourceType: string; category?: string; items: Array<Record<string, unknown>> }
+export type Shelf = { id: string; title: string; resourceType: string; category?: string; country?: string; items: Array<Record<string, unknown>> }

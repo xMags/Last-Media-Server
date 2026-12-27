@@ -65,11 +65,15 @@ describe("a linked add-on's Home rows", () => {
 
   it('say what they are about, so the Player keeps its own look', async () => {
     const genres = Array.from({ length: 30 }, (_, n) => ({ id: `genre-${n}`, title: `Genre ${n}` }))
+    const charts = genres.map(({ id, title }) => ({ id: `chart-${id}`, title }))
     const { read, s, call } = await setup({
       '/v1/home': () =>
         Response.json({
           rows: [
-            { id: 'top', category: 'top-songs', title: 'LOUD NAME', songs: [FAR_SONG] },
+            { id: 'fresh', category: 'new-songs', title: 'Fresh', country: 'nowhere', songs: [FAR_SONG] },
+            { id: 'hits', category: 'biggest-hits', title: 'Hits', playlists: charts.slice(0, 1) },
+            { id: 'top', category: 'top-songs', title: 'LOUD NAME', country: 'IN', songs: [FAR_SONG] },
+            { id: 'charts', category: 'genre-charts', title: 'Charts', playlists: charts },
             { id: 'lands', category: 'countries', title: 'Lands', countries: ['IN'] },
             { id: 'odd', category: 'for-you', title: 'Not for them to say', songs: [FAR_SONG] },
             { id: 'plain', title: 'Our favourites', songs: [FAR_SONG] },
@@ -82,7 +86,10 @@ describe("a linked add-on's Home rows", () => {
     expect(shelves.map((shelf) => [shelf.title, shelf.category])).toEqual([
       ['Albums', undefined],
       ['Artists', undefined],
+      ['Fresh', 'new-songs'],
+      ['Hits', 'biggest-hits'],
       ['LOUD NAME', 'top-songs'],
+      ['Charts', 'genre-charts'],
       ['Lands', 'countries'],
       ['Not for them to say', 'other'],
       ['Our favourites', 'other'],
@@ -92,6 +99,8 @@ describe("a linked add-on's Home rows", () => {
     ])
     // All tiles come at once: their page is made from what Home got.
     expect(shelves.find((shelf) => shelf.category === 'genres')!.items).toHaveLength(genres.length)
+    expect(shelves.find((shelf) => shelf.category === 'genre-charts')!.items).toHaveLength(charts.length)
+    expect(shelves.filter((shelf) => shelf.country).map((shelf) => [shelf.category, shelf.country])).toEqual([['top-songs', 'IN']])
     expect(shelves.find((shelf) => shelf.category === 'countries')!.items).toMatchObject([{ title: 'India', countryCode: 'IN' }])
 
     const { tracks } = await read('/music/library')
@@ -192,6 +201,20 @@ describe("a linked add-on's pages", () => {
     expect(india).toMatchObject({ playlist: { title: 'India', trackCount: 1 }, tracks: [{ title: 'Far Song' }] })
     expect(askedPaths()).toContain('/v1/home?country=IN')
     expect((await call(`/music/catalog/playlists/${encodeURIComponent(page('country', 'India'))}`)).status).toBe(404)
+  })
+
+  it('open a country as its top songs even when other songs come first', async () => {
+    const { read } = await setup({
+      '/v1/home': () =>
+        Response.json({
+          rows: [
+            { id: 'fresh', category: 'new-songs', title: 'Fresh', songs: [song('new-1', 'Brand New')] },
+            { id: 'top', category: 'top-songs', title: 'Top', songs: [FAR_SONG] },
+          ],
+        }),
+    })
+    const india = await read(`/music/catalog/playlists/${encodeURIComponent(page('country', 'IN'))}`)
+    expect(india.tracks.map((track: { title: string }) => track.title)).toEqual(['Far Song'])
   })
 
   it("lead to a song's album", async () => {
