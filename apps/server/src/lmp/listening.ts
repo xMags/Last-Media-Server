@@ -4,6 +4,7 @@ import type { AppDeps } from '../context.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
 import type { ProviderTrack } from '../links/schemas.js'
+import { withoutOwn } from '../links/songNames.js'
 import { libraryArea } from '../media/libraryFile.js'
 import { type TrackRow, lyricsOf, randomTracks, searchTracks, trackById, tracksOfAlbum, tracksOfArtist } from '../music/catalog.js'
 import { serverId } from '../surfaces/common.js'
@@ -38,7 +39,8 @@ export function listeningRoutes(deps: AppDeps) {
     if (!query) return c.json({ results: [] })
 
     const linked = await linkedMusic.forCountry(countryFrom(c)).search(query)
-    return c.json({ results: [...searchTracks(db, libIds, query, OWN_RESULTS).map(trackJson), ...linkedSongs([...linked.songs, ...linked.videos])] })
+    const own = searchTracks(db, libIds, query, OWN_RESULTS)
+    return c.json({ results: [...own.map(trackJson), ...linkedSongs(withoutOwn([...linked.songs, ...linked.videos], own))] })
   })
 
   // ---- Lyrics -----------------------------------------------------------------

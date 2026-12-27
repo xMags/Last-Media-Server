@@ -28,7 +28,7 @@ import { serverId } from '../surfaces/common.js'
 import { parsePageId } from '../links/musicAddress.js'
 import type { LinkedAlbumPage, LinkedRow } from '../links/musicAddonCatalog.js'
 import type { LinkedMusic } from '../links/linkedMusic.js'
-import { plain } from '../links/songNames.js'
+import { plain, withoutOwn } from '../links/songNames.js'
 import { ArtistPictures } from './artistPictures.js'
 import { artistRoutes } from './artistRoutes.js'
 import { PROVIDER, accountAuth, accountShapes, countryFrom } from './common.js'
@@ -318,14 +318,16 @@ export function catalogRoutes(deps: AppDeps) {
     const music = musicFor(c)
     const apart = new Set((c.req.query('apart') ?? '').split(','))
     const [linked, stations] = await Promise.all([music.search(q), apart.has('stations') ? music.stationsNamed(q) : []])
-    const songs = searchTracks(db, libIds, q, 25).map(shapes.trackJson)
+    const ownSongs = searchTracks(db, libIds, q, 25)
+    const songs = ownSongs.map(shapes.trackJson)
     const artists = searchArtists(db, libIds, q, 10).map((a) => shapes.providerArtistJson(a, artistArt(libIds, a)))
     const albums = searchAlbums(db, libIds, q, 10).map(shapes.releaseJson)
     // An own artist's page holds what a linked service has of them, so they are listed once.
     const ownArtists = new Set(artists.map((artist) => plain(artist.name)))
     const otherArtists = linked.artists.filter((artist) => !ownArtists.has(plain(artist.name)))
+    const otherSongs = withoutOwn(apart.has('videos') ? linked.songs : [...linked.songs, ...linked.videos], ownSongs)
     const all = {
-      songs: [...songs, ...linkedSongs(apart.has('videos') ? linked.songs : [...linked.songs, ...linked.videos])],
+      songs: [...songs, ...linkedSongs(otherSongs)],
       artists: [...artists, ...otherArtists.map(linkedArtistJson)],
       albums: [...albums, ...linked.albums.map(linkedReleaseJson)],
     }

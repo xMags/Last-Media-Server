@@ -349,6 +349,15 @@ describe('searching a linked add-on', () => {
     expect((await read('/music/search?q=undertow')).results).toEqual(own.songs)
   })
 
+  it('lists a song of this server once, but another recording of it as well', async () => {
+    const undertow = { ...song('yt-own', 'UNDERTOW'), artists: ['Harbour Lights', 'A Guest'], durationMs: undefined }
+    const { read } = await setup({ '/v1/search': () => Response.json({ songs: [undertow, { ...undertow, id: 'yt-long', durationMs: 900_000 }, FAR_SONG] }) })
+    for (const { songs } of [await read('/music/search/all?q=undertow'), { songs: (await read('/music/search?q=undertow')).results }]) {
+      expect(songs.map((found: { title: string }) => found.title)).toEqual(['Undertow', 'UNDERTOW', 'Far Song'])
+      expect(songs[1].durationSec).toBe(900)
+    }
+  })
+
   it('names the first song when a video or nothing at all matches best', async () => {
     const lists = { songs: [FAR_SONG], videos: [song('yt-live', 'Far Song (Live)')], albums: [FAR_ALBUM], artists: [REMOTE_BAND], playlists: LISTS, podcasts: [] }
     for (const top of ['videos', undefined]) {

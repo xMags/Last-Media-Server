@@ -22,6 +22,27 @@ export function songName(title = '', artist = ''): string {
   return `${plain(title)}\n${plain(firstArtist)}`
 }
 
+/** Longer apart than this, two songs of one name are different recordings. */
+const SAME_LENGTH_MS = 10_000
+
+interface OwnSong {
+  title: string
+  artistName: string
+  durationMs: number | null
+}
+
+/** What is found elsewhere without the songs this server has itself. */
+export function withoutOwn(found: ProviderTrack[], own: OwnSong[]): ProviderTrack[] {
+  const lengths = new Map<string, Array<number | null>>()
+  for (const { title, artistName, durationMs } of own) {
+    const name = songName(title, artistName)
+    lengths.set(name, [...(lengths.get(name) ?? []), durationMs])
+  }
+  const isOwn = ({ title, artist, durationMs }: ProviderTrack) =>
+    lengths.get(songName(title, artist))?.some((length) => !length || !durationMs || Math.abs(length - durationMs) <= SAME_LENGTH_MS)
+  return found.filter((song) => !isOwn(song))
+}
+
 /** The first song of each list, then the second of each, and so on, every song once. */
 export function takingTurns(lists: ProviderTrack[][]): ProviderTrack[] {
   const songs = new Map<string, ProviderTrack>()
