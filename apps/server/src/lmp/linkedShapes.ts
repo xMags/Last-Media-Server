@@ -42,6 +42,11 @@ export function linkedTrackJson(song: ProviderTrack) {
   }
 }
 
+/** A live station: a song, and what the Player sorts stations by. */
+export function linkedStationJson(station: ProviderTrack) {
+  return { ...linkedTrackJson(station), languages: station.languages, tags: station.tags }
+}
+
 /** The same song on Home and on the pages opened from there. */
 export function linkedSongItem(song: ProviderTrack) {
   const { artist, album, durationSec, ...track } = linkedTrackJson(song)

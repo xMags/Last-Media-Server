@@ -3,7 +3,7 @@ import type { AppDeps } from '../context.js'
 import { ApiError } from '../http/errors.js'
 import { accountAuth, countryFrom } from './common.js'
 import { linkedPlaylistItem } from './linkedShapes.js'
-import { linkedSongs } from './listening.js'
+import { linkedStations } from './listening.js'
 
 /**
  * The parts of Last Music Player's account API that only linked music add-ons can fill:
@@ -25,7 +25,7 @@ export function browsingRoutes(deps: AppDeps) {
   app.get('/music/stations', async (c) => {
     const music = musicFor(c)
     const name = (c.req.query('q') ?? '').trim().slice(0, MAX_NAME_LENGTH)
-    return c.json({ stations: linkedSongs(await (name ? music.stationsNamed(name) : music.stations())) })
+    return c.json({ stations: linkedStations(await (name ? music.stationsNamed(name) : music.stations())) })
   })
 
   app.get('/music/catalog/moods/:id', async (c) => {

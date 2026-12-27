@@ -20,6 +20,9 @@ export const ProviderTrack = z.object({
   catalogId: Text(256).optional(),
   albumCatalogId: Text(256).optional(),
   artistCatalogId: Text(256).optional(),
+  /** Of a live station only: what it broadcasts, in the words of its directory. */
+  languages: maybe(z.array(Text(1024))),
+  tags: maybe(z.array(Text(1024))),
 })
 export type ProviderTrack = z.infer<typeof ProviderTrack>
 

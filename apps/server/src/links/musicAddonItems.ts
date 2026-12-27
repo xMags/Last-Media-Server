@@ -84,24 +84,37 @@ export function episodesOf(addonId: string, list: unknown): ProviderTrack[] {
   )
 }
 
-const MAX_STATION_TAGS = 2
+/** A country's stations. The Player sorts them by language and music, so it needs many. */
+const MAX_STATIONS = 400
+const MAX_STATION_WORDS = 12
+const MAX_TAGS_IN_LINE = 2
 const CountryCode = z.string().regex(/^[A-Za-z]{2}$/)
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
-const Station = z.object({ id: Id, name: Name, tags: maybe(z.array(Name).max(100)), country: maybe(CountryCode), artworkUrl: Picture })
+const StationWords = maybe(z.array(Name).max(100).transform((words) => words.slice(0, MAX_STATION_WORDS)))
+const Station = z.object({
+  id: Id,
+  name: Name,
+  languages: StationWords,
+  tags: StationWords,
+  country: maybe(CountryCode),
+  artworkUrl: Picture,
+})
 
 export function stationsOf(addonId: string, list: unknown): ProviderTrack[] {
-  return each(Station, list, MAX_ITEMS).flatMap((station) =>
+  return each(Station, list, MAX_STATIONS).flatMap((station) =>
     broadcast(addonId, 'stations', station.id, {
       title: station.name,
       artist: aboutStation(station),
       artworkUrl: station.artworkUrl,
+      languages: station.languages,
+      tags: station.tags,
     }),
   )
 }
 
 /** The line under a station's name: what it plays, or else where it is from. */
 function aboutStation({ name, tags, country }: z.infer<typeof Station>): string {
-  if (tags?.length) return tags.slice(0, MAX_STATION_TAGS).join(', ')
+  if (tags?.length) return tags.slice(0, MAX_TAGS_IN_LINE).join(', ')
   return country ? countryName(country) : name
 }
 

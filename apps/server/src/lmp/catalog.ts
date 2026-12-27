@@ -43,7 +43,7 @@ import {
   linkedRowItems,
 } from './linkedShapes.js'
 import { readTaste } from './listenerTaste.js'
-import { linkedSongs } from './listening.js'
+import { linkedSongs, linkedStations } from './listening.js'
 import { type Listener, PersonalRows, isMixId } from './personalRows.js'
 import { topResult } from './topResult.js'
 
@@ -336,7 +336,7 @@ export function catalogRoutes(deps: AppDeps) {
       playlists: (apart.has('podcasts') ? linked.playlists : [...linked.playlists, ...linked.podcasts]).map(linkedPlaylistItem),
       ...(apart.has('videos') && { videos: linkedSongs(linked.videos) }),
       ...(apart.has('podcasts') && { podcasts: linked.podcasts.map(linkedPlaylistItem) }),
-      ...(apart.has('stations') && { stations: linkedSongs(stations) }),
+      ...(apart.has('stations') && { stations: linkedStations(stations) }),
       top: topResult(q, { songs, artists, albums }, linked, all),
     })
   })

@@ -10,7 +10,7 @@ import { type TrackRow, lyricsOf, randomTracks, searchTracks, trackById, tracksO
 import { serverId } from '../surfaces/common.js'
 import { isForeignUrl, lyricsShape, parseSourceUrl } from '../surfaces/provider.js'
 import { accountAuth, accountShapes, countryFrom } from './common.js'
-import { linkedTrackJson } from './linkedShapes.js'
+import { linkedStationJson, linkedTrackJson } from './linkedShapes.js'
 
 /**
  * The parts of Last Music Player's account API it finds under `features` in GET /v1/server:
@@ -136,8 +136,15 @@ export function listeningRoutes(deps: AppDeps) {
 
 /** Each song once, however many linked services or lists have it. */
 export function linkedSongs(songs: ProviderTrack[]) {
-  const byAddress = new Map(songs.map((song) => [song.sourceUrl, song]))
-  return [...byAddress.values()].map(linkedTrackJson)
+  return eachOnce(songs).map(linkedTrackJson)
+}
+
+export function linkedStations(stations: ProviderTrack[]) {
+  return eachOnce(stations).map(linkedStationJson)
+}
+
+function eachOnce(songs: ProviderTrack[]): ProviderTrack[] {
+  return [...new Map(songs.map((song) => [song.sourceUrl, song])).values()]
 }
 
 function shuffle<T>(items: T[]): T[] {

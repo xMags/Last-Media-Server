@@ -421,6 +421,16 @@ describe("playing a linked add-on's songs", () => {
     expect(lines).toEqual(['jazz, soul', 'Brazil', 'Unknown'])
   })
 
+  it("passes on all of a country's stations, with their languages and tags", async () => {
+    const stations = Array.from({ length: 401 }, (_, number) => ({ id: `st-${number}`, name: `Station ${number}`, languages: ['tamil'], tags: ['pop', 'hits', 'news'] }))
+    const { read } = await setup({ '/v1/stations': () => Response.json({ stations }) })
+    const answer = await read('/music/stations')
+    expect(answer.stations).toHaveLength(400)
+    expect(answer.stations[0]).toMatchObject({ title: 'Station 0', languages: ['tamil'], tags: ['pop', 'hits', 'news'] })
+    const found = await read('/music/search/all?q=station&apart=stations')
+    expect(found.stations[0]).toMatchObject({ languages: ['tamil'] })
+  })
+
   it('does not get a live station ready ahead of time', async () => {
     const { read, askedPaths } = await setup()
     expect((await read('/music/resolve', { url: STATION })).result.sourceUrl).toBe(STATION)
