@@ -36,6 +36,8 @@ export function isMixId(id: string): boolean {
 export interface Listener {
   userId: number
   taste: ListenerTaste
+  /** As countryFrom gives it. */
+  country?: string
 }
 
 /** What is chosen once a day. */
@@ -99,12 +101,12 @@ export class PersonalRows {
 
   // ---- What is chosen once a day --------------------------------------------
 
-  private async today({ userId, taste }: Listener): Promise<Daily | null> {
+  private async today({ userId, taste, country }: Listener): Promise<Daily | null> {
     const sources = this.music.personalSources()
     if (!sources || !taste.songs.length) return null
 
     const load = async (): Promise<Daily | null> => {
-      const [ofArtists, discovery] = await Promise.all([this.fromArtists(taste.artists), this.discoveryMix(taste)])
+      const [ofArtists, discovery] = await Promise.all([this.fromArtists(taste.artists, this.music.forCountry(country)), this.discoveryMix(taste)])
       const mixes = [...discovery, ...ofArtists.mixes]
       return mixes.length || ofArtists.releases.length ? { releases: ofArtists.releases, mixes } : null
     }
@@ -116,16 +118,12 @@ export class PersonalRows {
     return Math.floor(this.now().getTime() / DAY_MS)
   }
 
-  private async fromArtists(favourites: FavouriteArtist[]): Promise<Daily> {
-    const found = await Promise.all(favourites.map((artist) => this.pageOf(artist)))
+  private async fromArtists(favourites: FavouriteArtist[], music: LinkedMusic): Promise<Daily> {
+    const found = await Promise.all(favourites.map(({ name, pageId }) => (pageId ? music.artist(pageId) : music.artistPageNamed(name))))
     // An artist of this server's own songs may be the same as one of a linked service's.
     const pages = [...new Map(found.flatMap((page) => (page ? [[page.artist.pageId, page] as const] : []))).values()]
     const mixes = await Promise.all(pages.slice(0, MIXED_ARTISTS).map((page) => this.artistMix(page)))
     return { releases: pages.flatMap((page) => this.newReleases(page)), mixes: mixes.flat() }
-  }
-
-  private async pageOf({ name, pageId }: FavouriteArtist): Promise<LinkedArtistPage | null> {
-    return this.music.artist(pageId ?? (await this.music.artistNamed(name))?.pageId)
   }
 
   private newReleases({ albums, singles }: LinkedArtistPage): LinkedAlbum[] {

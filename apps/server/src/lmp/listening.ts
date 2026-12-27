@@ -8,7 +8,7 @@ import { libraryArea } from '../media/libraryFile.js'
 import { type TrackRow, lyricsOf, randomTracks, searchTracks, trackById, tracksOfAlbum, tracksOfArtist } from '../music/catalog.js'
 import { serverId } from '../surfaces/common.js'
 import { isForeignUrl, lyricsShape, parseSourceUrl } from '../surfaces/provider.js'
-import { accountAuth, accountShapes } from './common.js'
+import { accountAuth, accountShapes, countryFrom } from './common.js'
 import { linkedTrackJson } from './linkedShapes.js'
 
 /**
@@ -37,8 +37,8 @@ export function listeningRoutes(deps: AppDeps) {
     const query = (c.req.query('q') ?? '').trim().slice(0, 500)
     if (!query) return c.json({ results: [] })
 
-    const linked = await linkedMusic.search(query)
-    return c.json({ results: [...searchTracks(db, libIds, query, OWN_RESULTS).map(trackJson), ...linkedSongs(linked.songs)] })
+    const linked = await linkedMusic.forCountry(countryFrom(c)).search(query)
+    return c.json({ results: [...searchTracks(db, libIds, query, OWN_RESULTS).map(trackJson), ...linkedSongs([...linked.songs, ...linked.videos])] })
   })
 
   // ---- Lyrics -----------------------------------------------------------------

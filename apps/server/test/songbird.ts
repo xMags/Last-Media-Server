@@ -12,7 +12,7 @@ export const KEY = 'a-key-of-the-addon'
 export const SONG = songAddress('songbird', 'yt-abc')
 export const STATION = broadcastAddress('songbird', 'stations', 'st-1')!
 
-const MANIFEST = {
+export const MANIFEST = {
   id: 'songbird',
   name: 'Songbird',
   version: '1.2.0',

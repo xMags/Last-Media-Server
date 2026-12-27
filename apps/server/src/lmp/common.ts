@@ -31,6 +31,18 @@ export function accountAuth(deps: Pick<AppDeps, 'db' | 'now'>, c: Context) {
   return { ...found, libIds: visibleLibraryIds(deps.db, found.user) }
 }
 
+const COUNTRY = /^[a-z]{2}$/i
+
+/**
+ * Whose charts and new music the listener wants: a country, '' for the whole world, or
+ * undefined when the app didn't say, which leaves it at the owner's choice.
+ */
+export function countryFrom(c: Context): string | undefined {
+  const country = c.req.query('country')
+  if (country === 'world') return ''
+  return country && COUNTRY.test(country) ? country.toUpperCase() : undefined
+}
+
 export function accountShapes(sid: string) {
   const cover = (albumId: string, hasCover: number | boolean) => (hasCover ? `/v1/music/art/${COVER_PREFIX}${albumId}` : undefined)
 

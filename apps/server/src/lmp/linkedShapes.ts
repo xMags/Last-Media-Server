@@ -76,6 +76,8 @@ export function linkedPlaylistItem(playlist: LinkedPlaylist) {
     artworkUrl: pictureOf(playlist),
     trackCount: playlist.trackCount,
     countryCode: playlist.countryCode,
+    // What is behind it, for a Player that can show that: /catalog/moods/<id>.
+    opens: parsePageId(playlist.pageId)?.kind === 'mood' ? 'playlists' : undefined,
   }
 }
 

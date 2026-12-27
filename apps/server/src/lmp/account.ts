@@ -128,6 +128,16 @@ export function accountRoutes(deps: AppDeps) {
 
   // ---- What this server offers ------------------------------------------------
 
+  /** What only linked services make possible. */
+  const linkedFeatures = () => {
+    const { linkedMusic } = deps
+    return [
+      ...(linkedMusic.canImport() ? ['import'] : []),
+      ...(linkedMusic.hasAddon() ? ['countries', 'search-groups'] : []),
+      ...['podcasts', 'stations', 'skips'].filter((feature) => linkedMusic.hasAddon(feature)),
+    ]
+  }
+
   app.get('/server', (c) => {
     c.header('cache-control', 'no-store')
     return c.json({
@@ -136,7 +146,7 @@ export function accountRoutes(deps: AppDeps) {
         browser: { authorizePath: '/oidc/auth', tokenPath: '/oidc/token', clientId: LMP_CLIENT_ID, sessionPath: '/v1/sign-in/key' },
         password: true,
       },
-      features: ['catalog', 'search', 'lyrics', 'related', ...(deps.linkedMusic.canImport() ? ['import'] : [])],
+      features: ['catalog', 'search', 'lyrics', 'related', ...linkedFeatures()],
     })
   })
 

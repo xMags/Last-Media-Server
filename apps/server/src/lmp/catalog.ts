@@ -29,7 +29,8 @@ import { parseSourceUrl } from '../surfaces/provider.js'
 import { serverId } from '../surfaces/common.js'
 import { parsePageId } from '../links/musicAddress.js'
 import type { LinkedAlbumPage, LinkedArtistPage, LinkedRow, LinkedSearch } from '../links/musicAddonCatalog.js'
-import { PROVIDER, accountAuth, accountShapes } from './common.js'
+import type { LinkedMusic } from '../links/linkedMusic.js'
+import { PROVIDER, accountAuth, accountShapes, countryFrom } from './common.js'
 import {
   asAlbumPage,
   linkedAlbumItem,
@@ -65,7 +66,8 @@ import { type Listener, PersonalRows, isMixId } from './personalRows.js'
  * (`/catalog/albums/detail?catalogId=`, from search and the library).
  *
  * The Player sends a region with most calls; this server has one library,
- * so the region is ignored.
+ * so the region is ignored. The listener's own country comes apart from it
+ * (countryFrom) and is for linked services.
  */
 
 const ID = /^[0-9A-Za-z]{16}$/
@@ -95,6 +97,7 @@ export function catalogRoutes(deps: AppDeps) {
   const personal = new PersonalRows(linkedMusic, deps.now)
   const app = new Hono()
   const auth = (c: Context) => accountAuth(deps, c)
+  const musicFor = (c: Context) => linkedMusic.forCountry(countryFrom(c))
   const notFound = () => new ApiError(404, 'not_found', "That isn't on this server.")
 
   /** An artist's picture: the cover of their newest album that has one. */
@@ -199,17 +202,21 @@ export function catalogRoutes(deps: AppDeps) {
 
   const categoryOf = ({ category }: LinkedRow) => (category && PLAYER_CATEGORIES.includes(category) ? category : OTHER_ROWS)
 
-  const listenerOf = ({ user, libIds }: ReturnType<typeof auth>): Listener => ({ userId: user.id, taste: readTaste(db, user.id, libIds) })
+  const listenerOf = (c: Context, { user, libIds }: ReturnType<typeof auth>): Listener => ({
+    userId: user.id,
+    taste: readTaste(db, user.id, libIds),
+    country: countryFrom(c),
+  })
 
   /** What linked services have for one person's Home: the rows chosen for them, then those everybody gets. */
   const linkedRows = async (listener: Listener): Promise<Row[]> => {
-    const [chosen, others] = await Promise.all([personal.rows(listener), linkedMusic.rows()])
+    const [chosen, others] = await Promise.all([personal.rows(listener), linkedMusic.forCountry(listener.country).rows()])
     return [...chosen.map((row) => linkedRow(row, FOR_YOU)), ...others.map((row) => linkedRow(row, categoryOf(row)))]
   }
 
   app.get('/music/catalog/discovery', async (c) => {
     const person = auth(c)
-    const linked = await linkedRows(listenerOf(person))
+    const linked = await linkedRows(listenerOf(c, person))
     const shelves = [...homeRows(person.libIds), ...linked].map((r) => ({
       id: r.id,
       title: r.title,
@@ -226,7 +233,7 @@ export function catalogRoutes(deps: AppDeps) {
   app.get('/music/catalog/shelves/:id', async (c) => {
     const person = auth(c)
     const isWanted = (r: Row) => r.id === c.req.param('id')
-    const row = homeRows(person.libIds).find(isWanted) ?? (await linkedRows(listenerOf(person))).find(isWanted)
+    const row = homeRows(person.libIds).find(isWanted) ?? (await linkedRows(listenerOf(c, person))).find(isWanted)
     if (!row) throw notFound()
     const offset = Math.max(0, Number.parseInt(c.req.query('offset') ?? '0', 10) || 0)
     const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query('limit') ?? '50', 10) || 50))
@@ -241,7 +248,7 @@ export function catalogRoutes(deps: AppDeps) {
     const { libIds } = auth(c)
     const album = albumFrom(c, libIds)
     if (!album) {
-      const page = await linkedAlbum(c.req.query('catalogId'))
+      const page = await linkedAlbum(musicFor(c), c.req.query('catalogId'))
       if (!page) throw notFound()
       return c.json({ ...linkedReleaseDetailJson(page), stale: false, fetchedAt: deps.now().toISOString() })
     }
@@ -317,7 +324,7 @@ export function catalogRoutes(deps: AppDeps) {
     if (track) return c.json({ album: { provider: PROVIDER, catalogId: track.albumId, name: track.albumName, artistName: track.albumArtistName } })
 
     const title = c.req.query('title')?.trim()
-    const linked = title ? await linkedMusic.songNamed(title, c.req.query('artist')?.trim() ?? '') : null
+    const linked = title ? await musicFor(c).songNamed(title, c.req.query('artist')?.trim() ?? '') : null
     if (!linked) throw notFound()
     return c.json({ album: { provider: PROVIDER, catalogId: linked.albumCatalogId, name: linked.album ?? linked.title, artistName: linked.artist } })
   })
@@ -327,7 +334,7 @@ export function catalogRoutes(deps: AppDeps) {
   app.get('/music/catalog/albums/:id', async (c) => {
     const { libIds } = auth(c)
     const id = c.req.param('id')
-    const linked = await linkedAlbum(id)
+    const linked = await linkedAlbum(musicFor(c), id)
     if (linked) return c.json(linkedAlbumPageJson(linked))
 
     const album = ID.test(id) ? albumById(db, libIds, id) : undefined
@@ -339,7 +346,7 @@ export function catalogRoutes(deps: AppDeps) {
   app.get('/music/catalog/playlists/:id', async (c) => {
     const person = auth(c)
     const id = c.req.param('id')
-    const page = isMixId(id) ? await personal.mix(listenerOf(person), id) : await linkedMusic.playlist(id)
+    const page = isMixId(id) ? await personal.mix(listenerOf(c, person), id) : await musicFor(c).playlist(id)
     if (!page) throw notFound()
     return c.json(linkedPlaylistPageJson(page))
   })
@@ -347,7 +354,7 @@ export function catalogRoutes(deps: AppDeps) {
   app.get('/music/catalog/artists/:id', async (c) => {
     const { libIds } = auth(c)
     const id = c.req.param('id')
-    const linked = await linkedMusic.artist(id)
+    const linked = await musicFor(c).artist(id)
     if (linked) return c.json(linkedArtistPageJson(linked))
 
     const artist = ID.test(id) ? artistById(db, libIds, id) : undefined
@@ -371,7 +378,7 @@ export function catalogRoutes(deps: AppDeps) {
     const page = (resourceType: string, all: object[]) =>
       c.json({ resourceType, items: all.slice(offset, offset + limit), ...(offset + limit < all.length ? { nextOffset: offset + limit } : {}) })
     const section = sectionNamed(c.req.param('section'))
-    const linked = linkedSection(await linkedMusic.artist(id), section)
+    const linked = linkedSection(await musicFor(c).artist(id), section)
     if (linked) return page(linked.resourceType, linked.asOnIdPages())
 
     const artist = ID.test(id) ? artistById(db, libIds, id) : undefined
@@ -385,21 +392,27 @@ export function catalogRoutes(deps: AppDeps) {
 
   // ---- Search ------------------------------------------------------------------------
 
+  /** `apart` names the kinds the Player lists by themselves: videos, podcasts and stations. Without it they stay among the rest. */
   app.get('/music/search/all', async (c) => {
     const { libIds } = auth(c)
     const q = (c.req.query('q') ?? '').trim().slice(0, 500)
     if (!q) return c.json({ songs: [], artists: [], albums: [], playlists: [] })
 
-    const linked = await linkedMusic.search(q)
+    const music = musicFor(c)
+    const apart = new Set((c.req.query('apart') ?? '').split(','))
+    const [linked, stations] = await Promise.all([music.search(q), apart.has('stations') ? music.stationsNamed(q) : []])
     const songs = searchTracks(db, libIds, q, 25).map(shapes.trackJson)
     const artists = searchArtists(db, libIds, q, 10).map((a) => shapes.providerArtistJson(a, artistArt(libIds, a.id)))
     const albums = searchAlbums(db, libIds, q, 10).map(shapes.releaseJson)
     const hasOwn = songs.length + artists.length + albums.length > 0
     return c.json({
-      songs: [...songs, ...linkedSongs(linked.songs)],
+      songs: [...songs, ...linkedSongs(apart.has('videos') ? linked.songs : [...linked.songs, ...linked.videos])],
       artists: [...artists, ...linked.artists.map(linkedArtistJson)],
       albums: [...albums, ...linked.albums.map(linkedReleaseJson)],
-      playlists: linked.playlists.map(linkedPlaylistItem),
+      playlists: (apart.has('podcasts') ? linked.playlists : [...linked.playlists, ...linked.podcasts]).map(linkedPlaylistItem),
+      ...(apart.has('videos') && { videos: linkedSongs(linked.videos) }),
+      ...(apart.has('podcasts') && { podcasts: linked.podcasts.map(linkedPlaylistItem) }),
+      ...(apart.has('stations') && { stations: linkedSongs(stations) }),
       // What the person has here comes first, so the best match of all is only named when that is nothing.
       top: hasOwn ? undefined : topOf(linked),
     })
@@ -408,16 +421,16 @@ export function catalogRoutes(deps: AppDeps) {
   // ---- Pages of linked services --------------------------------------------------------
 
   /** An album, or what a song's "Go to album" leads to instead: the show of an episode. */
-  const linkedAlbum = async (id: string | undefined): Promise<LinkedAlbumPage | null> => {
-    if (parsePageId(id)?.kind === 'album') return linkedMusic.album(id)
-    const page = await linkedMusic.playlist(id)
+  const linkedAlbum = async (music: LinkedMusic, id: string | undefined): Promise<LinkedAlbumPage | null> => {
+    if (parsePageId(id)?.kind === 'album') return music.album(id)
+    const page = await music.playlist(id)
     return page && asAlbumPage(page)
   }
 
   const linkedArtistFrom = async (c: Context): Promise<LinkedArtistPage | null> => {
     const name = c.req.query('name')?.trim()
-    const id = c.req.query('catalogId') ?? (name && (await linkedMusic.artistNamed(name))?.pageId)
-    return id ? linkedMusic.artist(id) : null
+    const id = c.req.query('catalogId') ?? (name && (await musicFor(c).artistNamed(name))?.pageId)
+    return id ? musicFor(c).artist(id) : null
   }
 
   return app

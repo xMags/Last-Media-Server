@@ -24,6 +24,7 @@ import { haloRoutes } from './halo/routes.js'
 import { accountRoutes } from './lmp/account.js'
 import { listeningRoutes } from './lmp/listening.js'
 import { playbackRoutes } from './lmp/playback.js'
+import { browsingRoutes } from './lmp/browsing.js'
 import { catalogRoutes } from './lmp/catalog.js'
 import { PLAYBACK_ADDON_PATH, playbackAddonRoutes } from './lmp/playbackAddon.js'
 import { playerSignInRoutes } from './lmp/signInKey.js'
@@ -110,6 +111,7 @@ export function createApp(deps: AppDeps) {
   app.route('/v1', accountRoutes(deps))
   app.route('/v1', playbackRoutes(deps))
   app.route('/v1', listeningRoutes(deps))
+  app.route('/v1', browsingRoutes(deps))
   app.route('/v1', catalogRoutes(deps))
   app.route('/v1', providerRoutes(deps))
   app.route('/rest', subsonicRoutes(deps))

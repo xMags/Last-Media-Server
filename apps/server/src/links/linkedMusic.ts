@@ -1,5 +1,5 @@
-import { type AddonPage, type PageKind, parsePageId } from './musicAddress.js'
-import { type MusicAddonCall, type MusicAddonManifest, lyricsCall, radioCall } from './musicAddon.js'
+import { type AddonPage, type PageKind, parsePageId, parseSongAddress } from './musicAddress.js'
+import { type MusicAddonCall, type MusicAddonManifest, type Skip, lyricsCall, radioCall, skipsCall } from './musicAddon.js'
 import {
   type Country,
   type LinkedAlbumPage,
@@ -16,8 +16,11 @@ import {
   moodCall,
   playlistCall,
   podcastCall,
+  podcastsCall,
+  stationsCall,
+  stationsNamedCall,
 } from './musicAddonCatalog.js'
-import type { LinkedArtist } from './musicAddonItems.js'
+import type { LinkedArtist, LinkedPlaylist } from './musicAddonItems.js'
 import { RefreshingCache } from './refreshingCache.js'
 import type { ProviderTrack } from './schemas.js'
 import { type LinkRow, type LinkedServices, musicAddonManifest } from './service.js'
@@ -42,23 +45,33 @@ interface Addon {
   manifest: MusicAddonManifest
 }
 
+/** Answers that take a while to get, shared by everybody who asks. */
+class LinkedAnswers {
+  readonly rowParts = new RefreshingCache<LinkedRow[]>({ freshMs: 30 * MINUTE_MS, waitMs: HOME_WAIT_MS, maxEntries: 100 })
+  readonly searches = new RefreshingCache<LinkedSearch>({ freshMs: 5 * MINUTE_MS, waitMs: PAGE_WAIT_MS, maxEntries: 200 })
+  readonly stations = new RefreshingCache<ProviderTrack[]>({ freshMs: 30 * MINUTE_MS, waitMs: HOME_WAIT_MS, maxEntries: 60 })
+  readonly albums = pageCache<LinkedAlbumPage>()
+  readonly artists = pageCache<LinkedArtistPage>()
+  readonly playlists = pageCache<LinkedPlaylistPage>()
+  readonly moods = pageCache<LinkedMood>()
+}
+
 /**
  * The music of every linked music service as one catalogue: search, pages, Home rows, radio
  * and lyrics. A music provider only has songs; the rest comes from music add-ons.
  */
 export class LinkedMusic {
-  private readonly rowParts = new RefreshingCache<LinkedRow[]>({ freshMs: 30 * MINUTE_MS, waitMs: HOME_WAIT_MS, maxEntries: 50 })
-  private readonly searches = new RefreshingCache<LinkedSearch>({ freshMs: 5 * MINUTE_MS, waitMs: PAGE_WAIT_MS, maxEntries: 200 })
-  private readonly albums = pageCache<LinkedAlbumPage>()
-  private readonly artists = pageCache<LinkedArtistPage>()
-  private readonly playlists = pageCache<LinkedPlaylistPage>()
-  private readonly moods = pageCache<LinkedMood>()
-
   /** `country` is read for every request, so a change of the setting counts at once. */
   constructor(
     private readonly links: LinkedServices,
     private readonly country: () => Country,
+    private readonly answers = new LinkedAnswers(),
   ) {}
+
+  /** The same music for listeners of another country; undefined leaves it at the owner's. */
+  forCountry(country: Country | undefined): LinkedMusic {
+    return country === undefined ? this : new LinkedMusic(this.links, () => country, this.answers)
+  }
 
   // ---- Search ---------------------------------------------------------------
 
@@ -66,20 +79,22 @@ export class LinkedMusic {
     const found = await Promise.all(this.links.enabled('provider').map((link) => this.searchIn(link, query)))
     return {
       songs: found.flatMap((part) => part.songs),
+      videos: found.flatMap((part) => part.videos),
       albums: found.flatMap((part) => part.albums),
       artists: found.flatMap((part) => part.artists),
       playlists: found.flatMap((part) => part.playlists),
+      podcasts: found.flatMap((part) => part.podcasts),
       top: found[0]?.top,
     }
   }
 
   private async searchIn(link: LinkRow, query: string): Promise<LinkedSearch> {
-    const nothing: LinkedSearch = { songs: [], albums: [], artists: [], playlists: [] }
+    const nothing: LinkedSearch = { songs: [], videos: [], albums: [], artists: [], playlists: [], podcasts: [] }
     const manifest = musicAddonManifest(link)
     if (!manifest) return { ...nothing, songs: this.withCovers(link, await this.links.songsNamed(link, query)) }
 
     const call = findCall(manifest, query, this.country())
-    return (await this.cached(this.searches, link, call)) ?? nothing
+    return (await this.cached(this.answers.searches, link, call)) ?? nothing
   }
 
   async artistNamed(name: string): Promise<LinkedArtist | null> {
@@ -89,13 +104,18 @@ export class LinkedMusic {
 
   /** The song as its add-on lists it, to learn what album it is on. */
   async songNamed(title: string, artist: string): Promise<ProviderTrack | null> {
-    const { songs } = await this.search(`${title} ${artist}`.trim())
+    const { songs, videos } = await this.search(`${title} ${artist}`.trim())
     const isIt = (song: ProviderTrack) =>
       isSameName(song.title ?? '', title) && (!artist || plain(song.artist ?? '').includes(plain(artist)))
-    return songs.find((song) => song.albumCatalogId && isIt(song)) ?? null
+    return [...songs, ...videos].find((song) => song.albumCatalogId && isIt(song)) ?? null
   }
 
-  // ---- Home and pages -------------------------------------------------------
+  /** The page of an artist known only by name. */
+  async artistPageNamed(name: string): Promise<LinkedArtistPage | null> {
+    return this.artist((await this.artistNamed(name))?.pageId)
+  }
+
+  // ---- Home -----------------------------------------------------------------
 
   /** The rows of every add-on shown on Home, in the owner's order. Of a kind several have, the first one's is shown. */
   async rows(): Promise<LinkedRow[]> {
@@ -112,29 +132,69 @@ export class LinkedMusic {
 
   private async rowsOf({ link, manifest }: Addon): Promise<LinkedRow[]> {
     const calls = homeCalls(manifest, this.country())
-    const parts = await Promise.all(calls.map((call) => this.cached(this.rowParts, link, call)))
+    const parts = await Promise.all(calls.map((call) => this.cached(this.answers.rowParts, link, call)))
     return parts.flatMap((part) => part ?? [])
   }
 
+  // ---- Podcasts and live radio ----------------------------------------------
+
+  /** Shows people follow, from the first add-on that has any. */
+  async podcasts(): Promise<LinkedPlaylist[]> {
+    const row = await this.firstRow('podcasts', podcastsCall)
+    return row?.kind === 'playlist' ? row.items : []
+  }
+
+  /** The stations people listen to, from the first add-on that has any. */
+  async stations(): Promise<ProviderTrack[]> {
+    const row = await this.firstRow('stations', stationsCall)
+    return row?.kind === 'song' ? row.items : []
+  }
+
+  async stationsNamed(name: string): Promise<ProviderTrack[]> {
+    for (const { link, manifest } of this.addonsWith('stations')) {
+      const stations = await this.cached(this.answers.stations, link, stationsNamedCall(manifest, name))
+      if (stations?.length) return stations
+    }
+    return []
+  }
+
+  private async firstRow(
+    capability: string,
+    callFor: (manifest: MusicAddonManifest, country: Country) => MusicAddonCall<LinkedRow[]>,
+  ): Promise<LinkedRow | null> {
+    for (const { link, manifest } of this.addonsWith(capability)) {
+      const [row] = (await this.cached(this.answers.rowParts, link, callFor(manifest, this.country()))) ?? []
+      if (row) return row
+    }
+    return null
+  }
+
+  // ---- Pages ----------------------------------------------------------------
+
   album(id: string | undefined): Promise<LinkedAlbumPage | null> {
-    return this.page(this.albums, 'album', id, albumCall)
+    return this.page(this.answers.albums, 'album', id, albumCall)
   }
 
   artist(id: string | undefined): Promise<LinkedArtistPage | null> {
-    return this.page(this.artists, 'artist', id, artistCall)
+    return this.page(this.answers.artists, 'artist', id, artistCall)
   }
 
   /** Anything that opens as a list of songs: a playlist, a podcast, a mood or a country. */
   async playlist(id: string | undefined): Promise<LinkedPlaylistPage | null> {
     const kind = parsePageId(id)?.kind
-    if (kind === 'podcast') return this.page(this.playlists, kind, id, podcastCall)
+    if (kind === 'podcast') return this.page(this.answers.playlists, kind, id, podcastCall)
     if (kind === 'mood') return this.moodPlaylist(id)
-    if (kind === 'country') return this.page(this.playlists, kind, id, countryCall)
-    return this.page(this.playlists, 'playlist', id, playlistCall)
+    if (kind === 'country') return this.page(this.answers.playlists, kind, id, countryCall)
+    return this.page(this.answers.playlists, 'playlist', id, playlistCall)
+  }
+
+  /** The playlists behind a mood, genre or decade. */
+  mood(id: string | undefined): Promise<LinkedMood | null> {
+    return this.page(this.answers.moods, 'mood', id, moodCall)
   }
 
   private async moodPlaylist(id: string | undefined): Promise<LinkedPlaylistPage | null> {
-    const mood = await this.page(this.moods, 'mood', id, moodCall)
+    const mood = await this.mood(id)
     if (!id || !mood) return null
 
     const lists = await Promise.all(mood.playlists.slice(0, MOOD_PLAYLISTS).map((playlist) => this.playlist(playlist.pageId)))
@@ -191,9 +251,23 @@ export class LinkedMusic {
     return null
   }
 
+  /** The parts of a song that aren't music. */
+  async skips(sourceUrl: string): Promise<Skip[]> {
+    const song = parseSongAddress(sourceUrl)
+    const link = song && this.links.owner(sourceUrl)
+    const manifest = link && musicAddonManifest(link)
+    if (!song || !manifest) return []
+    return (await this.links.askMusicAddon(link, skipsCall(manifest, song.songId))) ?? []
+  }
+
   /** Whether some linked service can read a playlist from its address. */
   canImport(): boolean {
     return this.links.enabled('provider').some((link) => musicAddonManifest(link)?.capabilities.includes('import') ?? true)
+  }
+
+  /** Whether some music add-on is on, and offers `capability` when one is named. */
+  hasAddon(capability?: string): boolean {
+    return (capability ? this.addonsWith(capability) : this.addons()).length > 0
   }
 
   async importFrom(url: string): Promise<{ songs: ProviderTrack[]; title?: string } | null> {
@@ -221,6 +295,10 @@ export class LinkedMusic {
       const manifest = musicAddonManifest(link)
       return manifest ? [{ link, manifest }] : []
     })
+  }
+
+  private addonsWith(capability: string): Addon[] {
+    return this.addons().filter(({ manifest }) => manifest.capabilities.includes(capability))
   }
 
   private addonOf(page: AddonPage): Addon | undefined {

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { LinkError, type LinkRequest } from './http.js'
 import { Id, decoded } from './musicAddress.js'
 import { songsOf } from './musicAddonItems.js'
-import { type ProviderTrack, Text, maybe } from './schemas.js'
+import { type ProviderTrack, Text, each, maybe } from './schemas.js'
 
 /**
  * Music add-ons: servers that speak Last Music Player's playback addon contract
@@ -108,6 +108,23 @@ export function lyricsCall(manifest: MusicAddonManifest, songId: string | undefi
     durationMs: Number(about.get('durationMs')) || undefined,
   }
   return { path: '/v1/lyrics', request: { method: 'POST', body }, read: providerLyrics }
+}
+
+/** A part of a video that isn't the song, such as talking before it. */
+const Skip = z.object({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() })
+export type Skip = z.infer<typeof Skip>
+
+const MAX_SKIPS = 100
+const Skips = z.object({ skips: z.unknown() })
+
+/** What to pass over in a song; null when the add-on doesn't offer this. */
+export function skipsCall(manifest: MusicAddonManifest, songId: string): MusicAddonCall<Skip[]> | null {
+  if (!manifest.capabilities.includes('skips')) return null
+  return {
+    path: `/v1/skips/${songId}`,
+    request: {},
+    read: (answer) => each(Skip, Skips.safeParse(answer).data?.skips, MAX_SKIPS).filter((skip) => skip.endMs > skip.startMs),
+  }
 }
 
 const Lyrics = z.object({ text: Text(200_000).min(1), source: Text(1024).optional() })

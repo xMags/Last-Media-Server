@@ -44,9 +44,12 @@ function withCountry(path: string, country: Country, parameters: Record<string, 
 
 export interface LinkedSearch {
   songs: ProviderTrack[]
+  /** Some music, live recordings above all, exists only as a video. */
+  videos: ProviderTrack[]
   albums: LinkedAlbum[]
   artists: LinkedArtist[]
   playlists: LinkedPlaylist[]
+  podcasts: LinkedPlaylist[]
   /** The list whose first entry matches best of all, when one stands out. */
   top?: 'songs' | 'albums' | 'artists' | 'playlists'
 }
@@ -69,11 +72,12 @@ export function findCall({ id }: MusicAddonManifest, query: string, country: Cou
       const found = SearchAnswer.safeParse(answer).data
       if (!found) return null
       return {
-        // Videos come last: some music, live recordings above all, exists only as one.
-        songs: [...songsOf(id, found.songs), ...songsOf(id, found.videos)],
+        songs: songsOf(id, found.songs),
+        videos: songsOf(id, found.videos),
         albums: albumsOf(id, found.albums),
         artists: artistsOf(id, found.artists),
-        playlists: [...playlistsOf(id, found.playlists), ...podcastsOf(id, found.podcasts)],
+        playlists: playlistsOf(id, found.playlists),
+        podcasts: podcastsOf(id, found.podcasts),
         top: found.top,
       }
     },
@@ -100,6 +104,8 @@ export interface LinkedArtistPage {
   songs: ProviderTrack[]
   albums: LinkedAlbum[]
   singles: LinkedAlbum[]
+  videos: ProviderTrack[]
+  playlists: LinkedPlaylist[]
   similarArtists: LinkedArtist[]
 }
 
@@ -138,6 +144,8 @@ const ArtistAnswer = Artist.extend({
   songs: List,
   albums: List,
   singles: List,
+  videos: List,
+  playlists: List,
   similarArtists: List,
 })
 
@@ -155,6 +163,8 @@ export function artistCall(manifest: MusicAddonManifest, id: string, country: Co
         songs: songsOf(manifest.id, page.songs),
         albums: albumsOf(manifest.id, page.albums),
         singles: albumsOf(manifest.id, page.singles),
+        videos: songsOf(manifest.id, page.videos),
+        playlists: playlistsOf(manifest.id, page.playlists),
         similarArtists: artistsOf(manifest.id, page.similarArtists),
       }
     },
@@ -312,7 +322,7 @@ function moodsCall({ id }: MusicAddonManifest, country: Country): MusicAddonCall
 
 const PodcastsAnswer = z.object({ podcasts: List })
 
-function podcastsCall({ id }: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
+export function podcastsCall({ id }: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
   return {
     path: withCountry('/v1/podcasts', country),
     request: {},
@@ -322,7 +332,7 @@ function podcastsCall({ id }: MusicAddonManifest, country: Country): MusicAddonC
 
 const StationsAnswer = z.object({ stations: List })
 
-function stationsCall({ id }: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
+export function stationsCall({ id }: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
   return {
     path: withCountry('/v1/stations', country),
     request: {},
@@ -330,6 +340,15 @@ function stationsCall({ id }: MusicAddonManifest, country: Country): MusicAddonC
       const items = stationsOf(id, StationsAnswer.safeParse(answer).data?.stations)
       return withItems([{ id: rowId(id, 'stations'), title: 'Live radio', category: 'stations', kind: 'song', items }])
     },
+  }
+}
+
+/** Stations by name, whatever country they are in. */
+export function stationsNamedCall({ id }: MusicAddonManifest, name: string): MusicAddonCall<ProviderTrack[]> {
+  return {
+    path: `/v1/stations?${new URLSearchParams({ q: name.slice(0, MAX_QUERY_LENGTH) })}`,
+    request: {},
+    read: (answer) => stationsOf(id, StationsAnswer.safeParse(answer).data?.stations),
   }
 }
 

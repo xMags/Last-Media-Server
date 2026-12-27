@@ -3,7 +3,7 @@ import { lmpLinkedSongs } from '../src/db/schema.js'
 import { broadcastAddress, linkedSongId, parsePageId, parseSongAddress, songAddress } from '../src/links/musicAddress.js'
 import { RefreshingCache } from '../src/links/refreshingCache.js'
 import { isSameName, songName } from '../src/links/songNames.js'
-import { FAR_ALBUM, FAR_SONG, KEY, LISTS, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
+import { FAR_ALBUM, FAR_SONG, KEY, LISTS, MANIFEST, PICTURE, REMOTE_BAND, SONG, STATION, type Shelf, page, setup } from './songbird.js'
 
 /** The music of a linked music add-on for people signed in to this server with Last Music Player: links/linkedMusic.ts. */
 
@@ -161,6 +161,17 @@ describe("a linked add-on's pages", () => {
     expect(titles(mood)).toEqual(['a1', 'b1', 'a2', 'b3'])
   })
 
+  it('open a mood as its playlists, for a Player that can show them', async () => {
+    const { read, call } = await setup()
+    const { shelves } = (await read('/music/catalog/discovery')) as { shelves: Shelf[] }
+    const [tile] = shelves.find((shelf) => shelf.category === 'moods')!.items
+    expect(tile).toMatchObject({ title: 'Chill', opens: 'playlists' })
+
+    const mood = await read(`/music/catalog/moods/${encodeURIComponent(String(tile!.catalogId))}`)
+    expect(mood).toMatchObject({ title: 'Chill', playlists: [{ title: 'Quiet', catalogId: page('playlist', 'pl-1') }, { title: 'Slow' }] })
+    expect((await call(`/music/catalog/moods/${encodeURIComponent(page('mood', 'gone'))}`)).status).toBe(404)
+  })
+
   it("open a country as its top songs, whatever the owner's country is", async () => {
     const { read, call, askedPaths } = await setup()
     const { shelves } = (await read('/music/catalog/discovery')) as { shelves: Shelf[] }
@@ -182,6 +193,51 @@ describe("a linked add-on's pages", () => {
   })
 })
 
+describe("a linked add-on's podcasts, stations and skips", () => {
+  const features = async (s: Awaited<ReturnType<typeof setup>>['s']) => (await (await s.request('/v1/server')).json()).features as string[]
+
+  it('are named to the Player while the add-on is on', async () => {
+    const { s, change } = await setup()
+    expect(await features(s)).toEqual(expect.arrayContaining(['countries', 'search-groups', 'podcasts', 'stations']))
+    expect(await features(s)).not.toContain('skips')
+    await change({ enabled: false })
+    expect(await features(s)).toEqual(['catalog', 'search', 'lyrics', 'related'])
+  })
+
+  it("are those of the listener's country, or of the owner's when the Player names none", async () => {
+    const { s, cookie, read, askedPaths } = await setup()
+    await s.request('/api/settings', { method: 'PATCH', body: { musicCountry: 'IN' }, cookie })
+
+    expect(await read('/music/podcasts?country=br')).toMatchObject({ podcasts: [{ title: 'Far Talk', catalogId: page('podcast', 'pod-1') }] })
+    expect(await read('/music/stations?country=world')).toMatchObject({ stations: [{ title: 'Far FM', sourceUrl: STATION }] })
+    await read('/music/podcasts?country=nowhere')
+    await read('/music/stations?q=far%20fm')
+    await read('/music/catalog/discovery?country=br')
+    await read('/music/search/all?q=far&country=br')
+    expect(askedPaths()).toEqual(
+      expect.arrayContaining(['/v1/podcasts?country=BR', '/v1/stations', '/v1/podcasts?country=IN', '/v1/stations?q=far+fm', '/v1/home?country=BR', '/v1/search?q=far&country=BR']),
+    )
+  })
+
+  it('need a signed-in person', async () => {
+    const { s } = await setup()
+    for (const p of ['/music/podcasts', '/music/stations', '/music/skips', `/music/catalog/moods/${encodeURIComponent(page('mood', 'chill'))}`]) {
+      expect((await s.request(`/v1${p}`)).status).toBe(401)
+    }
+  })
+
+  it('tell what to pass over in a song, when the add-on can', async () => {
+    const manifest = { ...MANIFEST, capabilities: [...MANIFEST.capabilities, 'skips'] }
+    const { s, read } = await setup({
+      [`/${KEY}/manifest.json`]: () => Response.json(manifest),
+      '/v1/skips/yt-abc': () => Response.json({ skips: [{ startMs: 0, endMs: 21800 }, { startMs: 5, endMs: 5 }, 'odd'] }),
+    })
+    expect(await features(s)).toContain('skips')
+    expect(await read(`/music/skips?sourceUrl=${encodeURIComponent(SONG)}`)).toEqual({ skips: [{ startMs: 0, endMs: 21800 }] })
+    expect(await read('/music/skips?sourceUrl=https%3A%2F%2Felsewhere.test%2Fsong')).toEqual({ skips: [] })
+  })
+})
+
 describe('searching a linked add-on', () => {
   it('adds to what the own library has, and names the best match when that is nothing', async () => {
     const { read } = await setup()
@@ -195,6 +251,17 @@ describe('searching a linked add-on', () => {
     expect(own.songs.map((found: { title: string }) => found.title)).toEqual(['Undertow', 'Far Song', 'Far Song (Live)'])
     expect(own.top).toBeUndefined()
     expect((await read('/music/search?q=undertow')).results).toEqual(own.songs)
+  })
+
+  it('lists videos, podcasts and stations by themselves for a Player that asks', async () => {
+    const { read } = await setup()
+    const found = await read('/music/search/all?q=far&apart=videos,podcasts,stations')
+    const titles = (list: Array<{ title: string }>) => list.map((item) => item.title)
+    expect(titles(found.songs)).toEqual(['Far Song'])
+    expect(titles(found.videos)).toEqual(['Far Song (Live)'])
+    expect(titles(found.playlists)).toEqual(['Quiet', 'Slow'])
+    expect(titles(found.podcasts)).toEqual(['Far Talk'])
+    expect(found.stations).toMatchObject([{ title: 'Far FM', sourceUrl: STATION }])
   })
 })
 
@@ -217,6 +284,17 @@ describe("playing a linked add-on's songs", () => {
 
     await call('/auth/logout', {})
     expect((await s.request(link.pathname + link.search)).status).toBe(403)
+  })
+
+  it('says what a live station plays, or else where it is from', async () => {
+    const stations = [
+      { id: 'a', name: 'Tagged', tags: ['jazz', 'soul'], country: 'BR' },
+      { id: 'b', name: 'Placed', tags: [], country: 'br' },
+      { id: 'c', name: 'Unknown', country: 'nowhere' },
+    ]
+    const { read } = await setup({ '/v1/stations': () => Response.json({ stations }) })
+    const lines = (await read('/music/stations')).stations.map((station: { artist: string }) => station.artist)
+    expect(lines).toEqual(['jazz, soul', 'Brazil', 'Unknown'])
   })
 
   it('does not get a live station ready ahead of time', async () => {
