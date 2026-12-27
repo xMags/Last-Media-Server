@@ -91,7 +91,7 @@ describe('Home rows for one person', () => {
     await personal()
     expect(radioCalls()).toBe(before)
 
-    await play({ ...farSong, title: 'Next Song', sourceUrl: SONG.replace('yt-abc', 'yt-next') })
+    await play({ ...farSong, title: 'Next Song – An Anthem | Far Film', sourceUrl: SONG.replace('yt-abc', 'yt-next') })
     await personal()
     expect((await personal())[0]!.title).toBe('More like Next Song')
     expect(radioCalls()).toBe(before + 1)

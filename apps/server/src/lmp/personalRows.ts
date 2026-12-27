@@ -6,6 +6,7 @@ import { RefreshingCache } from '../links/refreshingCache.js'
 import type { ProviderTrack } from '../links/schemas.js'
 import { songName, takingTurns } from '../links/songNames.js'
 import type { FavouriteArtist, KnownSong, ListenerTaste } from './listenerTaste.js'
+import { shortSongName } from './shortSongName.js'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -88,7 +89,7 @@ export class PersonalRows {
     const load = async (): Promise<LinkedRow | null> => {
       for (const song of recent) {
         const items = await this.songsLike(song)
-        if (items.length) return { id: 'personal-similar', title: `More like ${song.title}`, kind: 'song', items }
+        if (items.length) return { id: 'personal-similar', title: `More like ${shortSongName(song.title, song.artist)}`, kind: 'song', items }
       }
       return null
     }
