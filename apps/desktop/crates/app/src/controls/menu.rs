@@ -1,9 +1,16 @@
 use crate::{icons::Icon, theme::Palette};
 use gpui_kit::{
     Anchor, Bounds, Context, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, Pixels, Render,
-    Role, SharedString, Window, anchored, canvas, deferred, div, point, prelude::*, px, svg,
+    Role, ScrollHandle, SharedString, Window, anchored, canvas, deferred, div, point, prelude::*,
+    px, svg,
 };
 use std::{cell::Cell, rc::Rc};
+
+const ROW_HEIGHT: f32 = 32.0;
+/// A longer list is scrolled.
+const MOST_ROWS_SHOWN: usize = 10;
+/// Above dialogs, which a menu can be part of.
+const LAYER: usize = 1_000_000;
 
 /// A button that opens a short list of choices, of which one is taken.
 pub struct Menu {
@@ -14,6 +21,7 @@ pub struct Menu {
     open_at: Option<usize>,
     palette: Palette,
     focus: FocusHandle,
+    rows: ScrollHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
@@ -37,6 +45,7 @@ impl Menu {
             open_at: None,
             palette: Palette::dark(),
             focus: cx.focus_handle().tab_stop(true),
+            rows: ScrollHandle::new(),
             bounds: Rc::default(),
         }
     }
@@ -49,6 +58,7 @@ impl Menu {
 
     fn set_open(&mut self, is_open: bool, cx: &mut Context<Self>) {
         self.open_at = is_open.then_some(self.chosen);
+        self.show_row();
         cx.notify();
     }
 
@@ -67,11 +77,26 @@ impl Menu {
             ("home", Some(_)) => self.open_at = Some(0),
             ("end", Some(_)) => self.open_at = Some(last),
             ("escape" | "tab", Some(_)) => self.set_open(false, cx),
-            (_, Some(_)) => {}
+            (letter, Some(index)) => self.go_to_letter(letter, index),
             _ => return,
         }
+        self.show_row();
         cx.stop_propagation();
         cx.notify();
+    }
+
+    fn show_row(&self) {
+        if let Some(index) = self.open_at {
+            self.rows.scroll_to_item(index);
+        }
+    }
+
+    /// Goes to the next choice that starts with what was typed.
+    fn go_to_letter(&mut self, letter: &str, index: usize) {
+        let count = self.choices.len();
+        let mut later = (1..=count).map(|step| (index + step) % count);
+        let found = later.find(|&at| self.choices[at].to_lowercase().starts_with(letter));
+        self.open_at = found.or(self.open_at);
     }
 
     fn list(&self, open_at: usize, cx: &mut Context<Self>) -> impl IntoElement {
@@ -85,7 +110,8 @@ impl Menu {
                 .id(index)
                 .role(Role::MenuItem)
                 .aria_label(name.clone())
-                .h(px(32.))
+                .h(px(ROW_HEIGHT))
+                .flex_none()
                 .pl(px(10.))
                 .pr(px(16.))
                 .flex()
@@ -109,6 +135,11 @@ impl Menu {
             .id("choices")
             .occlude()
             .min_w(self.bounds.get().size.width)
+            .max_h(px(ROW_HEIGHT * MOST_ROWS_SHOWN as f32))
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .track_scroll(&self.rows)
             .p(px(4.))
             .rounded(px(8.))
             .bg(palette.solid)
@@ -131,7 +162,7 @@ impl Render for Menu {
                 .anchor(Anchor::TopRight)
                 .offset(point(px(0.), px(4.)))
                 .snap_to_window_with_margin(px(8.));
-            deferred(place.child(self.list(open_at, cx))).with_priority(1)
+            deferred(place.child(self.list(open_at, cx))).with_priority(LAYER)
         });
 
         div()

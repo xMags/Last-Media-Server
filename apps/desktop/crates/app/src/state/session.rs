@@ -2,9 +2,16 @@ use super::sign_in_store::SignInStore;
 use crate::preferences::Preferences;
 use gpui_kit::{AppContext, Context, Entity, EventEmitter, Task};
 use lms_api::{APP_VERSION, Client, Error, Health, Me, OLDEST_SERVER, ServerAddress, SignedIn};
-use std::time::Duration;
+use lms_host::{LocalServer, StartProblem};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 const RETRY_DELAY: Duration = Duration::from_secs(4);
+/// How long the server of this PC may take to answer after it was started.
+const LONGEST_START: Duration = Duration::from_secs(45);
+const START_CHECK_DELAY: Duration = Duration::from_millis(250);
 
 /// The person who is signed in, and the way to their server.
 #[derive(Clone)]
@@ -25,6 +32,15 @@ pub enum SessionState {
     Starting,
     /// No server is known yet, or another one is wanted.
     NoServer,
+    /// The server of this PC was started and doesn't answer yet.
+    StartingHere,
+    /// The server of this PC could not be started, or never answered.
+    FailedHere {
+        /// The server's port, when another program has it.
+        taken_port: Option<u16>,
+    },
+    /// The person stopped the server of this PC.
+    StoppedHere,
     /// The server is there and waits for a name and password. `is_new`: it has no owner yet.
     SignedOut {
         client: Client,
@@ -38,6 +54,14 @@ pub enum SessionState {
     },
     Outdated(Outdated),
     SignedIn(Account),
+}
+
+/// What proves that a person may set up a new server.
+pub enum SetupCode {
+    /// Read in the server's log.
+    Typed(String),
+    /// Kept where only the person of this PC can read it.
+    OnThisPc,
 }
 
 /// What other pieces have to react to.
@@ -57,6 +81,7 @@ pub struct Session {
     pc_name: String,
     preferences: Entity<Preferences>,
     store: SignInStore,
+    local_server: LocalServer,
     /// Grows with every change of server or person, so late answers can be told apart.
     generation: u64,
     connecting: Option<Task<()>>,
@@ -68,6 +93,7 @@ impl EventEmitter<SessionEvent> for Session {}
 impl Session {
     pub fn new(
         preferences: Entity<Preferences>,
+        local_server: LocalServer,
         profile: Option<&str>,
         pc_name: String,
         cx: &mut Context<Self>,
@@ -78,6 +104,7 @@ impl Session {
             pc_name,
             preferences,
             store: SignInStore::new(profile),
+            local_server,
             generation: 0,
             connecting: None,
             waiting: None,
@@ -105,9 +132,66 @@ impl Session {
     fn start(&mut self, cx: &mut Context<Self>) {
         let known = self.preferences.read(cx).get().address.clone();
         match known.and_then(|address| ServerAddress::parse(&address).ok()) {
+            Some(address) if self.is_on_this_pc(&address) => self.run_here(cx),
             Some(address) => self.resume(address, cx),
             None => self.set_state(SessionState::NoServer, cx),
         }
+    }
+
+    pub fn local_server(&self) -> &LocalServer {
+        &self.local_server
+    }
+
+    /// Whether `address` leads to the server this app runs.
+    pub fn is_on_this_pc(&self, address: &ServerAddress) -> bool {
+        let port = self.local_server.port();
+        port.and_then(address_here).as_ref() == Some(address)
+    }
+
+    /// Whether the server someone is signed in to is the one this app runs.
+    pub fn is_server_here(&self) -> bool {
+        let account = self.account();
+        account.is_some_and(|account| self.is_on_this_pc(account.client.address()))
+    }
+
+    /// The address other devices at home reach the server at.
+    pub fn home_address(&self) -> String {
+        let Some(account) = self.account() else {
+            return String::new();
+        };
+        let address = account.client.address().to_string();
+        if !self.is_server_here() {
+            return address;
+        }
+        let port = self.local_server.port();
+        port.zip(lms_host::home_ip())
+            .map_or(address, |(port, ip)| format!("http://{ip}:{port}"))
+    }
+
+    /// Stops the server of this PC. The person stays signed in for when it runs again.
+    pub fn stop_here(&mut self, cx: &mut Context<Self>) {
+        self.local_server.stop();
+        self.connecting = None;
+        self.set_state(SessionState::StoppedHere, cx);
+    }
+
+    /// Runs the server on this PC, unless it is running already, and goes to it.
+    pub fn run_here(&mut self, cx: &mut Context<Self>) {
+        self.set_state(SessionState::StartingHere, cx);
+        let (local_server, pc_name) = (self.local_server.clone(), self.pc_name.clone());
+        self.connecting = Some(cx.spawn(async move |this, cx| {
+            let started = cx.background_spawn(async move { start_here(&local_server, &pc_name) });
+            let started = started.await;
+            this.update(cx, |this, cx| match started {
+                Ok(address) => {
+                    this.remember_address(&address, cx);
+                    this.resume(address, cx);
+                }
+                Err(taken_port) => this.set_state(SessionState::FailedHere { taken_port }, cx),
+            })
+            // The window was closed meanwhile. The server goes on.
+            .ok();
+        }));
     }
 
     /// Signs in again with what Windows kept, trying until the server answers.
@@ -195,12 +279,21 @@ impl Session {
     /// Makes the person the owner of a server that has none.
     pub fn set_up(
         &mut self,
-        code: String,
+        code: SetupCode,
         name: String,
         password: String,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), Error>> {
-        self.start_account(move |client| client.set_up(&code, &name, &password), cx)
+        let local_server = self.local_server.clone();
+        let ask = move |client: &Client| {
+            let code = match code {
+                SetupCode::Typed(code) => code,
+                // The server says so when there is none.
+                SetupCode::OnThisPc => local_server.setup_code().unwrap_or_default(),
+            };
+            client.set_up(&code, &name, &password)
+        };
+        self.start_account(ask, cx)
     }
 
     fn start_account(
@@ -354,6 +447,33 @@ impl Session {
             preferences.change(|remembered| remembered.address = Some(address), cx);
         });
     }
+}
+
+/// Starts the server of this PC and waits until it answers. Fails with its port when another
+/// program has that.
+fn start_here(local_server: &LocalServer, pc_name: &str) -> Result<ServerAddress, Option<u16>> {
+    let port = local_server.start().map_err(|problem| match problem {
+        StartProblem::PortTaken(port) => Some(port),
+        StartProblem::Other(error) => {
+            eprintln!("Could not start the server: {error:#}");
+            None
+        }
+    })?;
+    let address = address_here(port).ok_or(None)?;
+    let client = Client::new(address.clone(), pc_name);
+
+    let started = Instant::now();
+    while started.elapsed() < LONGEST_START {
+        if client.health().is_ok() {
+            return Ok(address);
+        }
+        thread::sleep(START_CHECK_DELAY);
+    }
+    Err(None)
+}
+
+fn address_here(port: u16) -> Option<ServerAddress> {
+    ServerAddress::parse(&format!("127.0.0.1:{port}")).ok()
 }
 
 enum Found {

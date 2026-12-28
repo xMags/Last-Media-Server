@@ -50,6 +50,8 @@ impl ThemeChoice {
 pub struct Palette {
     pub is_dark: bool,
     pub ground: Rgba,
+    /// Boxes on the Server pages.
+    pub card: Rgba,
     /// Dialogs, messages and menus.
     pub solid: Rgba,
     pub ink: Rgba,
@@ -85,6 +87,7 @@ impl Palette {
         Self {
             is_dark: true,
             ground: rgb(0x191919),
+            card: rgb(0x222222),
             solid: rgb(0x2a2a2a),
             ink: rgb(0xf2f2f2),
             ink2: rgb(0xc2c2c2),
@@ -103,6 +106,7 @@ impl Palette {
         Self {
             is_dark: false,
             ground: rgb(0xf4f4f4),
+            card: rgb(0xffffff),
             solid: rgb(0xffffff),
             ink: rgb(0x1a1a1a),
             ink2: rgb(0x454545),

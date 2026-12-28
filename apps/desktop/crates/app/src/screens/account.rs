@@ -1,43 +1,55 @@
+use super::{
+    ScreenEvent, Sources,
+    page_frame::page_frame,
+    personal::{password_row, sign_out_row, theme_row, version_row},
+    server::{ConnectedApps, DialogSlot, PasswordDialog},
+};
 use crate::{
-    controls::{ChoiceBar, button},
-    preferences::Preferences,
-    state::{Catalogue, Session},
-    theme::{Layout, Palette, ThemeChoice, TypeScale},
+    controls::{Scroller, setting, setting_box, setting_value},
+    theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    ClickEvent, Context, Div, Entity, IntoElement, Render, Subscription, Window, div, prelude::*,
-    px,
+    ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render, ScrollHandle,
+    Subscription, Window, div, prelude::*, px,
 };
-use lms_api::APP_VERSION;
 
-const WIDTH: f32 = 760.0;
-const CONTROL_WIDTH: f32 = 280.0;
+const WIDTH: f32 = 860.0;
 
-/// The person's own page: their server, this PC's theme and signing out.
+/// The own page of someone who doesn't run the server: their apps, password and this PC's theme.
 pub struct AccountScreen {
-    session: Entity<Session>,
-    catalogue: Entity<Catalogue>,
-    preferences: Entity<Preferences>,
+    sources: Sources,
+    apps: Entity<ConnectedApps>,
+    dialog: DialogSlot,
+    focus: FocusHandle,
+    scroller: Scroller,
     _subscriptions: Vec<Subscription>,
 }
 
+impl EventEmitter<ScreenEvent> for AccountScreen {}
+
 impl AccountScreen {
-    pub fn new(
-        session: Entity<Session>,
-        catalogue: Entity<Catalogue>,
-        preferences: Entity<Preferences>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(sources: Sources, cx: &mut Context<Self>) -> Self {
+        let apps = cx.new(|cx| ConnectedApps::of_mine(sources.clone(), cx));
         let subscriptions = vec![
-            cx.observe(&session, |_, _, cx| cx.notify()),
-            cx.observe(&preferences, |_, _, cx| cx.notify()),
+            cx.observe(&sources.session, |_, _, cx| cx.notify()),
+            cx.observe(&sources.preferences, |_, _, cx| cx.notify()),
         ];
+        let focus = cx.focus_handle();
         Self {
-            session,
-            catalogue,
-            preferences,
+            sources,
+            apps,
+            dialog: DialogSlot::new(focus.clone()),
+            focus,
+            scroller: Scroller::new(ScrollHandle::new()),
             _subscriptions: subscriptions,
         }
+    }
+
+    fn change_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.sources.session.clone();
+        let dialog = cx.new(|cx| PasswordDialog::new(session, window, cx));
+        self.dialog
+            .show(dialog, |page| &mut page.dialog, window, cx);
     }
 }
 
@@ -45,77 +57,42 @@ impl Render for AccountScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let layout = Layout::new(window.viewport_size().width);
-        let Some(account) = self.session.read(cx).account() else {
-            return div();
-        };
-        let (name, address) = (
-            account.me.name.clone(),
-            account.client.address().to_string(),
-        );
-        let server = self.catalogue.read(cx).server_name().to_owned();
-        let chosen = self.preferences.read(cx).get().theme;
-        let chosen = ThemeChoice::ALL
-            .into_iter()
-            .position(|choice| choice == chosen)
-            .unwrap_or(0);
-        let preferences = self.preferences.clone();
-        let theme = ChoiceBar::new(
-            "theme",
-            ThemeChoice::ALL.map(ThemeChoice::label),
-            chosen,
-            palette,
-            move |index, _, cx| {
-                preferences.update(cx, |preferences, cx| {
-                    preferences.change(|r| r.theme = ThemeChoice::ALL[index], cx);
-                });
-            },
-        );
-        let sign_out = cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.session.update(cx, |session, cx| session.sign_out(cx));
+        let session = self.sources.session.clone();
+        let account = session.read(cx).account();
+        let (name, address) = account
+            .map(|account| {
+                let address = account.client.address().to_string();
+                (account.me.name.clone(), address)
+            })
+            .unwrap_or_default();
+        let server = self.sources.catalogue.read(cx).server_name().to_owned();
+        let change_password = cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.change_password(window, cx);
         });
-
-        let rows = div()
-            .border_1()
-            .border_color(palette.line)
-            .rounded(px(8.))
-            .child(row("Server", server, palette).child(value(address, palette)))
+        let rows = [
+            theme_row(&self.sources.preferences, palette, cx),
+            password_row(palette, change_password),
+            setting("Server", address, palette, setting_value(server, palette)),
+            version_row(palette),
+            sign_out_row(&session, palette, cx),
+        ];
+        let page = div()
+            .max_w(px(WIDTH + 2.0 * layout.side))
+            .px(px(layout.side))
+            .pt(px(12.))
+            .pb(px(48.))
+            .track_focus(&self.focus)
+            .child(div().h(px(46.)).text_heading().child(name))
+            .child(self.apps.clone())
             .child(
-                row("Theme", "On this PC only", palette)
-                    .child(div().w(px(CONTROL_WIDTH)).child(theme)),
+                div()
+                    .pt(px(32.))
+                    .pb(px(8.))
+                    .text_heading()
+                    .child("Settings"),
             )
-            .child(row("App version", "", palette).child(value(APP_VERSION.to_owned(), palette)))
-            .child(
-                row("Signed in", name.clone(), palette)
-                    .border_b_0()
-                    .child(button("Sign out", palette, sign_out)),
-            );
-
-        div().px(px(layout.side)).pt(px(12.)).child(
-            div()
-                .max_w(px(WIDTH))
-                .child(div().h(px(46.)).text_heading().child(name))
-                .child(rows),
-        )
+            .child(setting_box(rows, palette))
+            .children(self.dialog.view());
+        page_frame(&self.scroller, palette, cx).child(page).finish()
     }
-}
-
-fn row(name: &'static str, hint: impl Into<gpui_kit::SharedString>, palette: Palette) -> Div {
-    let hint = hint.into();
-    div()
-        .min_h(px(56.))
-        .px(px(16.))
-        .py(px(10.))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(24.))
-        .border_b_1()
-        .border_color(palette.line)
-        .child(div().min_w_0().child(name).when(!hint.is_empty(), |text| {
-            text.child(div().text_small().text_color(palette.ink3).child(hint))
-        }))
-}
-
-fn value(text: String, palette: Palette) -> Div {
-    div().flex_none().text_color(palette.ink2).child(text)
 }

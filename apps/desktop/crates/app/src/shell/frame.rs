@@ -2,12 +2,13 @@
 
 use super::Shell;
 use crate::{
-    controls::search_field,
+    controls::{link, search_field},
     theme::{Layout, Palette},
     window::{BAR_HEIGHT, CaptionButtons, Tab, tab},
 };
 use gpui_kit::{
-    AnyElement, App, Context, IntoElement, Window, WindowControlArea, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, IntoElement, Window, WindowControlArea, div, prelude::*,
+    px,
 };
 use lms_library::{SearchText, Shelf};
 
@@ -20,19 +21,20 @@ impl Shell {
     ) -> impl IntoElement + use<> {
         let layout = Layout::new(window.viewport_size().width);
         let account = self.sources.session.read(cx).account();
-        let name = account.map(|account| account.me.name.clone());
-        let is_signed_in = name.is_some();
+        let is_signed_in = account.is_some();
+        // The owner's own settings are among those of the server.
+        let name = account.map(|account| match account.me.is_owner() {
+            true => "Server".to_owned(),
+            false => account.me.name.clone(),
+        });
         let tabs = is_signed_in.then(|| self.tabs(layout, palette, cx));
         let search = is_signed_in.then(|| {
             let fills_width = layout.is_narrow;
             search_field(&self.search, fills_width, palette, window, cx).into_any_element()
         });
         let person = name.map(|name| {
-            let open = cx.listener(|this, _, _, cx| {
-                this.close_pages(cx);
-                this.is_on_account = true;
-            });
-            tab(name, self.is_on_account, layout, palette, open)
+            let open = cx.listener(|this, _, window, cx| this.open_place(window, cx));
+            tab(name, self.place.is_some(), layout, palette, open)
         });
         let drag = |area: gpui_kit::Div| area.h_full().window_control_area(WindowControlArea::Drag);
         // The first name starts where the page below does.
@@ -59,7 +61,7 @@ impl Shell {
             (!query.is_blank()).then(|| shelves.count_matches(shelf, &query).to_string())
         });
         let tabs = Shelf::ALL.into_iter().zip(counts).map(|(shelf, count)| {
-            let is_chosen = shelf == self.shelf && !self.is_on_account;
+            let is_chosen = shelf == self.shelf && self.place.is_none();
             let open = cx.listener(move |this, _, window, cx| this.go_to(shelf, window, cx));
             tab(shelf.name(), is_chosen, layout, palette, open).count(count)
         });
@@ -69,25 +71,41 @@ impl Shell {
     pub(super) fn away_notice(
         &self,
         palette: Palette,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        if !self.sources.session.read(cx).is_away() {
+        let session = self.sources.session.read(cx);
+        if !session.is_away() {
             return None;
         }
+        let is_stopped = session.is_server_here() && !session.local_server().is_running();
         let server = match self.sources.catalogue.read(cx).server_name() {
             "" => "the server",
             name => name,
         };
+        let text = if is_stopped {
+            "The server on this PC is stopped.".to_owned()
+        } else {
+            format!("Can't reach {server}. Trying again.")
+        };
+        let start = is_stopped.then(|| {
+            let start = cx.listener(|this, _: &ClickEvent, _, cx| {
+                let session = this.sources.session.clone();
+                session.update(cx, |session, cx| session.run_here(cx));
+            });
+            link("start-server", "Start it", palette, start)
+        });
         Some(
             div()
                 .flex_none()
                 .h(px(32.))
+                .gap(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(palette.up)
                 .text_color(palette.warn)
-                .child(format!("Can't reach {server}. Trying again.")),
+                .child(text)
+                .children(start),
         )
     }
 
@@ -95,12 +113,10 @@ impl Shell {
         if !self.is_signed_in(cx) {
             return self.sign_in.clone().into_any_element();
         }
-        if self.is_on_account {
-            return self.account.clone().into_any_element();
-        }
-        match self.pages.last() {
-            Some(page) => page.view(),
-            None => self.browse().clone().into_any_element(),
+        match (self.pages.last(), &self.place) {
+            (Some(page), _) => page.view(),
+            (None, Some(place)) => place.view(),
+            (None, None) => self.browse().clone().into_any_element(),
         }
     }
 

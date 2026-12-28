@@ -10,7 +10,7 @@ const SMALLEST_HEIGHT: f32 = 520.0;
 /// How much of the title bar has to be on a screen for the window to be reachable.
 const REACHABLE: f32 = 100.0;
 
-pub fn options(last: Option<WindowPlace>, cx: &App) -> WindowOptions {
+pub fn options(title: String, last: Option<WindowPlace>, cx: &App) -> WindowOptions {
     let first = size(px(FIRST_WIDTH), px(FIRST_HEIGHT));
     let bounds = last.filter(|place| is_reachable(*place, cx)).map_or_else(
         || WindowBounds::Windowed(Bounds::centered(None, first, cx)),
@@ -21,7 +21,7 @@ pub fn options(last: Option<WindowPlace>, cx: &App) -> WindowOptions {
         window_bounds: Some(bounds),
         window_min_size: Some(size(px(SMALLEST_WIDTH), px(SMALLEST_HEIGHT))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Last Media Server".into()),
+            title: Some(title.into()),
             appears_transparent: true,
             ..Default::default()
         }),

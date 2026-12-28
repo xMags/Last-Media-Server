@@ -8,7 +8,7 @@ use super::{NamingRequest, PlayRequest, ScreenEvent};
 use crate::{
     controls::{Chosen, Menu, SIZE_STEPS, Scroller, scroll_bar, wheel_area},
     preferences::Preferences,
-    state::{Catalogue, Pictures, Session, Unnamed},
+    state::{Catalogue, Owned, Pictures, Session, Unnamed},
     theme::{Layout, Palette},
 };
 use gpui_kit::{
@@ -38,6 +38,7 @@ pub struct Browse {
     pictures: Entity<Pictures>,
     unnamed: Entity<Unnamed>,
     preferences: Entity<Preferences>,
+    owned: Owned,
     search: Entity<InputState>,
     sort_menu: Entity<Menu>,
     size_slider: Entity<SliderState>,
@@ -76,6 +77,7 @@ pub struct Sources {
     pub pictures: Entity<Pictures>,
     pub unnamed: Entity<Unnamed>,
     pub preferences: Entity<Preferences>,
+    pub owned: Owned,
 }
 
 impl EventEmitter<ScreenEvent> for Browse {}
@@ -94,6 +96,7 @@ impl Browse {
             pictures,
             unnamed,
             preferences,
+            owned,
         } = sources;
         let view = preferences.read(cx).get().shelf(shelf).clone();
         let sort = Sort::ALL
@@ -115,6 +118,7 @@ impl Browse {
             cx.observe(&catalogue, |_, _, cx| cx.notify()),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
             cx.observe(&unnamed, |_, _, cx| cx.notify()),
+            cx.observe(&owned.libraries, |_, _, cx| cx.notify()),
             cx.observe(&preferences, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -149,6 +153,7 @@ impl Browse {
             pictures,
             unnamed,
             preferences,
+            owned,
             search,
             sort_menu,
             size_slider,

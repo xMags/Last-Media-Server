@@ -7,6 +7,8 @@ mod film;
 mod hero;
 mod naming;
 mod page_frame;
+mod personal;
+mod server;
 mod show;
 mod sign_in;
 
@@ -22,6 +24,7 @@ pub use album::AlbumScreen;
 pub use browse::{Browse, Sources};
 pub use film::FilmScreen;
 pub use naming::{NamingRequest, NamingScreen};
+pub use server::ServerScreen;
 pub use show::ShowScreen;
 pub use sign_in::SignInScreen;
 
@@ -35,6 +38,8 @@ pub enum ScreenEvent {
         id: String,
     },
     Name(NamingRequest),
+    /// Opens the libraries with the dialog for a new one.
+    AddFolder,
     Play(PlayRequest),
     /// Shows a message for a moment.
     Say(SharedString),

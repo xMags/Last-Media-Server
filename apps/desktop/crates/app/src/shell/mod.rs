@@ -5,20 +5,22 @@ mod pages;
 use crate::{
     players::PlayRequest,
     preferences::Preferences,
-    screens::{AccountScreen, Browse, ScreenEvent, SignInScreen, Sources},
-    state::{Catalogue, Pictures, Session, SessionEvent, Unnamed},
+    screens::{Browse, ScreenEvent, SignInScreen, Sources},
+    state::{Catalogue, Owned, Pictures, Remote, Session, SessionEvent, Unnamed},
     theme::{Palette, TypeScale},
     window::remember_place,
 };
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyBinding, KeyDownEvent,
-    MouseButton, NavigationDirection, Render, SharedString, Subscription, Task, Window, actions,
+    MouseButton, NavigationDirection, NoAction, Render, SharedString, Subscription, Task, Window,
+    actions,
     base::input::{InputEvent, InputState},
     div,
     prelude::*,
 };
+use lms_host::LocalServer;
 use lms_library::Shelf;
-use page::Page;
+use page::{Page, Place};
 use std::{path::Path, time::Duration};
 
 /// How long a page may take to be ready before it is shown without its details.
@@ -46,16 +48,19 @@ pub struct Shell {
     sources: Sources,
     search: Entity<InputState>,
     sign_in: Entity<SignInScreen>,
-    account: Entity<AccountScreen>,
     films: Entity<Browse>,
     shows: Entity<Browse>,
     music: Entity<Browse>,
     shelf: Shelf,
-    is_on_account: bool,
-    /// Pages opened from the library, the newest last. Each keeps its own place.
+    /// The server's pages or the person's own, when one of them is open.
+    place: Option<Place>,
+    /// Pages opened from the library or a place, the newest last. Each keeps its own place.
     pages: Vec<Page>,
     /// A page that is waiting for its details, so that it appears complete.
     opening: Option<(Page, Task<()>)>,
+    is_scanning: bool,
+    /// How many libraries there were.
+    libraries: usize,
     message: Option<(SharedString, Task<()>)>,
     /// The player asked last, until Windows has started it.
     starting: Task<()>,
@@ -75,12 +80,15 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-2", ShowShows, everywhere),
         KeyBinding::new("ctrl-3", ShowMusic, everywhere),
         KeyBinding::new("down", GoToResults, Some("Search > Input")),
+        // In a dialog Enter presses the button the keyboard is on, instead of always the main one.
+        KeyBinding::new("enter", NoAction, Some("DialogBox")),
     ]);
 }
 
 impl Shell {
     pub fn new(
         preferences: Entity<Preferences>,
+        local_server: LocalServer,
         data_folder: &Path,
         profile: Option<&str>,
         window: &mut Window,
@@ -88,12 +96,13 @@ impl Shell {
     ) -> Self {
         let remembered = preferences.clone();
         let pc_name = std::env::var("COMPUTERNAME").unwrap_or_default();
-        let session = cx.new(|cx| Session::new(remembered, profile, pc_name, cx));
+        let session = cx.new(|cx| Session::new(remembered, local_server, profile, pc_name, cx));
         let catalogue = cx.new(|cx| Catalogue::new(session.clone(), cx));
         let pictures =
             cx.new(|cx| Pictures::new(data_folder.join("pictures"), session.clone(), cx));
         let unnamed = cx.new(|cx| Unnamed::new(session.clone(), catalogue.clone(), cx));
         let sources = Sources {
+            owned: Owned::new(&session, cx),
             session,
             catalogue,
             pictures,
@@ -112,25 +121,20 @@ impl Shell {
 
         let subscriptions =
             Self::subscribe(&sources, &search, [&films, &shows, &music], window, cx);
-        let Sources {
-            session,
-            catalogue,
-            preferences,
-            ..
-        } = sources.clone();
-        let (person, remembered) = (session.clone(), preferences.clone());
+        let (session, remembered) = (sources.session.clone(), sources.preferences.clone());
         let mut shell = Self {
-            sign_in: cx.new(|cx| SignInScreen::new(person, &remembered, window, cx)),
-            account: cx.new(|cx| AccountScreen::new(session, catalogue, preferences, cx)),
+            sign_in: cx.new(|cx| SignInScreen::new(session, &remembered, window, cx)),
             sources,
             search,
             films,
             shows,
             music,
             shelf: Shelf::Films,
-            is_on_account: false,
+            place: None,
             pages: Vec::new(),
             opening: None,
+            is_scanning: false,
+            libraries: 0,
             message: None,
             starting: Task::ready(()),
             focus: cx.focus_handle(),
@@ -151,6 +155,9 @@ impl Shell {
         let mut subscriptions = vec![
             cx.observe(&sources.session, |_, _, cx| cx.notify()),
             cx.observe(&sources.catalogue, |_, _, cx| cx.notify()),
+            cx.observe(&sources.owned.libraries, |this, _, cx| {
+                this.follow_libraries(cx)
+            }),
             // A page's colour comes with its picture.
             cx.observe(&sources.pictures, |_, _, cx| cx.notify()),
             cx.observe_in(&sources.preferences, window, |this, _, window, cx| {
@@ -193,6 +200,33 @@ impl Shell {
 
     fn refresh_if_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.is_window_active() {
+            self.refresh(cx);
+        }
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let session = self.sources.session.read(cx);
+        let is_owner = session
+            .account()
+            .is_some_and(|account| account.me.is_owner());
+        if is_owner {
+            self.sources.owned.libraries.update(cx, Remote::refresh);
+        }
+        self.sources
+            .catalogue
+            .update(cx, |catalogue, cx| catalogue.refresh(cx));
+    }
+
+    /// What is in the library changes when a scan ends and when a library is removed.
+    fn follow_libraries(&mut self, cx: &mut Context<Self>) {
+        let owned = &self.sources.owned;
+        let libraries = owned.libraries.read(cx).value().map_or(0, Vec::len);
+        let is_scanning = owned.is_scanning(cx);
+        let has_ended = self.is_scanning && !is_scanning;
+        let has_fewer = libraries < self.libraries;
+        self.is_scanning = is_scanning;
+        self.libraries = libraries;
+        if has_ended || has_fewer {
             self.sources
                 .catalogue
                 .update(cx, |catalogue, cx| catalogue.refresh(cx));
@@ -207,11 +241,14 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match event {
-            SessionEvent::SignedIn => self.browse().update(cx, |b, cx| b.focus(window, cx)),
+            SessionEvent::SignedIn => {
+                self.refresh(cx);
+                self.browse().update(cx, |b, cx| b.focus(window, cx));
+            }
             SessionEvent::SignedOut => {
                 self.pages.clear();
                 self.opening = None;
-                self.is_on_account = false;
+                self.place = None;
                 self.shelf = Shelf::Films;
                 self.search
                     .update(cx, |search, cx| search.set_value("", window, cx));
@@ -230,6 +267,7 @@ impl Shell {
         match event {
             ScreenEvent::Open { shelf, id } => self.open(*shelf, id, window, cx),
             ScreenEvent::Name(request) => self.open_naming(request.clone(), window, cx),
+            ScreenEvent::AddFolder => self.add_folder(window, cx),
             ScreenEvent::Play(request) => self.play(request, cx),
             ScreenEvent::Say(message) => self.say(message.clone(), cx),
             ScreenEvent::Ready => self.show_opened(window, cx),
@@ -263,7 +301,7 @@ impl Shell {
 
     /// Closes the page, or clears the search when there is none.
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let has_page = self.is_on_account || !self.pages.is_empty() || self.opening.is_some();
+        let has_page = self.place.is_some() || !self.pages.is_empty() || self.opening.is_some();
         if has_page {
             return self.go_back(window, cx);
         }
@@ -288,7 +326,7 @@ impl Shell {
         let is_typing = window
             .context_stack()
             .iter()
-            .any(|place| place.contains("Input"));
+            .any(|place| place.contains("Input") || place.contains("DialogBox"));
         if has_modifier || is_typing || !self.is_signed_in(cx) {
             return;
         }
@@ -354,7 +392,7 @@ impl Render for Shell {
         self.sources
             .pictures
             .update(cx, |pictures, cx| pictures.begin_frame(cx));
-        let page = self.pages.last().filter(|_| !self.is_on_account).cloned();
+        let page = self.pages.last().cloned();
         let palette = page
             .as_ref()
             .map_or_else(|| Palette::of(cx), |page| page.palette(cx));

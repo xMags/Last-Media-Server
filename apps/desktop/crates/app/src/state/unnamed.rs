@@ -54,6 +54,10 @@ impl Unnamed {
         }
     }
 
+    pub fn all(&self) -> &[UnnamedFile] {
+        &self.files
+    }
+
     pub fn count(&self, shelf: Shelf) -> usize {
         self.on(shelf).count()
     }

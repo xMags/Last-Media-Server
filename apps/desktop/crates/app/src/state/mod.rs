@@ -1,13 +1,17 @@
 //! What the app knows, each piece with one owner. Screens read it and pass on what was clicked.
 
 mod catalogue;
+mod owned;
 mod picture_files;
 mod pictures;
+mod remote;
 mod session;
 mod sign_in_store;
 mod unnamed;
 
 pub use catalogue::Catalogue;
+pub use owned::Owned;
 pub use pictures::{PictureSize, Pictures};
-pub use session::{Outdated, Session, SessionEvent, SessionState};
+pub use remote::{Remote, save};
+pub use session::{Outdated, Session, SessionEvent, SessionState, SetupCode};
 pub use unnamed::{Settled, Unnamed};

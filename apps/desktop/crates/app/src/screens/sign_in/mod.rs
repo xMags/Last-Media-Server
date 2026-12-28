@@ -1,7 +1,9 @@
+mod this_pc;
+
 use crate::{
     controls::{button, field, link, main_button},
     preferences::Preferences,
-    state::{Outdated, Session, SessionState},
+    state::{Outdated, Session, SessionState, SetupCode},
     theme::{Palette, TypeScale},
 };
 use gpui_kit::{
@@ -25,6 +27,8 @@ pub struct SignInScreen {
     name: Entity<InputState>,
     password: Entity<InputState>,
     problem: Option<SharedString>,
+    /// "Connect to a server" was chosen over running one on this PC.
+    wants_address: bool,
     asking: Option<Task<()>>,
     /// The form whose first field was given the keyboard last.
     focused_form: Option<Form>,
@@ -36,6 +40,8 @@ enum Form {
     Address,
     SignIn,
     SetUp,
+    /// As `SetUp`, without a code: the app that runs the server can read it.
+    SetUpHere,
 }
 
 impl SignInScreen {
@@ -82,6 +88,7 @@ impl SignInScreen {
             name,
             password,
             problem: None,
+            wants_address: false,
             asking: None,
             focused_form: None,
             _subscriptions: subscriptions,
@@ -89,12 +96,30 @@ impl SignInScreen {
     }
 
     fn form(&self, cx: &App) -> Option<Form> {
-        match self.session.read(cx).state() {
+        let session = self.session.read(cx);
+        match session.state() {
+            SessionState::NoServer if self.has_choice(cx) => None,
             SessionState::NoServer => Some(Form::Address),
-            SessionState::SignedOut { is_new: true, .. } => Some(Form::SetUp),
+            SessionState::SignedOut {
+                client,
+                is_new: true,
+                ..
+            } => {
+                let is_here = session.is_on_this_pc(client.address());
+                Some(if is_here {
+                    Form::SetUpHere
+                } else {
+                    Form::SetUp
+                })
+            }
             SessionState::SignedOut { is_new: false, .. } => Some(Form::SignIn),
             _ => None,
         }
+    }
+
+    /// Whether to ask first where the server is. A copy of the app without one has no choice.
+    fn has_choice(&self, cx: &App) -> bool {
+        !self.wants_address && self.session.read(cx).local_server().is_installed()
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -117,14 +142,20 @@ impl SignInScreen {
             Form::SetUp if code.is_empty() || name.is_empty() || password.is_empty() => {
                 return self.show_problem("Fill in all three fields.", cx);
             }
+            Form::SetUpHere if name.is_empty() || password.is_empty() => {
+                return self.show_problem("Choose a name and a password.", cx);
+            }
             Form::SignIn => self
                 .session
                 .update(cx, |s, cx| s.sign_in(name, password, cx)),
             Form::SetUp => {
-                let code = code.trim().to_owned();
+                let code = SetupCode::Typed(code.trim().to_owned());
                 self.session
                     .update(cx, |s, cx| s.set_up(code, name, password, cx))
             }
+            Form::SetUpHere => self.session.update(cx, |s, cx| {
+                s.set_up(SetupCode::OnThisPc, name, password, cx)
+            }),
         };
         self.wait_for(answer, window, cx);
     }
@@ -168,7 +199,7 @@ impl SignInScreen {
         self.focused_form = form;
         let fields: &[&Entity<InputState>] = match form {
             Some(Form::Address) => &[&self.address],
-            Some(Form::SignIn) => &[&self.name, &self.password],
+            Some(Form::SignIn | Form::SetUpHere) => &[&self.name, &self.password],
             Some(Form::SetUp) => &[&self.code, &self.name, &self.password],
             None => return,
         };
@@ -182,14 +213,21 @@ impl SignInScreen {
 
     fn address_form(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let palette = Palette::of(cx);
+        let can_run_here = self.session.read(cx).local_server().is_installed();
+        let back = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.wants_address = false;
+            this.problem = None;
+            cx.notify();
+        });
+        let back = can_run_here.then(|| button("Back", palette, back));
         page(
             "Connect to your server",
-            "The address you open its console with.",
+            "The address you open its web page with.",
             palette,
         )
         .child(field("Address", &self.address, palette, window, cx))
         .children(self.problem_line(palette))
-        .child(self.submit_row("Continue", None::<Div>, cx))
+        .child(self.submit_row("Continue", back, cx))
     }
 
     fn sign_in_form(
@@ -205,8 +243,8 @@ impl SignInScreen {
         } else {
             "Sign in"
         };
-        page(title, address.to_string(), palette)
-            .children(unencrypted_note(address, palette))
+        page(title, self.place_name(address, cx), palette)
+            .children(self.unencrypted_note(address, palette, cx))
             .child(field("Name", &self.name, palette, window, cx))
             .child(field("Password", &self.password, palette, window, cx))
             .children(self.problem_line(palette))
@@ -218,8 +256,18 @@ impl SignInScreen {
         let hint = "This server is new. Its log shows a setup code. Choose the name and \
                     password you will sign in with.";
         page("Set up your server", hint, palette)
-            .children(unencrypted_note(address, palette))
+            .children(self.unencrypted_note(address, palette, cx))
             .child(field("Setup code", &self.code, palette, window, cx))
+            .child(field("Your name", &self.name, palette, window, cx))
+            .child(field("Password", &self.password, palette, window, cx))
+            .children(self.problem_line(palette))
+            .child(self.submit_row("Set up", Some(self.other_server(cx)), cx))
+    }
+
+    fn set_up_here_form(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let palette = Palette::of(cx);
+        let hint = "Choose the name and password you will sign in with, here and in your players.";
+        page("Set up your server", hint, palette)
             .child(field("Your name", &self.name, palette, window, cx))
             .child(field("Password", &self.password, palette, window, cx))
             .children(self.problem_line(palette))
@@ -233,7 +281,7 @@ impl SignInScreen {
         } else {
             problem.to_string()
         };
-        page(text, address.to_string(), palette).child(self.other_server(cx))
+        page(text, self.place_name(address, cx), palette).child(self.other_server(cx))
     }
 
     fn outdated(&self, which: &Outdated, cx: &mut Context<Self>) -> Div {
@@ -254,12 +302,30 @@ impl SignInScreen {
     fn other_server(&self, cx: &mut Context<Self>) -> Div {
         let palette = Palette::of(cx);
         let change = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.wants_address = false;
             this.session
                 .update(cx, |session, cx| session.use_another_server(cx));
         });
         div()
             .flex()
-            .child(button("Use another address", palette, change))
+            .child(button("Use another server", palette, change))
+    }
+
+    fn place_name(&self, address: &ServerAddress, cx: &App) -> String {
+        if self.session.read(cx).is_on_this_pc(address) {
+            "The server on this PC".to_owned()
+        } else {
+            address.to_string()
+        }
+    }
+
+    /// Inside the home network that is fine, but the person should know.
+    fn unencrypted_note(&self, address: &ServerAddress, palette: Palette, cx: &App) -> Option<Div> {
+        if address.is_encrypted() || self.session.read(cx).is_on_this_pc(address) {
+            return None;
+        }
+        let text = "This connection isn't encrypted. Use it only in a network you trust.";
+        Some(div().text_small().text_color(palette.ink3).child(text))
     }
 
     fn submit_row(
@@ -296,14 +362,9 @@ impl SignInScreen {
         };
         let palette = Palette::of(cx);
         let address = client.address().to_string();
-        let console = link(
-            "console",
-            "Open the web console",
-            palette,
-            move |_, _, cx| {
-                cx.open_url(&address);
-            },
-        );
+        let console = link("console", "Open its web page", palette, move |_, _, cx| {
+            cx.open_url(&address);
+        });
         Some(
             div()
                 .pt(px(8.))
@@ -321,14 +382,24 @@ impl Render for SignInScreen {
         // The form needs the context while it reads the state, so the state's parts are copied.
         let content = match session.read(cx).state() {
             SessionState::Starting | SessionState::SignedIn(_) => div(),
+            SessionState::NoServer if self.has_choice(cx) => self.choice(cx),
             SessionState::NoServer => self.address_form(window, cx),
+            SessionState::StartingHere => self.starting_here(cx),
+            SessionState::FailedHere { taken_port } => {
+                let taken_port = *taken_port;
+                self.failed_here(taken_port, cx)
+            }
+            SessionState::StoppedHere => self.stopped_here(cx),
             SessionState::SignedOut {
                 client,
                 is_new,
                 has_ended,
             } => {
                 let (address, has_ended) = (client.address().clone(), *has_ended);
-                if *is_new {
+                let is_here = session.read(cx).is_on_this_pc(&address);
+                if *is_new && is_here {
+                    self.set_up_here_form(window, cx)
+                } else if *is_new {
                     self.set_up_form(&address, window, cx)
                 } else {
                     self.sign_in_form(&address, has_ended, window, cx)
@@ -367,12 +438,4 @@ fn page(title: impl Into<SharedString>, hint: impl Into<SharedString>, palette: 
             .child(div().text_heading().child(title.into()))
             .child(div().text_color(palette.ink3).child(hint.into())),
     )
-}
-
-/// Inside the home network that is fine, but the person should know.
-fn unencrypted_note(address: &ServerAddress, palette: Palette) -> Option<Div> {
-    (!address.is_encrypted()).then(|| {
-        let text = "This connection isn't encrypted. Use it only in a network you trust.";
-        div().text_small().text_color(palette.ink3).child(text)
-    })
 }

@@ -1,8 +1,32 @@
 use crate::{
-    screens::{AlbumScreen, FilmScreen, NamingScreen, ShowScreen},
+    screens::{AccountScreen, AlbumScreen, FilmScreen, NamingScreen, ServerScreen, ShowScreen},
     theme::Palette,
 };
 use gpui_kit::{AnyElement, App, Entity, IntoElement, SharedString, Window};
+
+/// What the last name in the title bar leads to. It exists only while it is open, and stays
+/// where it is below a page that was opened from it.
+#[derive(Clone)]
+pub enum Place {
+    Server(Entity<ServerScreen>),
+    Account(Entity<AccountScreen>),
+}
+
+impl Place {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Server(_) => "Server",
+            Self::Account(_) => "Your page",
+        }
+    }
+
+    pub fn view(&self) -> AnyElement {
+        match self {
+            Self::Server(server) => server.clone().into_any_element(),
+            Self::Account(account) => account.clone().into_any_element(),
+        }
+    }
+}
 
 /// A page opened from the library.
 #[derive(Clone)]

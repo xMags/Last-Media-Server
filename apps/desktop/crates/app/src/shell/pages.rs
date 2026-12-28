@@ -1,8 +1,12 @@
 //! Opening a page over the library, and going back.
 
-use super::{LONGEST_WAIT, Shell, page::Page};
+use super::{
+    LONGEST_WAIT, Shell,
+    page::{Page, Place},
+};
 use crate::screens::{
-    AlbumScreen, FilmScreen, NamingRequest, NamingScreen, ScreenEvent, ShowScreen,
+    AccountScreen, AlbumScreen, FilmScreen, NamingRequest, NamingScreen, ScreenEvent, ServerScreen,
+    ShowScreen,
 };
 use gpui_kit::{App, Context, Entity, EventEmitter, Render, SharedString, Window, prelude::*};
 use lms_library::Shelf;
@@ -52,11 +56,39 @@ impl Shell {
         self.show_when_ready(Page::Naming(screen), window, cx);
     }
 
+    /// Opens the pages of the server for its owner, or the person's own page.
+    pub(super) fn open_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.sources.session.read(cx).account();
+        let Some(is_owner) = account.map(|account| account.me.is_owner()) else {
+            return;
+        };
+        self.close_pages(cx);
+        let sources = self.sources.clone();
+        self.place = Some(if is_owner {
+            let screen = cx.new(|cx| ServerScreen::new(sources, window, cx));
+            self.follow(&screen, window, cx);
+            Place::Server(screen)
+        } else {
+            let screen = cx.new(|cx| AccountScreen::new(sources, cx));
+            self.follow(&screen, window, cx);
+            Place::Account(screen)
+        });
+        self.focus.focus(window, cx);
+    }
+
+    pub(super) fn add_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_place(window, cx);
+        if let Some(Place::Server(server)) = &self.place {
+            server.update(cx, |server, cx| server.add_folder(window, cx));
+        }
+    }
+
     /// The name of what is shown now, for the way back to it.
     fn current_name(&self, cx: &App) -> SharedString {
-        match self.pages.last() {
-            Some(page) => page.name(cx),
-            None => self.shelf.name().into(),
+        match (self.pages.last(), &self.place) {
+            (Some(page), _) => page.name(cx),
+            (None, Some(place)) => place.name().into(),
+            (None, None) => self.shelf.name().into(),
         }
     }
 
@@ -94,12 +126,10 @@ impl Shell {
 
     pub(super) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.opening = None;
-        if self.is_on_account {
-            self.is_on_account = false;
-        } else {
-            self.pages.pop();
+        if self.pages.pop().is_none() {
+            self.place = None;
         }
-        if self.pages.is_empty() {
+        if self.pages.is_empty() && self.place.is_none() {
             self.browse()
                 .update(cx, |browse, cx| browse.focus(window, cx));
         } else {
@@ -111,7 +141,7 @@ impl Shell {
     pub(super) fn close_pages(&mut self, cx: &mut Context<Self>) {
         self.pages.clear();
         self.opening = None;
-        self.is_on_account = false;
+        self.place = None;
         cx.notify();
     }
 }

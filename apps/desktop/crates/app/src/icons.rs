@@ -10,10 +10,17 @@ pub enum Icon {
     Back,
     Check,
     Down,
+    Edit,
+    Folder,
+    Grip,
+    Key,
     List,
     Play,
     Posters,
+    Refresh,
     Search,
+    Stop,
+    Trash,
 }
 
 impl Icon {
@@ -24,10 +31,17 @@ impl Icon {
             Self::Back => "back",
             Self::Check => "check",
             Self::Down => "down",
+            Self::Edit => "edit",
+            Self::Folder => "folder",
+            Self::Grip => "grip",
+            Self::Key => "key",
             Self::List => "list",
             Self::Play => "play",
             Self::Posters => "posters",
+            Self::Refresh => "refresh",
             Self::Search => "search",
+            Self::Stop => "stop",
+            Self::Trash => "trash",
         }
     }
 }
@@ -42,10 +56,17 @@ impl AssetSource for IconFiles {
             "back" => include_bytes!("../icons/back.svg"),
             "check" => include_bytes!("../icons/check.svg"),
             "down" => include_bytes!("../icons/down.svg"),
+            "edit" => include_bytes!("../icons/edit.svg"),
+            "grip" => include_bytes!("../icons/grip.svg"),
+            "key" => include_bytes!("../icons/key.svg"),
+            "folder" => include_bytes!("../icons/folder.svg"),
             "list" => include_bytes!("../icons/list.svg"),
             "play" => include_bytes!("../icons/play.svg"),
             "posters" => include_bytes!("../icons/posters.svg"),
+            "refresh" => include_bytes!("../icons/refresh.svg"),
             "search" => include_bytes!("../icons/search.svg"),
+            "stop" => include_bytes!("../icons/stop.svg"),
+            "trash" => include_bytes!("../icons/trash.svg"),
             _ => return Ok(None),
         };
         Ok(Some(Cow::Borrowed(file)))

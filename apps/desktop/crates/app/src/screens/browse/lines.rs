@@ -6,15 +6,16 @@ use super::{
     plan::{Line, Plan, TILE_GAP},
 };
 use crate::{
-    controls::{Artwork, Shape, SizeSlider, Tile, button, icon_button, link},
+    controls::{Artwork, Shape, SizeSlider, Tile, button, icon_button, link, main_button},
     icons::Icon,
+    screens::ScreenEvent,
     state::PictureSize,
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
     AnyElement, ClickEvent, Context, IntoElement, SharedString, Window, div, prelude::*, px,
 };
-use lms_library::{Sort, Spot, Title, words};
+use lms_library::{Sort, Spot, Title, scan_line, words};
 use std::ops::Range;
 
 /// Rows below the visible ones whose pictures are fetched ahead.
@@ -166,7 +167,8 @@ impl Browse {
             format!("{} of {total}", words::count(self.arranged.order.len()))
         } else {
             let bytes = titles.iter().map(|title| title.size_bytes).sum();
-            format!("{total} · {}", words::size(bytes))
+            let sum = format!("{total} · {}", words::size(bytes));
+            self.scan_line(cx).unwrap_or(sum)
         };
         let has_titles = !titles.is_empty();
         let unnamed = (!is_search).then(|| self.unnamed_link(cx)).flatten();
@@ -185,6 +187,11 @@ impl Browse {
                 row.child(div().flex_1())
                     .child(self.view_controls(layout, cx))
             })
+    }
+
+    /// What a scan is doing. Only the owner is told.
+    fn scan_line(&self, cx: &Context<Self>) -> Option<String> {
+        scan_line(self.owned.libraries.read(cx).value().into_iter().flatten())
     }
 
     fn unnamed_link(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -293,22 +300,17 @@ impl Browse {
         }
 
         let account = self.session.read(cx).account();
-        let console = account
-            .filter(|account| account.me.is_owner())
-            .map(|account| account.client.address().to_string());
+        let is_owner = account.is_some_and(|account| account.me.is_owner());
+        let scan = self.scan_line(cx);
+        // While the first scan runs there is nothing to add yet.
+        let can_add = is_owner && scan.is_none();
+        let add = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::AddFolder));
         place
             .child(format!("No {} yet.", self.shelf.holds()))
-            .children(console.map(|address| {
-                link(
-                    "console",
-                    "Add a folder in the web console",
-                    palette,
-                    move |_, _, cx| {
-                        cx.open_url(&address);
-                    },
-                )
-                .text_color(palette.ink)
-            }))
+            .children(scan)
+            .when(can_add, |notice| {
+                notice.child(main_button("Add folder", palette, add))
+            })
             .into_any_element()
     }
 
