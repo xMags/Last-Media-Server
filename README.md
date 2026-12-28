@@ -1,156 +1,189 @@
+<div align="center">
+
+<img src="apps/web/public/favicon.svg" alt="" width="88">
+
 # Last Media Server
 
+**Your own films, shows and music, from your own server.**
+
+Browse them in a web page or a Windows app.<br>
+Play them in Halo, Last Music Player or any Subsonic app.
+
+[Get started](#get-started) · [Connect your apps](#connect-your-apps) · [Outside your home](#outside-your-home) · [Security](#security) · [Development](#development)
+
+<img src=".github/images/sign-in.png" alt="The sign-in screen: a violet film sleeve with a film reel sliding out from behind it" width="820">
+
+</div>
+
 > [!WARNING]
-> **Early Alpha - Security not tested.** Features, settings and the database can
-> change without notice, and there is no published release or Docker image.
-> Don't rely on it for your library yet, and be careful about opening it to the
+> **Early alpha, security not tested.** Features, settings and the database can
+> change without notice, and there is no published release or Docker image yet.
+> Don't rely on it for your library, and be careful about opening it to the
 > internet.
-
-A self-hosted media server for your own films, TV and music. Run it with one
-Docker command, or on a Windows PC with its own app. Browse and manage it in
-the app or your browser, and play your library in Halo, Last Music Player or
-any Subsonic-compatible music app.
-
-Last Media Server ships no media and nothing that fetches media. It serves
-only the files you put in it, plus results from other servers you choose to
-link.
 
 ## What it does
 
-- **Films and TV** for Halo, as a Stremio-protocol add-on: catalogues, search,
-  your files as streams on matching titles, sidecar subtitles.
-- **Music** for Last Music Player through its Provider API or as a
-  playback addon, and for Subsonic and OpenSubsonic apps: browse, search,
-  stream with seeking, covers, timed lyrics. Music add-ons you link bring
-  their charts, artists, albums and songs to people signed in to Last Music
-  Player.
-- **A web page and a Windows app** that look and work the same: browse your
-  library, start films and episodes in Halo, add folders, fix unmatched
-  titles, manage people and their keys, and manage add-ons: other servers you
-  link, shown in the order you choose.
-- **Outside access**: reach the server at your own domain
-  with HTTPS, through a built-in Cloudflare Tunnel or your own reverse proxy.
-  A guided page walks through each step and checks the result.
-- **One account per person**: one owner and any number of invited people,
-  each with a name and password on this server and per-library access. The
-  same account signs in to the web page, the Windows app and Halo, through the server's
-  built-in OpenID Connect sign-in. Nothing else to run or set up.
-- **Keys** for apps that don't sign in (Last Music Player, Subsonic apps, Halo
-  without an account): revocable, one per device.
-- **No accounts needed elsewhere**: metadata comes from tags, local files and
-  a free public catalogue. Your own free TMDB key is optional and adds people
-  search and IMDb links in Halo.
+- **Films, shows and videos.** Recognises your files, adds posters and details,
+  and starts them in Halo. Clips it doesn't know go under Videos.
+- **Music.** Search, covers, timed lyrics and streaming with seeking.
+- **One look everywhere.** The web page and the Windows app have the same
+  screens and functions.
+- **An account for each person.** Invite people with a link and choose which
+  libraries they see. The same account signs in to the web page, the Windows
+  app, Halo and Last Music Player.
+- **Other servers, in one place.** Link other servers as add-ons and choose
+  their order.
+- **Reachable from anywhere, if you want.** Use a built-in Cloudflare Tunnel or
+  your own reverse proxy, with a page that guides you and checks the result.
 
-Not included, by design: playback in the browser, transcoding, photos and
-books.
+It ships no media and nothing that fetches media: it serves your own files, plus
+results from servers you choose to link. Details come from tags, local files and
+a free public catalogue. A free TMDB key of your own is optional, and adds people
+search and IMDb links in Halo.
 
-## Quick start
+Left out by design: playback in the browser, converting files, photos and books.
+
+## Get started
+
+Choose one of two ways. Both run the same server.
+
+### With Docker
 
 ```sh
+git clone https://github.com/xMags/last-media-server.git
+cd last-media-server
 MEDIA_DIR=/srv/media docker compose -f docker/compose.yml up -d --build
 docker logs last-media-server   # shows the one-time setup code
 ```
 
-Open `http://<your-server>:4810`, enter the setup code, and add your folders.
+Open `http://<your-server>:4810`, enter the setup code and add your folders.
 
-`MEDIA_DIR` is mounted read only. Point it at a broad parent, such as your
-media drive or NAS share, rather than one folder: the web page then browses
-everything inside it, shows what each folder holds, and you pick library
-folders there without editing the compose file again. For several drives,
-`docker/compose.yml` shows how to mount each one.
+`MEDIA_DIR` is the folder that holds your media. The server can read everything
+in it but change nothing, so choose a folder with only media, not a whole drive.
+If your media is in several places, [`docker/compose.yml`](docker/compose.yml)
+shows how to add each folder.
 
 ### On Windows, without Docker
 
-The Windows app can run the same server by itself. On its first start, choose
-**Run the server on this PC**; it then asks for your name and password and
-lets you pick any folder of the PC. The server starts with Windows and keeps
-running, with an icon beside the clock, when the app is closed. For now the
-app has to be built from source: see [apps/desktop](apps/desktop/README.md).
+The Windows app can run the server by itself:
 
-## Connect Halo
+1. Build the app from source, as described in [apps/desktop](apps/desktop/README.md).
+   There is no download yet.
+2. Start it and choose **Run the server on this PC**.
+3. Choose a name and password, then pick your media folders.
 
-[Halo](https://github.com/xMags/Halo) is a media center with native apps for
-Windows, Linux, Android and Android TV. It connects in one of two ways, both
-shown under **Server**, **People and apps**, **Connect an app**:
+The server starts with Windows and stays in the system tray when you close the
+window. Both can be turned off in the settings. It runs with your own Windows
+permissions, so Docker is the safer choice for a server that is open to the
+internet.
 
-- **Sign in to this server:** in Halo, choose **Use your own server** and enter
-  `https://<your-server>/halo`, then sign in with your name and password here.
-  Your add-ons, library, progress and settings stay on this server and sync
-  between your devices. Needs Halo 2.0.0 or newer, and an https address unless
-  Halo runs on the same PC: see the next section.
-- **Without an account:** choose **Use a key instead of signing in**, create a
-  key and paste the address it shows into Halo's add-ons. Your home network address works. The key is part
-  of that address, so treat it like a password.
+## Connect your apps
 
-## Use it as a playback addon in Last Music Player
+On the web page or in the Windows app, open **Server**, **People and apps**,
+**Connect an app**. It shows the address for each app, and makes a key where one
+is needed.
 
-The Player can find music anywhere and play it from this server whenever your
-library has the song:
+| App | What it plays | How it connects |
+|---|---|---|
+| [Halo](https://github.com/xMags/Halo) | Films, shows and videos | Your account, or a key |
+| Last Music Player | Music | Your account, or a key |
+| Subsonic and OpenSubsonic apps | Music | A key |
 
-1. Under **Server**, **People and apps**, choose **Connect an app** and create
-   a key for Last Music.
+<details>
+<summary><b>Halo</b></summary>
+
+<br>
+
+**With your account:** choose **Use your own server** in Halo, enter
+`https://<your-server>/halo`, and sign in with your name and password. Your
+add-ons, library, progress and settings stay on this server and sync between
+your devices. This needs Halo 2.0.0 or newer, and an `https` address unless Halo
+runs on the same PC.
+
+**With a key:** under **Connect an app**, choose **Use a key instead of signing
+in**, create a key, and paste the address it shows into Halo's add-ons. An
+address on your home network works too. The key is part of the address, so treat
+it like a password.
+
+</details>
+
+<details>
+<summary><b>Last Music Player</b></summary>
+
+<br>
+
+The Player can find music anywhere and play it from this server when your library
+has the song:
+
+1. Create a key for Last Music under **Connect an app**.
 2. In the Player, open **Addons** and choose **Add a playback addon**.
-3. Enter `http://<your-server>:4810/player` at home, or
-   `https://<your-server>/player` from outside, and the key.
+3. Enter the key and `http://<your-server>:4810/player` at home, or
+   `https://<your-server>/player` from outside.
 
-It also adds rows to the Player's Home: recently added music, and, if you sign
-in to this server with the Player too, what you played and your playlists. Only
-your own files are offered, not songs from linked servers, and nothing is
-converted: AIFF, APE, WavPack, `.alac` and `.oga` files are left out.
+It also adds rows to the Player's Home, such as recently added music. Only your
+own files are offered this way, not songs from linked servers. Nothing is
+converted, so AIFF, APE, WavPack, `.alac` and `.oga` files are left out.
 
-## Reaching it from outside your home
+</details>
 
-Open **Server**, **Outside access** and pick one:
+## Outside your home
 
-- **Cloudflare Tunnel** (recommended): works on any connection, with no router
-  changes. Create a tunnel in your Cloudflare account, paste its install
-  command into that page, and add a route to `http://localhost:4810`. The
-  server runs the tunnel itself; nothing else to install.
-- **Your own reverse proxy**: for a home with a public IP address. Point a DNS
-  record at your home, forward ports 80 and 443, and add the Caddy or Nginx
-  configuration the page fills in for your domain. Don't forward port 4810
-  itself: the server trusts what a proxy on your home network says about each
-  visitor, so it should only be reachable through the proxy.
+Open **Server**, **Outside access** and choose one:
 
-Either way, the page checks that the address really reaches this server
-before handing it to your apps. Switching between the two pauses the other
-one; its settings stay for when you switch back.
+- **Cloudflare Tunnel** (recommended) works on any connection and needs no router
+  changes. Create a tunnel in your Cloudflare account, paste its install command
+  into the page, and add a route to the address the page shows. The server runs
+  the tunnel itself.
+- **Your own reverse proxy** suits a home with a public IP address. Point a domain
+  at your home, forward ports 80 and 443, and use the Caddy or Nginx configuration
+  the page fills in for you.
 
-## Security in brief
+The page checks that the address really reaches this server before your apps get
+it.
 
-- Media folders are mounted read only; the server never writes to them.
-- App keys, session tokens and sign-in tokens are stored only as hashes;
-  passwords with Argon2id. A key opens only the app it was made for, unless
-  you made it for any app. Apps never see a password: they sign in through the server's
-  sign-in page (OpenID Connect with PKCE, via the certified `oidc-provider`
-  library), and changing a password or removing a person ends their app
-  sign-ins. Media links are signed and tied to a key, so revoking a key
-  ends its links.
-- A new server can only be claimed with a code printed to its own log.
-- A Cloudflare Tunnel token is stored encrypted with the server's secret and
-  is never sent back to the browser. An outside address is used only after
-  the server proves, with a signed challenge, that it reaches this server.
-- Your TMDB key is stored the same way, encrypted and never sent back.
+> [!IMPORTANT]
+> Don't forward port 4810 itself. The server trusts what a proxy on your home
+> network says about each visitor, so it should only be reachable through the
+> proxy.
+
+## Security
+
+- **Your files:** media folders are only read, never changed.
+- **Passwords and keys:** passwords are stored with Argon2id, app keys and sign-in
+  tokens only as hashes. Your tunnel token and TMDB key are encrypted and never
+  sent back to the browser.
+- **Taking access back:** each key can be withdrawn on its own, which also ends its
+  media links. Changing a password or removing a person ends their app sign-ins.
+- **Signing in from apps:** uses OpenID Connect with PKCE through the
+  `oidc-provider` library.
+- **First start:** a new server can only be claimed with a code from its own log.
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Development
 
-Node 24 and pnpm 10.
+You need Node 24 and pnpm 10, and Rust for the Windows app.
 
 ```sh
 pnpm install
-pnpm dev          # server on :4810 with a local dev-data/ folder
-pnpm --filter @lms/web dev   # web page with hot reload on :5173
+pnpm dev                      # server on port 4810, with its data in dev-data/
+pnpm --filter @lms/web dev    # web page on port 5173, reloads as you edit
 pnpm test
 pnpm typecheck
 pnpm build
 ```
 
-Layout: `apps/server` (Hono, Drizzle, SQLite), `apps/web` (the web page, Vite
-and React), `apps/desktop` (the Windows app, Rust), `packages/protocol` (shared
-types), `docker/`.
+| Folder | What is in it |
+|---|---|
+| `apps/server` | The server: Node, Hono, Drizzle and SQLite |
+| `apps/web` | The web page: React and Vite |
+| `apps/desktop` | The Windows app: Rust and GPUI |
+| `packages/protocol` | Types shared by the server and the web page |
+| `docker` | Dockerfile and compose file |
+
+Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-AGPL-3.0-only. See [LICENSE](LICENSE).
-
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+[AGPL-3.0-only](LICENSE). This product uses the TMDB API but is not endorsed or
+certified by TMDB.
