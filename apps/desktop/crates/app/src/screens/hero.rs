@@ -7,8 +7,8 @@ use crate::{
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Entity, ImageSource, IntoElement, ObjectFit, Rgba, SharedString,
-    Window, div, img, linear_color_stop, linear_gradient, prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, Div, Entity, ImageSource, IntoElement, ObjectFit, Rgba,
+    SharedString, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 use lms_library::Title;
 
@@ -137,7 +137,7 @@ pub fn backdrop(
         ))
         .child(shade(90.0, palette.ground, 0.68))
         .child(shade(0.0, palette.ground, 0.52))
-        .child(div().absolute().inset_0().bg(cover));
+        .child(over_picture().bg(cover));
     Some(element.into_any_element())
 }
 
@@ -145,10 +145,18 @@ pub fn backdrop(
 fn shade(angle: f32, colour: Rgba, end: f32) -> impl IntoElement {
     let from = linear_color_stop(colour, 0.0);
     let to = linear_color_stop(Rgba { a: 0.0, ..colour }, end);
+    over_picture().bg(linear_gradient(angle, from, to))
+}
+
+/// Covers the picture and a hair more to the left and below. Without that, a picture that ends
+/// between two pixels shows along its edge as a bright line.
+fn over_picture() -> Div {
     div()
         .absolute()
-        .inset_0()
-        .bg(linear_gradient(angle, from, to))
+        .top_0()
+        .right_0()
+        .left(px(-1.))
+        .bottom(px(-1.))
 }
 
 /// Dark in both themes, on the colour of the poster once that is known.
