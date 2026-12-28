@@ -11,7 +11,7 @@ Play them in Halo, Last Music Player or any Subsonic app.
 
 [Get started](#get-started) · [Connect your apps](#connect-your-apps) · [Outside your home](#outside-your-home) · [Security](#security) · [Development](#development)
 
-<img src=".github/images/sign-in.png" alt="The sign-in screen: a violet film sleeve with a film reel sliding out from behind it" width="820">
+<img src=".github/images/slides.webp" alt="Slides of the Windows app: the first screen, the film wall, a film, a show with its episodes, an album and the server page" width="900">
 
 </div>
 
