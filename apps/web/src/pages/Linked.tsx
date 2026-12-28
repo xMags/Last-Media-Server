@@ -89,7 +89,7 @@ function LinkDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         <Field label="Address" hint="The link an add-on gave you, or the address of a music provider.">
           <input className="input mono" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/manifest.json" maxLength={2048} required autoFocus />
         </Field>
-        <Field label="Key" hint="Only for a music provider that asks for one. An add-on's link already has its key.">
+        <Field label="Key" hint="Only for a music provider that asks for one. An add-on's link already holds its key if it needs one.">
           <input className="input mono" type="password" value={token} onChange={(e) => setToken(e.target.value)} maxLength={1024} autoComplete="off" />
         </Field>
         <div className="muted">
@@ -239,7 +239,7 @@ export function LinkedPage() {
       {(links.error || error) && <div className="notice error" role="alert">{links.error ?? error}</div>}
 
       {list && list.length === 0 && (
-        <section className="box"><div className="empty">No add-ons yet. Add a video add-on to pass its catalogues, details, streams and subtitles on to Halo, or a music add-on to add its songs to Last Music Player.</div></section>
+        <section className="box"><div className="empty">No add-ons yet. Add a video add-on to pass its catalogues, details, streams and subtitles on to Halo, or a music add-on to bring its songs, live radio, podcasts or lyrics to Last Music Player.</div></section>
       )}
 
       {list && groups.map(({ kind, title, hint }) => {
@@ -451,7 +451,7 @@ export function LinkedDetailPage({ id }: { id: string }) {
           </Setting>
         )}
         {hasMusicRows && (
-          <Setting label="Show on Home" hint={link.hideCatalogs ? 'Its rows stay off Home for everyone. Search still works.' : 'Its rows appear on Home, below your own.'} htmlFor="svc-home">
+          <Setting label="Show on Home" hint={link.hideCatalogs ? 'Its rows stay off Home for everyone. The rest of it still works.' : 'Its rows appear on Home, below your own.'} htmlFor="svc-home">
             <input id="svc-home" type="checkbox" role="switch" className="switch" checked={!link.hideCatalogs} disabled={saving} onChange={(e) => void patch({ hideCatalogs: !e.target.checked })} />
           </Setting>
         )}
