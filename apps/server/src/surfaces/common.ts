@@ -28,6 +28,11 @@ export function artworkBase(secret: Buffer, origin: string, titlePublicId: strin
   return `${origin}/addon/${linkToken(secret, 'a', titlePublicId, keyPublicId)}/art/${titlePublicId}`
 }
 
+/** The id apps know a title by: the public catalogue's when it was matched there, else this server's own. */
+export function catalogueId(title: { imdbId: string | null; publicId: string }): string {
+  return title.imdbId ?? `lms:${title.publicId}`
+}
+
 /** File names for link paths: safe characters only, extension kept. */
 export function linkName(file: string): string {
   const base = file.split(/[\\/]/).pop() ?? 'file'

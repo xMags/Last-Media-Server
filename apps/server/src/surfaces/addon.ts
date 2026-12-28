@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import fs from 'node:fs'
 import path from 'node:path'
 import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
@@ -11,9 +10,9 @@ import { episodes, libraries, mediaFiles, subtitles, titles } from '../db/schema
 import { type ProbeInfo, audioTrackLabel, pictureLabel, qualityLabel } from '../library/probe.js'
 import { catalogExtraProblem } from '../links/service.js'
 import { linkToken, verifyLinkToken } from '../media/signing.js'
-import { stillSourceFor } from '../media/stills.js'
+import { pictureResponse, titlePicture } from '../media/titlePictures.js'
 import { VERSION } from '../version.js'
-import { artworkBase, formatBytes, likePattern, linkName, publicOrigin, serverId } from './common.js'
+import { artworkBase, catalogueId, formatBytes, likePattern, linkName, publicOrigin, serverId } from './common.js'
 import { bingeGroup, episodesIn, hasEpisodeCopies } from './nextEpisode.js'
 
 /**
@@ -30,7 +29,6 @@ type TitleRow = typeof titles.$inferSelect
 type StremioType = 'movie' | 'series'
 
 const stremioType = (t: 'movie' | 'show'): StremioType => (t === 'show' ? 'series' : 'movie')
-const titleId = (t: TitleRow) => t.imdbId ?? `lms:${t.publicId}`
 
 /** A probed length as the protocol writes runtimes (`96 min`), which Halo reads to rank sources. */
 export function runtimeText(seconds: number | null | undefined): string | undefined {
@@ -267,7 +265,7 @@ export function addonRoutes(deps: AppDeps) {
       description: t.overview ?? undefined,
     }
     if (t.type === 'movie') {
-      meta.behaviorHints = { defaultVideoId: titleId(t) }
+      meta.behaviorHints = { defaultVideoId: catalogueId(t) }
       // The longest copy: a shorter one is more likely a trailer or a cut.
       const lengths = db
         .select({ probe: mediaFiles.probe })
@@ -308,7 +306,7 @@ export function addonRoutes(deps: AppDeps) {
       .map(([season, episode]) => {
         const e = known.get(`${season}:${episode}`)
         return {
-          id: `${titleId(t)}:${season}:${episode}`,
+          id: `${catalogueId(t)}:${season}:${episode}`,
           title: e?.name ?? `Episode ${episode}`,
           season,
           episode,
@@ -421,30 +419,9 @@ export function addonRoutes(deps: AppDeps) {
       ? db.select().from(titles).where(and(eq(titles.publicId, c.req.param('titleId')), inArray(titles.libraryId, a.libIds))).get()
       : undefined
     if (!t) return c.json({ err: 'Not found.' }, 404)
-    const file = c.req.param('file')
-    let source: string | null = null
-    if (file === 'frame.jpg' || file === 'frame-wide.jpg') {
-      // A picture from the title's own video, for titles without catalogue art.
-      const src = stillSourceFor(db, t.id)
-      const img = src ? await deps.stills.get(src, file === 'frame.jpg' ? 'poster' : 'wide') : null
-      if (!img) return c.json({ err: 'Not found.' }, 404)
-      // Shorter than catalogue art: the file behind it can change under the same address.
-      const headers = { 'content-type': 'image/jpeg', 'content-length': String(img.size), 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' }
-      if (c.req.method === 'HEAD') return c.body(null, 200, headers)
-      return c.body(new Uint8Array(fs.readFileSync(img.file)), 200, headers)
-    }
-    if (file === 'poster.jpg') source = t.poster
-    else if (file === 'background.jpg') source = t.background
-    else {
-      const m = /^s(\d{1,4})e(\d{1,4})\.jpg$/.exec(file)
-      if (m) source = db.select({ t: episodes.thumbnail }).from(episodes).where(and(eq(episodes.titleId, t.id), eq(episodes.season, Number(m[1])), eq(episodes.episode, Number(m[2])))).get()?.t ?? null
-    }
-    if (!source) return c.json({ err: 'Not found.' }, 404)
-    const img = await deps.artwork.get(source)
-    if (!img) return /^https?:\/\//i.test(source) ? c.redirect(source, 302) : c.json({ err: 'Not found.' }, 404)
-    const headers = { 'content-type': img.type, 'content-length': String(img.size), 'cache-control': 'private, max-age=604800', 'x-content-type-options': 'nosniff' }
-    if (c.req.method === 'HEAD') return c.body(null, 200, headers)
-    return c.body(new Uint8Array(fs.readFileSync(img.file)), 200, headers)
+    const picture = await titlePicture(deps, t, c.req.param('file'))
+    if (!picture) return c.json({ err: 'Not found.' }, 404)
+    return 'elsewhere' in picture ? c.redirect(picture.elsewhere, 302) : pictureResponse(c, picture)
   })
 
   app.get('/:key/subtitles/:type/:id/:extra', subtitlesHandler)
@@ -466,7 +443,7 @@ function forcedLanguage(lang: string): string {
 
 function metaPreview(t: TitleRow, art: (file: string) => string) {
   return {
-    id: t.imdbId ?? `lms:${t.publicId}`,
+    id: catalogueId(t),
     type: stremioType(t.type),
     name: t.name,
     poster: art(t.poster ? 'poster.jpg' : 'frame.jpg'),
