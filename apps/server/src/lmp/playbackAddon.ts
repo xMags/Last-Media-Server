@@ -17,9 +17,9 @@ import { homeRows } from './addonHome.js'
 import { bearerOf } from './common.js'
 
 /**
- * This server as a playback addon for Last Music Player (docs/PLAYBACK_ADDONS.md
- * in that project): the Player finds a song anywhere, asks here whether the
- * person's own library has it, and plays it from here.
+ * This server as an addon for Last Music Player (github.com/xMags/Last-Music-Addons):
+ * the Player finds a song anywhere, asks here whether the person's own library has it,
+ * and plays it from here.
  *
  * Only this server's own files are offered. A linked service's song would need
  * a redirect, and the Player never follows one from an addon.
