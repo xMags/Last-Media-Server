@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { sha256Hex } from '../auth/tokens.js'
 import { LinkError, type LinkRequest } from './http.js'
 import { Id, decoded } from './musicAddress.js'
 import { songsOf } from './musicAddonItems.js'
@@ -7,7 +8,7 @@ import { type ProviderTrack, Text, each, maybe } from './schemas.js'
 /**
  * Music add-ons: servers that speak Last Music Player's playback addon contract
  * (docs/PLAYBACK_ADDONS.md in that project) and give out one link holding their address
- * and a key. Their calls differ from a music provider's, so they are translated here and
+ * and a key, or the address alone when they need no key. Their calls differ from a music provider's, so they are translated here and
  * the rest of this server sees one kind of linked music.
  */
 
@@ -24,20 +25,30 @@ const NEEDED_ABILITY: Partial<Record<string, string>> = {
   import: 'stream',
   moods: 'pages',
 }
+/** Said of a link and of an add-on that needs a key since it was linked. */
+export const NO_KEY = 'That link has no key in it. Copy the whole link the add-on gave you.'
+const DERIVED_ID_LENGTH = 24
 /** The longest text an add-on has to accept in a search. */
 export const MAX_QUERY_LENGTH = 300
 /** A playlist of a few thousand songs. */
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024
 
-export const MusicAddonManifest = z.object({
-  id: Id,
+/** A manifest as an add-on sends it. */
+export const MusicAddonAnswer = z.object({
+  /** Not part of the contract, though many name one. */
+  id: maybe(Id),
   name: Text(256),
   version: Text(64).optional().catch(undefined),
   contract: z.number().int(),
   capabilities: z.array(Text(64)).max(100),
+  needsKey: maybe(z.boolean()),
   /** A whole address, or a path on the add-on's own. */
   logo: Text(2048).optional().catch(undefined),
 })
+export type MusicAddonAnswer = z.infer<typeof MusicAddonAnswer>
+
+/** The same as it is saved: with an id, which the addresses of its songs and pages hold. */
+export const MusicAddonManifest = MusicAddonAnswer.extend({ id: Id })
 export type MusicAddonManifest = z.infer<typeof MusicAddonManifest>
 
 /** Whether an add-on has an ability, and what that one needs to be of use. */
@@ -51,19 +62,54 @@ export function playableSongs(manifest: MusicAddonManifest, list: unknown): Prov
   return offers(manifest, 'stream') ? songsOf(manifest.id, list) : []
 }
 
-/** Takes an add-on's link, without its /manifest.json, apart: <address>/<key>. */
-export function readMusicAddonLink(link: string, manifest: MusicAddonManifest): { address: string; key: string } {
-  if (manifest.contract !== CONTRACT_VERSION) throw new LinkError('That add-on needs a newer version of this server.')
-  if (!PASSED_ON.some((ability) => offers(manifest, ability))) throw new LinkError(nothingToPassOn(manifest))
-
-  const { origin, pathname } = new URL(link)
-  const slash = pathname.lastIndexOf('/')
-  const key = decoded(pathname.slice(slash + 1))
-  if (!key) throw new LinkError('That link has no key in it. Copy the whole link the add-on gave you.')
-  return { address: `${origin}${pathname.slice(0, slash)}`, key }
+/** Where an add-on is, and the key it is asked with; null when there is none. */
+export interface MusicAddonPlace {
+  address: string
+  key: string | null
 }
 
-function nothingToPassOn({ capabilities }: MusicAddonManifest): string {
+export interface MusicAddon extends MusicAddonPlace {
+  manifest: MusicAddonManifest
+}
+
+/** The add-on whose link, without its /manifest.json, answered with this manifest. */
+export function musicAddonBehind(link: string, answer: MusicAddonAnswer): MusicAddon {
+  return musicAddonAt(answer.needsKey === false ? placeWithoutKey(link) : placeWithKey(link), answer)
+}
+
+/** The add-on at a place, when this server can use it. */
+export function musicAddonAt({ address, key }: MusicAddonPlace, answer: MusicAddonAnswer): MusicAddon {
+  if (answer.contract !== CONTRACT_VERSION) throw new LinkError('That add-on needs a newer version of this server.')
+  if (!PASSED_ON.some((ability) => offers(answer, ability))) throw new LinkError(nothingToPassOn(answer))
+
+  const manifest = { ...answer, id: answer.id ?? idFromAddress(address) }
+  if (answer.needsKey === false) return { address, key: null, manifest }
+  if (!key) throw new LinkError(NO_KEY)
+  return { address, key, manifest }
+}
+
+/** Takes a link apart: <address>/<key>. */
+export function placeWithKey(link: string): MusicAddonPlace {
+  const { origin, pathname } = new URL(link)
+  const slash = pathname.lastIndexOf('/')
+  return { address: `${origin}${pathname.slice(0, slash)}`, key: decoded(pathname.slice(slash + 1)) }
+}
+
+/** The link of an add-on without a key is its address. */
+export function placeWithoutKey(link: string): MusicAddonPlace {
+  const { origin, pathname } = new URL(link)
+  return { address: `${origin}${pathname.replace(/\/+$/, '')}`, key: null }
+}
+
+/**
+ * An id for an add-on that names none: the same each time it is read, as people's saved songs
+ * hold it. It has to fit in a host name too (broadcastAddress).
+ */
+function idFromAddress(address: string): string {
+  return `addon-${sha256Hex(address).slice(0, DERIVED_ID_LENGTH)}`
+}
+
+function nothingToPassOn({ capabilities }: MusicAddonAnswer): string {
   const lacksOnlyStream = PASSED_ON.some((ability) => capabilities.includes(ability) && NEEDED_ABILITY[ability] === 'stream')
   if (lacksOnlyStream) return "That add-on can't play what it lists, so this server can't pass it on."
   return 'That add-on has nothing of its own to pass on: no search, Home rows, podcasts, live radio, similar songs, playlist import or lyrics.'

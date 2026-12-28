@@ -66,6 +66,9 @@ async function setup(changes: Record<string, Answer> = {}) {
   return { s, cookie, key, player, add, linked, asked, answers }
 }
 
+type Player = Awaited<ReturnType<typeof setup>>['player']
+
+const NO_KEY = 'That link has no key in it. Copy the whole link the add-on gave you.'
 const NOTHING_OF_ITS_OWN =
   'That add-on has nothing of its own to pass on: no search, Home rows, podcasts, live radio, similar songs, playlist import or lyrics.'
 
@@ -99,7 +102,7 @@ describe('adding a music add-on', () => {
     }
 
     const { add } = await setup({ '/manifest.json': () => Response.json(MANIFEST), '/wrong/manifest.json': () => new Response('{}', { status: 401 }) })
-    expect((await (await add(`${ADDRESS}/manifest.json`)).json()).message).toBe('That link has no key in it. Copy the whole link the add-on gave you.')
+    expect((await (await add(`${ADDRESS}/manifest.json`)).json()).message).toBe(NO_KEY)
     expect((await (await add(`${ADDRESS}/wrong/manifest.json`)).json()).message).toBe('The service refused the key.')
   })
 
@@ -189,5 +192,124 @@ describe('a linked music add-on in Last Music Player', () => {
     await add()
     expect((await (await player('/v1/search?q=far')).json()).results).toEqual([])
     expect((await player('/v1/resolve', { url: SONG })).status).toBe(404)
+  })
+})
+
+describe('a music add-on without a key', () => {
+  const RADIO = 'https://radio.test'
+  const FAR_FM = { id: 'st-1', name: 'Far FM', tags: ['jazz'] }
+  const RADIO_MANIFEST = { name: 'Far Radio', contract: 1, needsKey: false, capabilities: ['stations', 'stream'] }
+
+  const radioAnswers = (manifest: object = RADIO_MANIFEST): Record<string, Answer> => ({
+    '/manifest.json': () => Response.json(manifest),
+    '/v1/stations': () => Response.json({ stations: [FAR_FM] }),
+    '/v1/stream/st-1': () => new Response('live', { headers: { 'content-type': 'audio/mpeg' } }),
+  })
+
+  const stationAddress = async (player: Player): Promise<string> =>
+    (await (await player('/v1/music/stations')).json()).stations[0].sourceUrl
+
+  it('shows and plays its stations, and is asked for nothing else', async () => {
+    const { s, add, player, asked } = await setup(radioAnswers())
+    const res = await add(`${RADIO}/manifest.json`)
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ kind: 'provider', name: 'Far Radio', address: `${RADIO}/`, hasToken: false, status: 'online' })
+    asked.length = 0
+
+    const address = await stationAddress(player)
+    expect(address).toMatch(/^https:\/\/addon-[0-9a-f]{24}\.addon\.invalid\/stations\/st-1$/)
+    const { result } = await (await player('/v1/music/resolve', { url: address })).json()
+    const { pathname, search } = new URL(result.streamUrl)
+    const stream = await s.request(pathname + search)
+    expect([stream.status, await stream.text()]).toEqual([200, 'live'])
+
+    const about = `title=Far&artist=Band&sourceUrl=${encodeURIComponent(address)}`
+    await player('/v1/search?q=far')
+    await player('/v1/music/search?q=far')
+    await player('/v1/music/search/all?q=far')
+    await player('/v1/music/lyrics?title=Far&artist=Band')
+    await player(`/v1/music/lyrics?${about}`)
+    await player(`/v1/music/related?${about}`)
+    await player(`/v1/music/skips?${about}`)
+    await player('/v1/music/import', { url: 'https://music.example.com/playlist' })
+    await player('/v1/music/catalog/discovery')
+
+    expect(new Set(asked.map(({ url }) => url.pathname))).toEqual(new Set(['/v1/stations', '/v1/stream/st-1']))
+    expect(asked.filter(({ url, headers }) => headers.has('authorization') || url.searchParams.has('access_token'))).toEqual([])
+  })
+
+  it('can be checked again, and keeps the id made for it', async () => {
+    const { s, cookie, add, player, asked, answers, linked } = await setup(radioAnswers())
+    const { id } = await (await add(`${RADIO}/manifest.json`)).json()
+    const check = async () => (await s.request(`/api/links/${id}/test`, { body: {}, cookie })).json()
+    const address = await stationAddress(player)
+
+    answers['/manifest.json'] = () => Response.json({ ...RADIO_MANIFEST, version: '1.1.0' })
+    expect(await check()).toMatchObject({ status: 'online', addon: { version: '1.1.0' } })
+    expect(asked.at(-1)!.url.href).toBe(`${RADIO}/manifest.json`)
+    expect(await stationAddress(player)).toBe(address)
+
+    answers['/manifest.json'] = () => Response.json({ ...RADIO_MANIFEST, needsKey: true })
+    expect(await check()).toMatchObject({ status: 'error', lastError: NO_KEY })
+    expect(await linked()).toMatchObject({ address: `${RADIO}/`, addon: { version: '1.1.0' } })
+  })
+
+  it('may be somewhere below its host, and says when it needs a key after all', async () => {
+    const { s, cookie, add, answers } = await setup({ '/live/manifest.json': () => Response.json(RADIO_MANIFEST) })
+    const link = await (await add(`${RADIO}/live/manifest.json`)).json()
+    expect(link).toMatchObject({ address: `${RADIO}/live`, hasToken: false })
+
+    answers['/live/manifest.json'] = () => Response.json({ ...RADIO_MANIFEST, needsKey: undefined })
+    expect(await (await s.request(`/api/links/${link.id}/test`, { body: {}, cookie })).json()).toMatchObject({ status: 'error', lastError: NO_KEY })
+  })
+
+  it('can take the place of one with a key, and the other way round', async () => {
+    const { s, cookie, add, player, asked } = await setup(radioAnswers({ ...RADIO_MANIFEST, capabilities: [...RADIO_MANIFEST.capabilities, 'search'] }))
+    const { id } = await (await add()).json()
+    const change = async (url: string) => (await s.request(`/api/links/${id}`, { method: 'PATCH', body: { url }, cookie })).json()
+
+    expect(await change(`${RADIO}/manifest.json`)).toMatchObject({ address: `${RADIO}/`, hasToken: false })
+    await player('/v1/search?q=far')
+    expect(asked.at(-1)!.headers.has('authorization')).toBe(false)
+
+    expect(await change(LINK)).toMatchObject({ address: `${ADDRESS}/`, hasToken: true })
+    await player('/v1/search?q=far')
+    expect(asked.at(-1)!.headers.get('authorization')).toBe(`Bearer ${KEY}`)
+  })
+})
+
+describe('a music add-on that names no id', () => {
+  const NAMELESS = { ...MANIFEST, id: undefined }
+
+  it('gets one that stays the same when it is read again or linked with another key', async () => {
+    const { s, cookie, add, player } = await setup({
+      [`/${KEY}/manifest.json`]: () => Response.json(NAMELESS),
+      '/new-key/manifest.json': () => Response.json(NAMELESS),
+    })
+    const { id } = await (await add()).json()
+    const songAddress = async () => (await (await player('/v1/search?q=far')).json()).results[0].sourceUrl
+    const first = await songAddress()
+    expect(first).toMatch(/^https:\/\/addon\.invalid\/addon-[0-9a-f]{24}\/yt-abc$/)
+
+    await s.request(`/api/links/${id}/test`, { body: {}, cookie })
+    expect(await songAddress()).toBe(first)
+    await s.request(`/api/links/${id}`, { method: 'PATCH', body: { url: `${ADDRESS}/new-key/manifest.json` }, cookie })
+    expect(await songAddress()).toBe(first)
+  })
+})
+
+describe('a music add-on that only has lyrics', () => {
+  it('is asked for lyrics, with its key, and for nothing else', async () => {
+    const { add, player, asked } = await setup({
+      [`/${KEY}/manifest.json`]: () => Response.json({ name: 'Words', contract: 1, capabilities: ['lyrics'] }),
+      '/v1/lyrics': () => Response.json({ text: 'One\nTwo' }),
+    })
+    expect((await add()).status).toBe(201)
+    asked.length = 0
+
+    expect(await (await player('/v1/music/lyrics?title=Far%20Song&artist=Remote%20Band')).json()).toMatchObject({ found: true, plain: 'One\nTwo' })
+    await player('/v1/music/search/all?q=far')
+    await player('/v1/music/catalog/discovery')
+    expect(asked.map(({ url, headers }) => [url.pathname, headers.get('authorization')])).toEqual([['/v1/lyrics', `Bearer ${KEY}`]])
   })
 })

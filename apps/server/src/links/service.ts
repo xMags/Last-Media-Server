@@ -5,7 +5,19 @@ import type { Db } from '../db/client.js'
 import { linkedServices } from '../db/schema.js'
 import type { Logger } from '../log.js'
 import { AnswerCache, type FetchLike, LinkError, type LinkRequest, type Resolve, TtlCache, fetchJson, isHomeService, openAnswer } from './http.js'
-import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, offers, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
+import {
+  MusicAddonAnswer,
+  MusicAddonManifest,
+  NO_KEY,
+  type MusicAddon,
+  type MusicAddonCall,
+  importCall,
+  lyricsCall,
+  musicAddonBehind,
+  offers,
+  radioCall,
+  searchCall,
+} from './musicAddon.js'
 import { parseSongAddress } from './musicAddress.js'
 import { type MediaRequest, mediaRequestHeaders, relayCover, relayMedia, relaySubtitle } from './relay.js'
 import { type RelayTarget, type RelayViewer, relayAnswer, relayStreams, relaySubtitles, withoutEmbeddedStreams } from './relayLinks.js'
@@ -22,6 +34,7 @@ const MEDIA_TIMEOUT_MS = 30_000
  */
 const MUSIC_ADDON_MISSES = [400, 403, 404]
 const PREPARE_TIMEOUT_MS = 10_000
+const NO_MANIFEST = "That address doesn't serve an add-on manifest."
 
 export type LinkRow = typeof linkedServices.$inferSelect
 
@@ -30,7 +43,7 @@ export interface FoundService {
   kind: LinkRow['kind']
   base: string
   name: string
-  /** The key it is asked with; null for a video add-on, whose key is part of its address. */
+  /** The key it is asked with; null for a music add-on without one, and for a video add-on, whose key is part of its address. */
   token: string | null
   /** Null for a provider, which has none. */
   manifest: AddonManifest | MusicAddonManifest | null
@@ -380,24 +393,25 @@ export class LinkedServices {
     const isMusicAddon = musicAddonManifest(link) !== null
     if (link.kind === 'provider' && !isMusicAddon) return this.probeProvider(change.url ?? link.url, token, known)
 
-    const current = isMusicAddon ? `${link.url}/${encodeURIComponent(token ?? '')}` : link.url
+    const current = isMusicAddon && token !== null ? `${link.url}/${encodeURIComponent(token)}` : link.url
     const found = await this.probeAddon(change.url ?? current, known)
     if (found.kind !== link.kind) throw new LinkError('That is another kind of add-on. Add it as a new one.')
-    return found
+    if (!isMusicAddon || !known || found.base === link.url) return found
+
+    // It changed its mind about needing a key, so its link is read the other way. It is still where it was.
+    if (token === null) throw new LinkError(NO_KEY)
+    throw new LinkError('That add-on needs no key any more. Change its address to its new link.')
   }
 
   /** Reads a video or a music add-on's manifest, which says which of the two it is. */
   async probeAddon(input: string, link?: LinkRow): Promise<FoundService> {
     const base = addonBase(input)
     const { raw, onHomeNetwork } = await this.probe(base, '/manifest.json', {}, link)
-    const music = MusicAddonManifest.safeParse(raw)
-    if (music.success) {
-      const { address, key } = readMusicAddonLink(base, music.data)
-      return { kind: 'provider', base: address, name: music.data.name, token: key, manifest: music.data, onHomeNetwork }
-    }
+    const music = MusicAddonAnswer.safeParse(raw)
+    if (music.success) return foundMusicAddon(musicAddonBehind(base, music.data), onHomeNetwork)
 
     const parsed = AddonManifest.safeParse(raw)
-    if (!parsed.success) throw new LinkError("That address doesn't serve an add-on manifest.")
+    if (!parsed.success) throw new LinkError(NO_MANIFEST)
     const serves = parsed.data.resources.some((r) => PASSED_ON.includes(typeof r === 'string' ? r : r.name))
     if (!serves) throw new LinkError('That add-on offers nothing this server can pass on.')
     return { kind: 'addon', base, name: parsed.data.name, token: null, manifest: parsed.data, onHomeNetwork }
@@ -741,6 +755,10 @@ export class LinkedServices {
     p.searchParams.delete('access_token')
     return `${origin}/v1/artwork/x-${link.publicId}?p=${encodeURIComponent(p.pathname + p.search)}`
   }
+}
+
+function foundMusicAddon({ address, key, manifest }: MusicAddon, onHomeNetwork: boolean): FoundService {
+  return { kind: 'provider', base: address, name: manifest.name, token: key, manifest, onHomeNetwork }
 }
 
 function parseManifest(link: LinkRow): AddonManifest | null {
