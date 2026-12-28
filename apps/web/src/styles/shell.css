@@ -255,8 +255,58 @@
 }
 
 @media (max-width: 479px) {
-  /* While searching, the results matter more than the way to another page. */
+  /* The search is an icon beside the tabs, and a row of its own under them while in use. */
+  :root:has(.bar.searching, .search:focus-within) {
+    --bar: 96px;
+  }
+
+  .bar.searching,
+  .bar:has(.search:focus-within) {
+    flex-wrap: wrap;
+  }
+
+  .bar > * {
+    height: 48px;
+  }
+
+  .search {
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    margin: 0 0 0 auto;
+  }
+
+  .bar:not(.searching) .search:not(:focus-within)::before {
+    display: none;
+  }
+
+  .bar:not(.searching) .search:not(:focus-within) input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  .bar.searching .search,
+  .search:focus-within {
+    /* In line with the page below, as the words of the tabs are. */
+    flex: 1 0 calc(100% - 18px);
+    order: 1;
+    margin: 0 9px;
+  }
+
+  /* While searching, the tabs count the results and need the room. */
   .bar.searching .place-tab {
     display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .tab {
+    padding: 0 6px;
+  }
+
+  .tab[aria-current='page']::after {
+    right: 6px;
+    left: 6px;
   }
 }
