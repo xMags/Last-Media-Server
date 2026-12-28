@@ -19,7 +19,7 @@ export function TunnelGuide(props: GuideProps) {
       <Step title="Create a tunnel">
         <p>
           In the <OutsideLink href={CLOUDFLARE}>Cloudflare dashboard</OutsideLink>, go to <b>Networking</b>, then{' '}
-          <b>Tunnels</b>, and create a <b>Cloudflared</b> tunnel.
+          <b>Tunnels</b>, and create a <b>Cloudflared</b> tunnel. Every server needs a tunnel of its own.
         </p>
       </Step>
       <Step title="Paste its install command">

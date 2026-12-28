@@ -213,7 +213,7 @@ export class TunnelRunner {
     const code = (err as NodeJS.ErrnoException).code
     this.halt()
     this.deps.log.error('Tunnel could not start', { code })
-    this.set('failed', code === 'ENOENT' ? "The tunnel program is missing from this installation." : 'The tunnel could not start.')
+    this.set('failed', code === 'ENOENT' ? 'The tunnel program is missing. Install this server again to put it back.' : 'The tunnel could not start.')
   }
 }
 

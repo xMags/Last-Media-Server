@@ -101,7 +101,7 @@ describe('the tunnel runner', () => {
     const runner = new TunnelRunner({ binary: path.join(os.tmpdir(), 'no-such-cloudflared'), log: silentLogger, now: () => new Date(), pollMs: 20, backoffMs: 20 })
     runner.start(TOKEN)
     await until(() => runner.status().state === 'failed')
-    expect(runner.status().error).toMatch(/missing from this installation/)
+    expect(runner.status().error).toMatch(/tunnel program is missing/)
   })
 })
 
@@ -231,6 +231,18 @@ describe('outside access in the console', () => {
     const { result, view } = await (await s.request('/api/outside/check', { body: { address: 'media.example.com' }, cookie })).json()
     expect(result).toMatchObject({ ok: false, reason: 'proxy_error' })
     expect(view.outsideUrl).toBe('')
+  })
+
+  it('explains a failed address in terms of the way in', async () => {
+    const s = makeServer({ outsideFetch: (async () => new Response('', { status: 502 })) as typeof fetch })
+    const cookie = await s.claim()
+    const messageFor = async (mode: string) => {
+      await s.request('/api/outside/mode', { method: 'PUT', body: { mode }, cookie })
+      const answer = await s.request('/api/outside/check', { body: { address: 'media.example.com' }, cookie })
+      return (await answer.json()).result.message
+    }
+    expect(await messageFor('proxy')).toMatch(/its proxy couldn't reach/)
+    expect(await messageFor('tunnel')).toMatch(/tunnel also runs on another server, remove it there/)
   })
 
   it('treats a server set up with an address and no mode as behind its own proxy', async () => {

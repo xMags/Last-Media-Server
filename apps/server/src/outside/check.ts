@@ -35,6 +35,19 @@ const messages = (port: number): Record<CheckFailure, string> => ({
   redirect: 'That address redirects somewhere else. Enter the address that serves the console itself.',
 })
 
+/** What helps when the address leads through the built-in tunnel, where the owner has no proxy or router to look at. */
+const tunnelMessages = (port: number): Partial<Record<CheckFailure, string>> => ({
+  unreachable: 'Nothing answered at that address. Check how it is written, or try again in a few minutes.',
+  proxy_error: `The tunnel couldn't reach this server. Set the service URL of its route to http://localhost:${port}. If the tunnel also runs on another server, remove it there.`,
+  other_server: `That address reaches a different server. If the tunnel also runs there, remove it there. If not, set the service URL of its route to http://localhost:${port}.`,
+})
+
+/** The same answer in words that fit the built-in tunnel. */
+export function explainForTunnel(result: CheckResult, port: number): CheckResult {
+  if (result.ok) return result
+  return { ...result, message: tunnelMessages(port)[result.reason] ?? result.message }
+}
+
 /**
  * The origin an owner typed, in a canonical form: scheme added when missing,
  * path, query and trailing dots dropped. Only http and https, no credentials.

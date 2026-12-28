@@ -114,7 +114,7 @@ impl OutsidePage {
             step(1, "Create a tunnel")
                 .child(text(
                     "In the Cloudflare dashboard, go to Networking, then Tunnels, and create a \
-                     Cloudflared tunnel.",
+                     Cloudflared tunnel. Every server needs a tunnel of its own.",
                     palette,
                 ))
                 .child(div().flex().child(dashboard)),

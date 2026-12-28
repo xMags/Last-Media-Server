@@ -4,7 +4,7 @@ import { getSetting, setSettings } from '../config/settings.js'
 import type { Db } from '../db/client.js'
 import { settings } from '../db/schema.js'
 import type { Logger } from '../log.js'
-import { type CheckResult, checkOrigin } from './check.js'
+import { type CheckResult, checkOrigin, explainForTunnel } from './check.js'
 import { type TunnelRunner, type TunnelStatus, parseTunnelToken } from './tunnel.js'
 
 /** Kept in the settings table but outside SETTINGS, so the settings API can neither read nor write it. */
@@ -129,7 +129,7 @@ export class OutsideAccess {
       // The way in may have been switched while the check ran: the address then belongs to the one it was checked for.
       if (result.ok && getSetting(this.deps.db, 'outsideMode') === mode) setSettings(this.deps.db, { outsideUrl: result.origin })
       else if (result.ok) this.setSavedAddress(mode, result.origin)
-      return result
+      return mode === 'tunnel' ? explainForTunnel(result, this.deps.port) : result
     } finally {
       this.checking = false
     }
