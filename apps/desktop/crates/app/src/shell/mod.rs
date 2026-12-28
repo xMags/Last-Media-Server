@@ -4,6 +4,7 @@ mod page;
 mod pages;
 
 use crate::{
+    controls::MENU_KEYS,
     players::PlayRequest,
     preferences::Preferences,
     screens::{Browse, ScreenEvent, SignInScreen, Sources},
@@ -68,6 +69,8 @@ pub struct Shell {
     /// The player asked last, until Windows has started it.
     starting: Task<()>,
     focus: FocusHandle,
+    /// Has the keyboard on a page that was just opened, so that a screen reader says its name.
+    page_focus: FocusHandle,
     _refreshing: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -86,6 +89,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", GoToResults, Some("Search > Input")),
         // In a dialog Enter presses the button the keyboard is on, instead of always the main one.
         KeyBinding::new("enter", NoAction, Some("DialogBox")),
+        // An open menu closes itself, not what it is on.
+        KeyBinding::new("escape", NoAction, Some(MENU_KEYS)),
     ]);
 }
 
@@ -145,6 +150,7 @@ impl Shell {
             message: None,
             starting: Task::ready(()),
             focus: cx.focus_handle(),
+            page_focus: cx.focus_handle(),
             _refreshing: Self::keep_refreshing(window, cx),
             _subscriptions: subscriptions,
         };

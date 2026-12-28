@@ -5,7 +5,10 @@ use super::{
     plan::{LIST_HEADER, LIST_ROW, Plan},
 };
 use crate::{
-    controls::{Artwork, CELL_SIDE, Shape, cell, focus_ring, growing},
+    controls::{
+        Artwork, CELL_SIDE, Shape, cell, control_cell, focus_ring, growing, key_stop, said,
+        spoken_line,
+    },
     icons::Icon,
     theme::{Palette, TypeScale},
 };
@@ -19,6 +22,7 @@ const SIZE_WIDTH: f32 = 90.0;
 const POSTER_WIDTH: f32 = 28.0;
 const COVER_WIDTH: f32 = 40.0;
 const WIDE_WIDTH: f32 = 72.0;
+const HEADING_RADIUS: f32 = 3.0;
 
 /// The widths that differ between shelves.
 #[derive(Clone, Copy)]
@@ -84,36 +88,37 @@ pub fn header(
         } else {
             Icon::ArrowUp
         };
-        cell().child(
-            div()
-                .id(by.key())
-                .role(Role::Button)
-                .aria_label(format!("Sort by {}", by.label()))
-                .tab_index(0)
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .rounded(px(3.))
-                .cursor_pointer()
-                .hover(|heading| heading.text_color(palette.ink))
-                .focus_visible(|heading| heading.bg(palette.up2))
-                .when(is_active, |heading| heading.text_color(palette.ink))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.sort_by(by, cx)))
-                .child(by.label())
-                .when(is_active, |heading| {
-                    heading.child(svg().path(icon.path()).size(px(9.)).text_color(palette.ink))
-                }),
-        )
+        let label = match (is_active, by.is_descending()) {
+            (false, _) => format!("Sort by {}", by.label()),
+            (true, true) => format!("Sorted by {}, descending", by.label()),
+            (true, false) => format!("Sorted by {}, ascending", by.label()),
+        };
+        let heading = div()
+            .id(by.key())
+            .role(Role::Button)
+            .aria_label(label)
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .cursor_pointer()
+            .hover(|heading| heading.text_color(palette.ink))
+            .when(is_active, |heading| heading.text_color(palette.ink))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.sort_by(by, cx)))
+            .child(by.label())
+            .when(is_active, |heading| {
+                heading.child(svg().path(icon.path()).size(px(9.)).text_color(palette.ink))
+            });
+        control_cell().child(key_stop(heading, HEADING_RADIUS, palette))
     };
 
     columns
         .place([
             cell(),
             sorted(Sort::Name, cx),
-            cell().child(by),
+            cell().child(said(by)),
             sorted(Sort::Year, cx),
-            cell().child("Length"),
-            cell().child(format),
+            cell().child(said("Length")),
+            cell().child(said(format)),
             sorted(Sort::Size, cx),
         ])
         .h(px(LIST_HEADER))
@@ -147,7 +152,11 @@ pub fn row(
         Shelf::Films | Shelf::Shows | Shelf::Music => words::length,
     };
     let id = title.id.clone();
-    let name = title.name.clone();
+    let year = title.year.map(|year| year.to_string()).unwrap_or_default();
+    let length = title.duration_sec.map(length).unwrap_or_default();
+    let format = title.format.clone().unwrap_or_default();
+    let size = words::size(title.size_bytes);
+    let label = spoken_line([&*title.name, &title.by, &year, &length, &format, &size]);
 
     columns
         .place([
@@ -156,19 +165,21 @@ pub fn row(
                 .font_weight(FontWeight::MEDIUM)
                 .child(title.name.clone()),
             plain(title.by.clone()),
-            plain(title.year.map(|year| year.to_string()).unwrap_or_default()),
-            plain(title.duration_sec.map(length).unwrap_or_default()),
-            plain(title.format.clone().unwrap_or_default()),
-            plain(words::size(title.size_bytes)),
+            plain(year),
+            plain(length),
+            plain(format),
+            plain(size),
         ])
         .id(gpui_kit::ElementId::Name(id.clone().into()))
         .role(Role::Button)
-        .aria_label(name)
+        .aria_label(label)
         .h(px(LIST_ROW))
         .border_b_1()
         .border_color(palette.line)
         .cursor_pointer()
         .hover(|row| row.bg(palette.up))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open(id.clone(), cx)))
-        .when(is_focused, |row| row.child(focus_ring(0., palette)))
+        .when(is_focused, |row| {
+            row.aria_active_descendant().child(focus_ring(0., palette))
+        })
 }

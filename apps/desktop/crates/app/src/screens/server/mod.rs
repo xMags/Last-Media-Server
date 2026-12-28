@@ -20,15 +20,15 @@ mod person_dialog;
 mod settings;
 mod text_setting;
 mod this_pc;
-mod tmdb_dialog;
+mod tmdb_key;
 
 pub use connected_apps::ConnectedApps;
 pub use dialogs::DialogSlot;
 pub use password_dialog::PasswordDialog;
 
-use super::{ScreenEvent, browse::Sources, page_frame::page_frame};
+use super::{ScreenEvent, browse::Sources, page_frame::page_frame, section_heading};
 use crate::{
-    controls::{Scroller, button},
+    controls::{KeyStop, Scroller, alert, button, heading, key_stop, said},
     icons::Icon,
     state::Remote,
     theme::{Layout, Palette, TypeScale},
@@ -36,7 +36,7 @@ use crate::{
 use add_ons::AddOnsPage;
 use gpui_kit::{
     AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, IntoElement, Render,
-    Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px, svg,
+    Role, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px, svg,
 };
 use libraries::LibrariesPage;
 use lms_library::{
@@ -48,6 +48,7 @@ use settings::SettingsPage;
 
 const LIST_WIDTH: f32 = 184.0;
 const LIST_GAP: f32 = 40.0;
+const ROW_RADIUS: f32 = 6.0;
 /// How wide a page without tables gets.
 const COLUMN_WIDTH: f32 = 760.0;
 
@@ -217,7 +218,7 @@ impl ServerScreen {
         is_narrow: bool,
         palette: Palette,
         cx: &Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> KeyStop {
         let is_open = section == self.section;
         let status = self.status(section, cx).filter(|_| !is_narrow);
         let label = match &status {
@@ -227,23 +228,20 @@ impl ServerScreen {
         let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.go_to(section, window, cx);
         });
-        div()
+        let row = div()
             .id(section.name())
             .role(Role::Tab)
             .aria_label(label)
-            .tab_index(0)
+            .aria_selected(is_open)
             .h(px(if is_narrow { 34. } else { 50. }))
-            .px(px(10.))
+            .px(px(12.))
             .flex()
             .flex_none()
             .items_center()
             .gap(px(12.))
-            .rounded(px(6.))
-            .border_2()
-            .border_color(gpui_kit::transparent_black())
+            .rounded(px(ROW_RADIUS))
             .cursor_pointer()
             .whitespace_nowrap()
-            .focus_visible(|row| row.border_color(palette.ink))
             .on_click(open)
             .map(|row| {
                 if is_open {
@@ -270,7 +268,8 @@ impl ServerScreen {
                             .child(section.name()),
                     )
                     .children(status.map(|status| status_line(status, palette))),
-            )
+            );
+        key_stop(row, ROW_RADIUS, palette)
     }
 }
 
@@ -281,7 +280,14 @@ impl Render for ServerScreen {
         let rows =
             Section::ALL.map(|section| self.section_row(section, layout.is_narrow, palette, cx));
         // The names line up with the page, their rows reach a little past it.
-        let list = div().flex().flex_none().mx(px(-12.)).children(rows);
+        let list = div()
+            .id("sections")
+            .role(Role::TabList)
+            .aria_label("Server")
+            .flex()
+            .flex_none()
+            .mx(px(-12.))
+            .children(rows);
         let list = if layout.is_narrow {
             list.px(px(layout.side)).pb(px(12.))
         } else {
@@ -344,7 +350,7 @@ fn middle_column(window: &Window) -> Div {
 
 /// The name of a page, with what can be done there at the right.
 fn page_heading(name: &'static str, action: Option<impl IntoElement>) -> Div {
-    heading_row(div().text_heading().child(name), action)
+    heading_row(div().child(heading(name, 1).text_heading()), action)
 }
 
 /// The same with how much there is beside the name.
@@ -360,8 +366,8 @@ fn heading_with_tally(
         .flex()
         .items_baseline()
         .gap(px(12.))
-        .child(div().text_heading().child(name))
-        .children(tally.map(|tally| div().truncate().text_color(palette.ink3).child(tally)));
+        .child(heading(name, 1).text_heading())
+        .children(tally.map(|tally| div().truncate().text_color(palette.ink3).child(said(tally))));
     heading_row(name, action)
 }
 
@@ -376,17 +382,9 @@ fn heading_row(name: Div, action: Option<impl IntoElement>) -> Div {
         .children(action)
 }
 
-fn section_heading(name: impl Into<SharedString>) -> Div {
-    div()
-        .pt(px(32.))
-        .pb(px(8.))
-        .text_heading()
-        .child(name.into())
-}
-
 /// A line or two in the quieter ink.
 fn hint(text: impl Into<SharedString>, palette: Palette) -> Div {
-    div().text_color(palette.ink3).child(text.into())
+    div().text_color(palette.ink3).child(said(text))
 }
 
 /// Why a page has nothing to show, with a way to ask again.
@@ -408,7 +406,7 @@ fn failed_load<T: PartialEq + Send + 'static>(
             .items_start()
             .gap(px(16.))
             .text_color(palette.ink2)
-            .child(problem)
+            .child(alert(problem, palette).text_color(palette.ink2))
             .child(button("Try again", palette, retry)),
     )
 }

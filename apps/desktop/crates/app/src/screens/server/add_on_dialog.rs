@@ -1,15 +1,17 @@
 use super::{dialogs::DialogEnd, hint};
 use crate::{
-    controls::{button, dialog, field, main_button},
+    controls::{button, dialog, field, main_button, said},
     screens::Sources,
     state::save,
-    theme::Palette,
+    theme::{Palette, TypeScale},
 };
 use gpui_kit::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     SharedString, Subscription, Window,
     base::input::{InputEvent, InputState},
+    div,
     prelude::*,
+    px,
 };
 use lms_api::{Client, Service, ServiceChange, ServiceKind};
 
@@ -168,18 +170,23 @@ impl Render for AddOnDialog {
         };
         let (address, key) = self.typed(cx);
         let is_ready = address.is_some() || (!is_new && key.is_some());
-        let address = field("Address", &self.address, palette, window, cx).into_any_element();
-        let key_name = if is_new {
-            "Key, only for a music service that gave you one"
-        } else {
-            "New key"
-        };
-        let key =
-            has_own_key.then(|| field(key_name, &self.key, palette, window, cx).into_any_element());
+        let address_name = if is_new { "Address" } else { "New address" };
+        let address = field(address_name, &self.address, palette, window, cx).into_any_element();
+        let key_name = if is_new { "Key" } else { "New key" };
+        let key = has_own_key.then(|| {
+            let about = is_new.then(|| {
+                hint("Only for a music service that gave you one.", palette)
+                    .pt(px(6.))
+                    .text_small()
+            });
+            div()
+                .child(field(key_name, &self.key, palette, window, cx))
+                .children(about)
+        });
 
         dialog(title, &self.focus, palette, close, enter)
+            .child(div().text_color(palette.ink2).child(said(advice)))
             .child(address)
-            .child(hint(advice, palette))
             .children(key)
             .problem(self.problem.clone())
             .button(button("Cancel", palette, cancel).disabled(self.is_saving))

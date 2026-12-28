@@ -1,17 +1,18 @@
 use super::hint;
 use crate::{
-    controls::link,
+    controls::{KeyStop, alert, key_stop, link, said},
     icons::Icon,
     state::Session,
     theme::{Palette, TypeScale},
 };
 use gpui_kit::{
     ClickEvent, Context, Div, Entity, EventEmitter, IntoElement, Render, Role, ScrollHandle,
-    SharedString, Stateful, Task, Window, div, prelude::*, px, svg,
+    SharedString, Task, Window, div, prelude::*, px, svg,
 };
 use lms_api::{Error, Folder, FolderOwners, FolderPage};
 use lms_library::folders::holds;
 
+const LIST_RADIUS: f32 = 6.0;
 const LIST_HEIGHT: f32 = 260.0;
 
 /// Tells that another folder is shown.
@@ -76,7 +77,7 @@ impl FolderBrowser {
         let parts = page.crumbs.iter().enumerate().map(|(index, crumb)| {
             let (name, path) = (crumb.name.clone(), crumb.path.clone());
             if index == last {
-                return div().child(name);
+                return div().child(said(name));
             }
             let open = cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.go_to(Some(path.clone()), cx);
@@ -91,7 +92,7 @@ impl FolderBrowser {
         div().flex().flex_wrap().gap(px(6.)).children(parts)
     }
 
-    fn row(&self, folder: &Folder, palette: Palette, cx: &Context<Self>) -> Stateful<Div> {
+    fn row(&self, folder: &Folder, palette: Palette, cx: &Context<Self>) -> KeyStop {
         let path = folder.path.clone();
         let open = cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.go_to(Some(path.clone()), cx);
@@ -102,11 +103,10 @@ impl FolderBrowser {
             .flex_none()
             .text_color(palette.ink3);
         let facts = owners_line(&folder.owners).unwrap_or_else(|| holds(folder.counts));
-        div()
+        let row = div()
             .id(folder.path.clone())
             .role(Role::Button)
-            .aria_label(folder.name.clone())
-            .tab_index(0)
+            .aria_label(format!("{}, {facts}", folder.name))
             .h(px(36.))
             .px(px(10.))
             .flex()
@@ -115,7 +115,6 @@ impl FolderBrowser {
             .gap(px(10.))
             .cursor_pointer()
             .hover(|row| row.bg(palette.up))
-            .focus_visible(|row| row.bg(palette.up2))
             .on_click(open)
             .child(icon)
             .child(
@@ -131,7 +130,8 @@ impl FolderBrowser {
                     .text_small()
                     .text_color(palette.ink3)
                     .child(facts),
-            )
+            );
+        key_stop(row, LIST_RADIUS, palette).ring_inside()
     }
 }
 
@@ -139,7 +139,7 @@ impl Render for FolderBrowser {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let problem = self.problem.clone();
-        let problem = problem.map(|problem| div().text_color(palette.red).child(problem));
+        let problem = problem.map(|problem| alert(problem, palette));
         let Some(page) = &self.page else {
             return div().h(px(LIST_HEIGHT)).children(problem);
         };
@@ -151,12 +151,14 @@ impl Render for FolderBrowser {
         let is_empty = rows.is_empty();
         let list = div()
             .id("folders")
+            .role(Role::Group)
+            .aria_label("Folders")
             .h(px(LIST_HEIGHT))
             .flex()
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.rows)
-            .rounded(px(6.))
+            .rounded(px(LIST_RADIUS))
             .border_1()
             .border_color(palette.line)
             .children(rows)

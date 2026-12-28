@@ -7,13 +7,14 @@ use super::{
 };
 use crate::{
     controls::{
-        Artwork, Column, Scroller, Shape, TextTable, Tile, button, cell, link, main_button,
+        Artwork, Column, Scroller, Shape, TextTable, Tile, button, cell, control_cell, heading,
+        link, main_button, said,
     },
     icons::Icon,
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, EventEmitter, IntoElement, Render, ScrollHandle,
+    AnyElement, App, ClickEvent, Context, EventEmitter, IntoElement, Render, Role, ScrollHandle,
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{Error, FileDetails, FilmPage};
@@ -157,7 +158,7 @@ impl FilmScreen {
             actions.push(play.into_any_element());
             actions.extend(self.wrong_title(film, palette, cx));
             actions.extend(left.map(|left| {
-                let left = div().ml(px(8.)).text_color(palette.ink3).child(left);
+                let left = div().ml(px(8.)).text_color(palette.ink3).child(said(left));
                 left.into_any_element()
             }));
         }
@@ -235,7 +236,7 @@ impl FilmScreen {
                 .row(file.id.clone().into(), cells, index == last)
                 .into_any_element()
         }));
-        TextTable::<6>::body(rows)
+        TextTable::<6>::body("Files", Role::Table, rows)
     }
 
     fn related(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -270,15 +271,15 @@ impl FilmScreen {
                     palette,
                     open,
                 )
+                .tab_stop()
             })
             .collect();
         Some(
             div()
                 .child(
-                    div()
+                    heading(format!("Also in {genre}"), 2)
                         .h(px(32.))
-                        .text_heading()
-                        .child(format!("Also in {genre}")),
+                        .text_heading(),
                 )
                 .child(div().pt(px(8.)).flex().gap(px(TILE_GAP)).children(tiles)),
         )
@@ -332,9 +333,9 @@ fn file_cells(
     play: Option<AnyElement>,
     palette: Palette,
 ) -> [gpui_kit::Div; 6] {
-    let plain = |text: String| cell().text_color(palette.ink2).child(text);
+    let plain = |text: String| cell().text_color(palette.ink2).child(said(text));
     [
-        cell().child(file.picture.clone().unwrap_or_default()),
+        cell().child(said(file.picture.clone().unwrap_or_default())),
         plain(file.sound.join(", ")),
         plain(file.subtitles.join(", ")),
         plain(words::size(file.size_bytes)),
@@ -343,8 +344,11 @@ fn file_cells(
             .text_ellipsis_start()
             .text_small()
             .text_color(palette.ink3)
-            .child(full_path(file)),
-        cell().children(play),
+            .child(said(full_path(file))),
+        control_cell()
+            .justify_end()
+            .text_color(palette.ink2)
+            .children(play),
     ]
 }
 

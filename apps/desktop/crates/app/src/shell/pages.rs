@@ -75,7 +75,7 @@ impl Shell {
             self.follow(&screen, window, cx);
             Place::Account(screen)
         });
-        self.focus.focus(window, cx);
+        self.page_focus.focus(window, cx);
     }
 
     pub(super) fn add_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -86,7 +86,7 @@ impl Shell {
     }
 
     /// The name of what is shown now, for the way back to it.
-    fn current_name(&self, cx: &App) -> SharedString {
+    pub(super) fn current_name(&self, cx: &App) -> SharedString {
         match (self.pages.last(), &self.place) {
             (Some(page), _) => page.name(cx),
             (None, Some(place)) => place.name().into(),
@@ -120,7 +120,7 @@ impl Shell {
         };
         match &page {
             Page::Naming(naming) => naming.update(cx, |naming, cx| naming.focus(window, cx)),
-            _ => self.focus.focus(window, cx),
+            _ => self.page_focus.focus(window, cx),
         }
         self.pages.push(page);
         cx.notify();
@@ -135,7 +135,7 @@ impl Shell {
             self.browse()
                 .update(cx, |browse, cx| browse.focus(window, cx));
         } else {
-            self.focus.focus(window, cx);
+            self.page_focus.focus(window, cx);
         }
         cx.notify();
     }

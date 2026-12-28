@@ -1,3 +1,4 @@
+use super::spoken::{alert, heading};
 use crate::theme::{Palette, TypeScale};
 use gpui_kit::{
     AnyElement, App, ClickEvent, FocusHandle, IntoElement, SharedString, Window, base::Dialog,
@@ -81,9 +82,7 @@ impl DialogBox {
     pub fn finish(self, window: &Window, cx: &mut App) -> Dialog {
         let palette = self.palette;
         let view = window.viewport_size();
-        let problem = self
-            .problem
-            .map(|problem| div().text_color(palette.red).child(problem));
+        let problem = self.problem.map(|problem| alert(problem, palette));
         let body = div()
             .id("dialog-body")
             .flex_1()
@@ -122,11 +121,10 @@ impl DialogBox {
             .text_body()
             .text_color(palette.ink)
             .child(
-                div()
+                heading(self.title.clone(), 1)
                     .pb(px(12.))
                     .flex_none()
-                    .text_heading()
-                    .child(self.title.clone()),
+                    .text_heading(),
             )
             .child(body)
             .child(buttons);

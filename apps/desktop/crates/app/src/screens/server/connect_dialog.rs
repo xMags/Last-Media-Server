@@ -2,6 +2,7 @@ use super::{connected_apps::app_name, dialogs::DialogEnd, hint};
 use crate::{
     controls::{
         ChoiceBar, Chosen, Menu, button, checkbox, dialog, field, labelled_copy, link, main_button,
+        said,
     },
     screens::Sources,
     state::save,
@@ -220,7 +221,7 @@ impl ConnectDialog {
             chosen.ok();
         };
         let names = APPS.map(|(_, name)| name);
-        ChoiceBar::new("app", names, self.app, palette, choose)
+        ChoiceBar::new("App", names, self.app, palette, choose)
     }
 
     /// The addresses to enter in the app, each from outside and at home.
@@ -261,7 +262,7 @@ impl ConnectDialog {
                 "",
             ),
         };
-        let mut parts = vec![div().text_color(palette.ink2).child(steps)];
+        let mut parts = vec![div().text_color(palette.ink2).child(said(steps))];
         parts.extend(self.addresses(path, cx));
         parts
     }
@@ -276,7 +277,7 @@ impl ConnectDialog {
         let advice = "Copy it now. The server keeps only a fingerprint, so it can't show the key \
                       again.";
         let mut parts = vec![
-            div().text_color(palette.ink2).child(advice),
+            div().text_color(palette.ink2).child(said(advice)),
             copy("Key", key.to_owned()),
         ];
         match self.app() {
@@ -326,7 +327,7 @@ impl ConnectDialog {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(div().text_color(palette.ink2).child("For"))
+                .child(div().text_color(palette.ink2).child(said("For")))
                 .child(choice.menu.clone())
         });
         let name = div()
@@ -377,7 +378,6 @@ impl Render for ConnectDialog {
             let parts = self.key_parts(key, cx);
             let enter = cx.listener(|this, _: &ClickEvent, _, cx| this.cancel(cx));
             return dialog("Your new key", &self.focus, palette, close, enter)
-                .wide()
                 .children(parts)
                 .button(main_button("Done", palette, done))
                 .finish(window, cx);
@@ -391,7 +391,6 @@ impl Render for ConnectDialog {
             }
         });
         let frame = dialog("Connect an app", &self.focus, palette, close, enter)
-            .wide()
             .child(self.app_choice(palette, cx))
             .children(self.steps(cx));
         if !self.asks_for_key() {
@@ -408,7 +407,7 @@ impl Render for ConnectDialog {
         }
         if let Some(limit) = self.limit(cx) {
             return frame
-                .child(div().child(limit))
+                .child(div().child(said(limit)))
                 .button(main_button("Done", palette, done))
                 .finish(window, cx);
         }

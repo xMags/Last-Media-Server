@@ -3,7 +3,7 @@ use super::{
     page_heading,
 };
 use crate::{
-    controls::{BoxTable, Column, button, cell, remove_button},
+    controls::{BoxTable, Column, box_cell, box_control, button, main_button, remove_button, said},
     screens::{ScreenEvent, Sources},
     state::Remote,
     theme::Palette,
@@ -107,8 +107,8 @@ impl ConnectedApps {
                 Column::Share(1.2),
                 person_column,
                 Column::Fixed(120.),
-                Column::Fixed(112.),
-                Column::Fixed(112.),
+                Column::Fixed(120.),
+                Column::Fixed(120.),
                 Column::Fixed(52.),
             ],
             palette: Palette::of(cx),
@@ -125,7 +125,7 @@ impl ConnectedApps {
             );
             rows.push(row.into_any_element());
         }
-        table.body("apps", rows)
+        table.body("Connected apps", rows)
     }
 
     fn cells(&self, app: &ConnectedApp, table: &BoxTable<7>, cx: &mut Context<Self>) -> [Div; 7] {
@@ -134,15 +134,15 @@ impl ConnectedApps {
         let remove = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.ask_to_disconnect(&removed, window, cx);
         });
-        let remove = remove_button("Disconnect", palette, remove);
+        let remove = remove_button(format!("Disconnect {}", app.label), palette, remove);
         [
-            table.name_cell().child(app.label.clone()),
-            cell().child(app_name(app.app)),
-            cell().child(app.user.name.clone()),
-            cell().child(key_hint(&app.last4)),
-            cell().child(dates::when(app.created_at.as_deref())),
-            cell().child(dates::when(app.last_used_at.as_deref())),
-            cell().px(px(8.)).flex().justify_end().child(remove),
+            table.name_cell().child(said(app.label.clone())),
+            box_cell().child(said(app_name(app.app))),
+            box_cell().child(said(app.user.name.clone())),
+            box_cell().child(said(key_hint(&app.last4))),
+            box_cell().child(said(dates::when(app.created_at.as_deref()))),
+            box_cell().child(said(dates::when(app.last_used_at.as_deref()))),
+            box_control().px(px(8.)).justify_end().child(remove),
         ]
     }
 }
@@ -156,12 +156,16 @@ impl Render for ConnectedApps {
         } else {
             "Your apps"
         };
+        let connect_label = "Connect an app";
+        // On the page of a person nothing matters more. The owner has people to invite first.
+        let connect = if self.is_everyone {
+            button(connect_label, palette, connect)
+        } else {
+            main_button(connect_label, palette, connect)
+        };
         let part = div()
             .track_focus(&self.focus)
-            .child(page_heading(
-                name,
-                Some(button("Connect an app", palette, connect)),
-            ))
+            .child(page_heading(name, Some(connect)))
             .children(self.dialog.view());
         let Some(apps) = self.apps(cx) else {
             let owned = &self.sources.owned;

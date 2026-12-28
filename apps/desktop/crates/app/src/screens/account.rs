@@ -2,10 +2,11 @@ use super::{
     ScreenEvent, Sources,
     page_frame::page_frame,
     personal::{password_row, sign_out_row, theme_row, version_row},
+    section_heading,
     server::{ConnectedApps, DialogSlot, PasswordDialog},
 };
 use crate::{
-    controls::{Scroller, setting, setting_box, setting_value},
+    controls::{Scroller, heading, setting, setting_box, setting_value},
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
@@ -81,18 +82,12 @@ impl Render for AccountScreen {
             .max_w(px(WIDTH + 2.0 * layout.side))
             .mx_auto()
             .px(px(layout.side))
-            .pt(px(12.))
+            .pt(px(28.))
             .pb(px(48.))
             .track_focus(&self.focus)
-            .child(div().h(px(46.)).text_heading().child(name))
+            .child(heading(name, 1).pb(px(28.)).text_file_name())
             .child(self.apps.clone())
-            .child(
-                div()
-                    .pt(px(32.))
-                    .pb(px(8.))
-                    .text_heading()
-                    .child("Settings"),
-            )
+            .child(section_heading("Settings"))
             .child(setting_box(rows, palette))
             .children(self.dialog.view());
         page_frame(&self.scroller, palette, cx).child(page).finish()

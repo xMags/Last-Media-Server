@@ -2,7 +2,7 @@
 
 use super::Shell;
 use crate::{
-    controls::link,
+    controls::{announcement, link},
     state::{UpdateStep, Updates},
     theme::Palette,
 };
@@ -13,7 +13,9 @@ impl Shell {
     pub(super) fn notice(&self, palette: Palette, cx: &mut Context<Self>) -> Option<Div> {
         let waiting = self.sources.updates.read(cx).waiting();
         if matches!(waiting, Some((_, UpdateStep::Installing))) {
-            return Some(line(palette).child("Installing the update. The app opens again."));
+            return Some(
+                line(palette).child(announcement("Installing the update. The app opens again.")),
+            );
         }
         self.away_notice(palette, cx)
             .or_else(|| self.update_notice(palette, cx))
@@ -42,7 +44,7 @@ impl Shell {
             link("start-server", "Start it", palette, start)
         });
         let notice = line(palette).text_color(palette.warn);
-        Some(notice.child(text).children(start))
+        Some(notice.child(announcement(text)).children(start))
     }
 
     fn update_notice(&self, palette: Palette, cx: &mut Context<Self>) -> Option<Div> {
@@ -53,7 +55,11 @@ impl Shell {
             UpdateStep::Offered => format!("Version {version} is ready."),
         };
         let is_serving = self.sources.session.read(cx).local_server().is_running();
-        let effect = is_serving.then_some("The server on this PC restarts with the app.");
+        let effect = if is_serving {
+            " The server on this PC restarts with the app."
+        } else {
+            ""
+        };
         let install = match step {
             UpdateStep::Failed => "Try again",
             _ => "Restart now",
@@ -75,12 +81,7 @@ impl Shell {
             palette,
             on_updates(Updates::postpone),
         );
-        let text = div()
-            .flex()
-            .gap(px(4.))
-            .text_color(palette.ink2)
-            .child(text)
-            .children(effect);
+        let text = announcement(format!("{text}{effect}")).text_color(palette.ink2);
         Some(
             line(palette)
                 .gap(px(16.))

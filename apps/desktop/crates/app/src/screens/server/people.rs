@@ -3,7 +3,10 @@ use super::{
     heading_with_tally, invite_dialog::InviteDialog, person_dialog::PersonDialog,
 };
 use crate::{
-    controls::{BoxTable, Column, cell, checkbox, link, main_button, remove_button, row_button},
+    controls::{
+        BoxTable, Column, box_cell, box_control, checkbox, link, main_button, remove_button,
+        row_button, said,
+    },
     icons::Icon,
     screens::{ScreenEvent, Sources},
     state::{Remote, save},
@@ -126,18 +129,18 @@ impl PeoplePage {
         };
         let access_header = if has_columns {
             let names = libraries.iter().map(|library| {
-                let name = div().truncate().child(library.name.clone());
+                let name = div().truncate().child(said(library.name.clone()));
                 name.into_any_element()
             });
             library_cells(names, palette)
         } else {
-            cell().child("Sees")
+            box_cell().child(said("Sees"))
         };
         let header = table.header_cells([
-            cell().child("Name"),
+            box_cell().child(said("Name")),
             access_header,
-            cell().child("Last here"),
-            cell(),
+            box_cell().child(said("Last here")),
+            box_cell(),
         ]);
 
         let last = people.len().saturating_sub(1);
@@ -151,13 +154,13 @@ impl PeoplePage {
             let cells = [
                 name_cell(person, &table),
                 access,
-                cell().child(dates::when(person.last_active_at.as_deref())),
+                box_cell().child(said(dates::when(person.last_active_at.as_deref()))),
                 self.actions(person, cx),
             ];
             let row = table.row(person.id.clone().into(), cells, index == last);
             rows.push(row.into_any_element());
         }
-        table.body("people", rows)
+        table.body("People", rows)
     }
 
     fn library_checkboxes(
@@ -191,7 +194,7 @@ impl PeoplePage {
     fn sees(&self, person: &Person, libraries: usize, cx: &mut Context<Self>) -> Div {
         let palette = Palette::of(cx);
         if is_owner(person) || person.all_libraries {
-            return cell().child("All");
+            return box_cell().child(said("All"));
         }
         let label = match person.library_ids.len() {
             0 => "Nothing".to_owned(),
@@ -201,17 +204,18 @@ impl PeoplePage {
         let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.edit(&opened, window, cx);
         });
-        cell().child(link("sees", label, palette, open))
+        box_control().child(link("sees", label, palette, open))
     }
 
     fn actions(&self, person: &Person, cx: &mut Context<Self>) -> Div {
         let palette = Palette::of(cx);
+        let name = &person.name;
         let edited = person.clone();
         let edit = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.edit(&edited, window, cx);
         });
-        let edit = row_button("Edit", Icon::Edit, palette, edit);
-        let place = cell().px(px(8.)).flex().justify_end().gap(px(4.));
+        let edit = row_button("edit", format!("Edit {name}"), Icon::Edit, palette, edit);
+        let place = box_control().px(px(8.)).justify_end().gap(px(4.));
         if is_owner(person) {
             // Under the pencils of the others, whose bins come after.
             return place.child(edit).pr(px(44.));
@@ -222,18 +226,18 @@ impl PeoplePage {
             this.invite(Some(invited.clone()), window, cx);
         });
         let link_label = match (person.password_set, &person.invite_expires_at) {
-            (true, _) => "Reset the password",
-            (false, Some(_)) => "New invite link",
-            (false, None) => "Invite",
+            (true, _) => format!("Reset the password of {name}"),
+            (false, Some(_)) => format!("New invite link for {name}"),
+            (false, None) => format!("Invite {name}"),
         };
         let removed = person.clone();
         let remove = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.ask_to_remove(&removed, window, cx);
         });
         place
-            .child(row_button(link_label, Icon::Key, palette, invite))
+            .child(row_button("invite", link_label, Icon::Key, palette, invite))
             .child(edit)
-            .child(remove_button("Remove", palette, remove))
+            .child(remove_button(format!("Remove {name}"), palette, remove))
     }
 }
 
@@ -258,7 +262,7 @@ impl Render for PeoplePage {
             return page.children(failed_load(&people_source, palette, cx));
         };
         page.child(self.table(&people, cx).mt(px(14.)))
-            .child(div().pt(px(32.)).child(self.apps.clone()))
+            .child(div().pt(px(36.)).child(self.apps.clone()))
     }
 }
 
@@ -279,31 +283,29 @@ fn name_cell(person: &Person, table: &BoxTable<4>) -> Div {
             .text_small()
             .font_weight(FontWeight::NORMAL)
             .text_color(table.palette.ink3)
-            .child(state)
+            .child(said(state))
     });
     table
         .name_cell()
         .flex()
         .items_center()
         .gap(px(10.))
-        .child(div().truncate().child(person.name.clone()))
+        .child(div().truncate().child(said(person.name.clone())))
         .children(state)
 }
 
 /// A column for each library inside the one that says what a person sees.
 fn library_cells(contents: impl Iterator<Item = AnyElement>, palette: Palette) -> Div {
     let columns = contents.enumerate().map(|(index, content)| {
-        cell()
+        box_control()
             .w(px(LIBRARY_COLUMN))
             .h_full()
-            .flex()
             .flex_none()
-            .items_center()
             .border_color(palette.line)
             .when(index > 0, |column| column.border_l_1())
             .child(content)
     });
-    cell().px(px(0.)).h_full().flex().children(columns)
+    box_control().px(px(0.)).h_full().children(columns)
 }
 
 /// `4 people, 2 here today`.

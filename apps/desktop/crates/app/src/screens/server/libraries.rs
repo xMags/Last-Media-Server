@@ -3,7 +3,10 @@ use super::{
     library_dialog::LibraryDialog, section_heading,
 };
 use crate::{
-    controls::{BoxTable, Button, Column, button, cell, main_button, remove_button, row_button},
+    controls::{
+        BoxTable, Column, KeyStop, TALL_ROW, box_cell, box_control, button, link, main_button,
+        path_cell, remove_button, row_button, said,
+    },
     icons::Icon,
     screens::{NamingRequest, ScreenEvent, Sources},
     state::{Remote, save},
@@ -112,10 +115,10 @@ impl LibrariesPage {
         let table = BoxTable {
             columns: [
                 Column::Share(1.0),
-                Column::Share(1.5),
-                Column::Right(76.),
-                Column::Right(92.),
-                Column::Fixed(200.),
+                Column::Share(4.0),
+                Column::Fixed(84.),
+                Column::Fixed(100.),
+                Column::Fixed(176.),
                 Column::Fixed(124.),
             ],
             palette: Palette::of(cx),
@@ -128,7 +131,7 @@ impl LibrariesPage {
             let row = table.row(library.id.clone().into(), cells, index == last);
             rows.push(row.into_any_element());
         }
-        table.body("libraries", rows)
+        table.body("Libraries", rows)
     }
 
     fn library_cells(
@@ -139,15 +142,15 @@ impl LibrariesPage {
     ) -> [Div; 6] {
         let palette = Palette::of(cx);
         [
-            table.name_cell().child(library.name.clone()),
-            // The name at the end says more than the folders before it.
-            cell()
-                .child(folders_line(&library.folders))
-                .text_ellipsis_start(),
-            cell().child(words::count(library.files)),
-            cell().child(words::size(library.bytes)),
-            cell().child(last_scan(library, palette)),
-            cell().px(px(8.)).child(self.library_actions(library, cx)),
+            table.name_cell().child(said(library.name.clone())),
+            path_cell(folders_line(&library.folders), palette),
+            box_cell().child(said(words::count(library.files))),
+            box_cell().child(said(words::size(library.bytes))),
+            box_cell().child(last_scan(library, palette)),
+            box_control()
+                .px(px(8.))
+                .justify_end()
+                .child(self.library_actions(library, cx)),
         ]
     }
 
@@ -178,13 +181,13 @@ impl LibrariesPage {
         } else {
             ("Scan", Icon::Refresh)
         };
+        let named = |action: &str| format!("{action} {}", library.name);
         div()
             .flex()
-            .justify_end()
             .gap(px(4.))
-            .child(row_button(label, icon, palette, scan))
-            .child(row_button("Edit", Icon::Edit, palette, edit))
-            .child(remove_button("Remove", palette, remove))
+            .child(row_button("scan", named(label), icon, palette, scan))
+            .child(row_button("edit", named("Edit"), Icon::Edit, palette, edit))
+            .child(remove_button(named("Remove"), palette, remove))
     }
 
     /// Starts a scan of every library that isn't being scanned.
@@ -225,12 +228,13 @@ impl LibrariesPage {
             let palette = Palette::of(cx);
             // After it come the others of its shelf.
             let queue = Some(Shelf::of(file.library.kind));
+            let name = format!("Name it: {}", folder_and_name(&file.path).1);
             let file = FileToName::waiting(file);
             let open = cx.listener(move |_, _: &ClickEvent, _, cx| {
                 let file = file.clone();
                 cx.emit(ScreenEvent::Name(NamingRequest { file, queue }));
             });
-            button("Name it", palette, open)
+            link("name-it", "Name it", palette, open).spoken(name)
         })
     }
 
@@ -244,7 +248,8 @@ impl LibrariesPage {
                 let change = move |client: &Client| client.restore_file(&id);
                 this.change(&ignored, change, window, cx);
             });
-            button("Bring back", palette, restore)
+            let (_, name) = folder_and_name(&file.path);
+            link("bring-back", "Bring back", palette, restore).spoken(format!("Bring back: {name}"))
         })
     }
 
@@ -254,16 +259,16 @@ impl LibrariesPage {
         name: &'static str,
         files: &[UnnamedFile],
         cx: &mut Context<Self>,
-        action: impl Fn(&UnnamedFile, &mut Context<Self>) -> Button,
+        action: impl Fn(&UnnamedFile, &mut Context<Self>) -> KeyStop,
     ) -> Option<Div> {
         let last = files.len().checked_sub(1)?;
         let palette = Palette::of(cx);
         let table = BoxTable {
             columns: [
                 Column::Share(1.0),
-                Column::Share(1.0),
-                Column::Right(92.),
-                Column::Fixed(120.),
+                Column::Share(2.2),
+                Column::Fixed(100.),
+                Column::Fixed(112.),
             ],
             palette,
         };
@@ -273,11 +278,13 @@ impl LibrariesPage {
             let (folder, file_name) = folder_and_name(&file.path);
             let cells = [
                 file_cell(file_name, file.problem.clone(), &table),
-                cell().child(folder.to_owned()).text_ellipsis_start(),
-                cell().child(words::size(file.size_bytes)),
-                cell().flex().justify_end().child(action(file, cx)),
+                path_cell(folder.to_owned(), palette),
+                box_cell().child(said(words::size(file.size_bytes))),
+                box_control().justify_end().child(action(file, cx)),
             ];
-            let row = table.row(file.id.clone().into(), cells, index == last);
+            let row = table
+                .row(file.id.clone().into(), cells, index == last)
+                .when(file.problem.is_some(), |row| row.h(px(TALL_ROW)));
             rows.push(row.into_any_element());
         }
         Some(
@@ -321,11 +328,11 @@ fn file_cell(name: &str, problem: Option<String>, table: &BoxTable<4>) -> Div {
             .text_small()
             .font_weight(FontWeight::NORMAL)
             .text_color(table.palette.ink3)
-            .child(problem)
+            .child(said(problem))
     });
     table
         .name_cell()
-        .child(div().truncate().child(name.to_owned()))
+        .child(div().truncate().child(said(name.to_owned())))
         .children(problem)
 }
 
@@ -341,13 +348,15 @@ fn folders_line(folders: &[String]) -> String {
 fn last_scan(library: &LibraryDetails, palette: Palette) -> Div {
     let text = div();
     if let Some(scan) = &library.scan {
-        return text.text_color(palette.ink).child(scan_state(scan));
+        return text.text_color(palette.ink).child(said(scan_state(scan)));
     }
     if library.last_scan_error.is_some() {
-        return text.text_color(palette.red).child("Problem, see below");
+        return text
+            .text_color(palette.red)
+            .child(said("Problem, see below"));
     }
     text.text_color(palette.ink2)
-        .child(dates::when(library.last_scan_at.as_deref()))
+        .child(said(dates::when(library.last_scan_at.as_deref())))
 }
 
 /// What is wrong with a library, in full, below the table.
@@ -359,7 +368,7 @@ fn notes(library: &LibraryDetails, palette: Palette) -> Vec<Div> {
         .filter(|_| library.scan.is_none())
     {
         let text = format!("{}: {error}", library.name);
-        notes.push(div().pt(px(12.)).text_color(palette.red).child(text));
+        notes.push(div().pt(px(12.)).text_color(palette.red).child(said(text)));
     }
     if !library.overlaps.is_empty() {
         let others = library.overlaps.join(", ");
@@ -367,7 +376,7 @@ fn notes(library: &LibraryDetails, palette: Palette) -> Vec<Div> {
             "{} shares a folder with {others}, so its files are scanned twice.",
             library.name
         );
-        notes.push(div().pt(px(12.)).text_color(palette.warn).child(text));
+        notes.push(div().pt(px(12.)).text_color(palette.warn).child(said(text)));
     }
     notes
 }

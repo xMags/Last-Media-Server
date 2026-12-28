@@ -1,7 +1,10 @@
-use crate::{icons::Icon, theme::Palette};
+use crate::{
+    icons::Icon,
+    theme::{Palette, TypeScale},
+};
 use gpui_kit::{
-    App, Div, Entity, Focusable, Hsla, IntoElement, SharedString, Window,
-    base::input::{Input, InputEditorStyle, InputState},
+    App, Div, Entity, Focusable, Hsla, IntoElement, Role, SharedString, Window,
+    base::input::{Input, InputAccessibility, InputEditorStyle, InputState},
     div,
     prelude::*,
     px, svg,
@@ -18,26 +21,34 @@ pub fn field(
     window: &Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    let field = field_box(input, palette, window, cx);
+    let label = label.into();
+    let field = field_box(label.clone(), input, palette, window, cx).h(px(36.));
     div()
         .flex()
         .flex_col()
         .gap(px(6.))
-        .child(div().text_color(palette.ink2).child(label.into()))
+        .child(field_label(label, palette))
         .child(field)
 }
 
-/// A text field whose name is somewhere else.
+/// The name above a field, or above another control in a form.
+pub fn field_label(text: impl IntoElement, palette: Palette) -> Div {
+    div().text_small().text_color(palette.ink2).child(text)
+}
+
+/// A text field whose name is somewhere else. Screen readers are told it here.
+/// The box of a field. In a row of settings or steps it is lower than in a dialog.
 pub fn field_box(
+    label: impl Into<SharedString>,
     input: &Entity<InputState>,
     palette: Palette,
     window: &Window,
     cx: &mut App,
 ) -> Div {
-    colour_input(input, palette, palette.ink3.into(), cx);
+    prepare_input(input, label.into(), palette, palette.ink3.into(), cx);
     let is_focused = input.focus_handle(cx).is_focused(window);
     div()
-        .h(px(36.))
+        .h(px(32.))
         .px(px(if is_focused { 9. } else { 10. }))
         .flex()
         .items_center()
@@ -60,7 +71,8 @@ pub fn search_field(
     window: &Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    colour_input(input, palette, palette.ink2.into(), cx);
+    let label = "Search the library".into();
+    prepare_input(input, label, palette, palette.ink2.into(), cx);
     let is_focused = input.focus_handle(cx).is_focused(window);
     let ring = if is_focused {
         palette.ink.into()
@@ -95,8 +107,15 @@ pub fn search_field(
         .child(div().flex_1().min_w_0().child(Input::new(input)))
 }
 
-/// The field draws its own text, so it is told the colours of the page it is on.
-fn colour_input(input: &Entity<InputState>, palette: Palette, hint: Hsla, cx: &mut App) {
+/// The field draws and speaks for itself, so it is told the colours of the page it is on and its
+/// name.
+fn prepare_input(
+    input: &Entity<InputState>,
+    label: SharedString,
+    palette: Palette,
+    hint: Hsla,
+    cx: &mut App,
+) {
     let ink: Hsla = palette.ink.into();
     let style = InputEditorStyle {
         foreground: ink,
@@ -105,5 +124,13 @@ fn colour_input(input: &Entity<InputState>, palette: Palette, hint: Hsla, cx: &m
         selection: ink.opacity(SELECTION_OPACITY),
         ..Default::default()
     };
-    input.update(cx, |input, _| input.set_editor_style(style));
+    input.update(cx, |input, _| {
+        let role = if input.presentation().is_masked() {
+            Role::PasswordInput
+        } else {
+            Role::TextInput
+        };
+        input.set_accessibility(InputAccessibility::new(Some(role)).with_label(Some(label)));
+        input.set_editor_style(style);
+    });
 }

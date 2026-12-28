@@ -6,7 +6,10 @@ use super::{
     plan::{Line, Plan, TILE_GAP},
 };
 use crate::{
-    controls::{Artwork, Shape, SizeSlider, Tile, button, icon_button, link, main_button},
+    controls::{
+        Artwork, Shape, SizeSlider, Tile, announcement, button, heading, icon_button, link,
+        main_button, said,
+    },
     icons::Icon,
     screens::ScreenEvent,
     state::PictureSize,
@@ -154,7 +157,7 @@ impl Browse {
         let cards: Vec<_> = cards.collect();
 
         div()
-            .child(div().h(px(32.)).text_heading().child("Continue watching"))
+            .child(heading("Continue watching", 2).h(px(32.)).text_heading())
             .child(div().pt(px(8.)).flex().gap(px(TILE_GAP)).children(cards))
     }
 
@@ -162,7 +165,7 @@ impl Browse {
         let palette = Palette::of(cx);
         let titles = self.catalogue.read(cx).shelves().on(self.shelf);
         let is_search = !self.arranged.query.is_blank();
-        let heading: SharedString = if is_search {
+        let name: SharedString = if is_search {
             "Results".into()
         } else {
             format!("All {}", self.shelf.holds()).into()
@@ -183,9 +186,14 @@ impl Browse {
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(div().flex_none().text_heading().child(heading))
+            .child(heading(name, 1).flex_none().text_heading())
             .when(has_titles, |row| {
-                row.child(div().flex_none().text_color(palette.ink3).child(tally))
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_color(palette.ink3)
+                        .child(said(tally)),
+                )
             })
             .children(unnamed)
             .when(has_titles, |row| {
@@ -291,7 +299,7 @@ impl Browse {
             });
             let text = problem.to_string();
             return place
-                .child(text)
+                .child(said(text))
                 .child(button("Try again", palette, retry))
                 .into_any_element();
         }
@@ -301,7 +309,7 @@ impl Browse {
         if !self.arranged.query.is_blank() {
             let typed = self.search.read(cx).value();
             let text = format!("Nothing here matches “{}”.", typed.trim());
-            return place.child(text).into_any_element();
+            return place.child(announcement(text)).into_any_element();
         }
 
         let account = self.session.read(cx).account();
@@ -311,8 +319,8 @@ impl Browse {
         let can_add = is_owner && scan.is_none();
         let add = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::AddFolder));
         place
-            .child(format!("No {} yet.", self.shelf.holds()))
-            .children(scan)
+            .child(said(format!("No {} yet.", self.shelf.holds())))
+            .children(scan.map(said))
             .when(can_add, |notice| {
                 notice.child(main_button("Add folder", palette, add))
             })

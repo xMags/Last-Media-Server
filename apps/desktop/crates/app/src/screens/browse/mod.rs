@@ -12,8 +12,8 @@ use crate::{
     theme::{Layout, Palette},
 };
 use gpui_kit::{
-    Context, Entity, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, Render, Subscription,
-    Window,
+    Context, Entity, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, Render, Role,
+    Subscription, Window,
     base::{
         VirtualListScrollHandle,
         input::{InputEvent, InputState},
@@ -395,6 +395,8 @@ impl Render for Browse {
 
         div()
             .id("browse")
+            .role(Role::Group)
+            .aria_label(self.shelf.name())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .relative()

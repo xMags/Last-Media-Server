@@ -1,15 +1,20 @@
+use super::key_stop::key_stop;
 use crate::theme::Palette;
 use gpui_kit::{
-    App, ElementId, FontWeight, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px,
+    App, FontWeight, IntoElement, RenderOnce, Role, SharedString, Toggled, Window, div, prelude::*,
+    px,
 };
 use std::rc::Rc;
+
+const PART_RADIUS: f32 = 5.0;
 
 type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A few choices side by side, of which one is taken.
 #[derive(IntoElement)]
 pub struct ChoiceBar {
-    id: ElementId,
+    /// What is chosen here, for screen readers.
+    label: &'static str,
     choices: Vec<SharedString>,
     chosen: usize,
     palette: Palette,
@@ -18,14 +23,14 @@ pub struct ChoiceBar {
 
 impl ChoiceBar {
     pub fn new(
-        id: impl Into<ElementId>,
+        label: &'static str,
         choices: impl IntoIterator<Item = impl Into<SharedString>>,
         chosen: usize,
         palette: Palette,
         on_choose: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
-            id: id.into(),
+            label,
             choices: choices.into_iter().map(Into::into).collect(),
             chosen,
             palette,
@@ -48,24 +53,27 @@ impl RenderOnce for ChoiceBar {
             .enumerate()
             .map(move |(index, name)| {
                 let on_choose = on_choose.clone();
-                div()
+                let is_chosen = index == chosen;
+                let part = div()
                     .id(index)
+                    .role(Role::RadioButton)
                     .aria_label(name.clone())
-                    .tab_index(0)
+                    .aria_toggled(if is_chosen {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
                     .h(px(28.))
                     .px(px(10.))
                     .flex()
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .rounded(px(5.))
+                    .rounded(px(PART_RADIUS))
                     .cursor_pointer()
                     .whitespace_nowrap()
-                    .border_2()
-                    .border_color(gpui_kit::transparent_black())
-                    .focus_visible(|part| part.border_color(palette.ink3))
                     .map(|part| {
-                        if index == chosen {
+                        if is_chosen {
                             part.bg(palette.ink)
                                 .text_color(palette.on_ink)
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -75,11 +83,14 @@ impl RenderOnce for ChoiceBar {
                         }
                     })
                     .on_click(move |_, window, cx| on_choose(index, window, cx))
-                    .child(name)
+                    .child(name);
+                key_stop(part, PART_RADIUS, palette).flex_1()
             });
 
         div()
-            .id(self.id)
+            .id(self.label)
+            .role(Role::RadioGroup)
+            .aria_label(self.label)
             .flex()
             .gap(px(2.))
             .p(px(2.))

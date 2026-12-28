@@ -2,16 +2,20 @@
 
 use super::{hint, outside::OutsidePage};
 use crate::{
-    controls::{ChoiceBar, button, copy_field, field_box, link, main_button, remove_button},
+    controls::{
+        ChoiceBar, KeyStop, button, copy_field, fact, field_box, heading, key_stop, labelled_copy,
+        link, main_button, remove_button, said, setting_box,
+    },
+    icons::Icon,
     theme::Palette,
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, IntoElement, SharedString,
-    Subscription, Window,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, IntoElement, Role, SharedString,
+    Subscription, Transformation, Window,
     base::input::{InputEvent, InputState},
-    div,
+    div, percentage,
     prelude::*,
-    px,
+    px, svg,
 };
 use lms_api::{Client, Outside, TunnelState};
 use lms_library::outside::{caddy_file, certbot_command, nginx_site, record_name};
@@ -19,7 +23,7 @@ use std::collections::HashSet;
 
 const CLOUDFLARE_DASHBOARD: &str = "https://dash.cloudflare.com/";
 const CHECK_EXPLAINED: &str = "The server calls itself through the internet at your address.";
-const VALUE_NAME_WIDTH: f32 = 110.0;
+const HELP_RADIUS: f32 = 3.0;
 const TUNNEL_ID_SHOWN: usize = 8;
 
 /// Where the owner's proxy runs, which decides how it reaches the server.
@@ -136,11 +140,14 @@ impl OutsidePage {
                     [
                         ("Subdomain", "media, or any other name"),
                         ("Domain", "Your domain"),
-                        ("Service URL", ""),
                     ],
                     palette,
                 ))
-                .child(copy_field(format!("http://{target}"), palette))
+                .child(labelled_copy(
+                    "Service URL",
+                    format!("http://{target}"),
+                    palette,
+                ))
                 .child(self.more_help(3, &route_help, cx)),
         ];
         if has_check {
@@ -159,14 +166,21 @@ impl OutsidePage {
         };
         step(4, "Check your address")
             .child(text(about, palette))
-            .child(self.address_field(cx))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w_0().child(self.address_field(cx)))
+                    .child(self.check_button(cx)),
+            )
             .children(self.check_answer(palette))
-            .child(self.check_button(cx))
     }
 
     fn address_field(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::of(cx);
         FieldBox {
+            label: "Your domain",
             input: self.address.clone(),
             palette,
         }
@@ -191,7 +205,7 @@ impl OutsidePage {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(div().flex_1().child(format!("Tunnel {id}")))
+                .child(div().flex_1().child(said(format!("Tunnel {id}"))))
                 .child(button("Replace", palette, replace))
                 .child(remove_button("Remove the tunnel", palette, remove));
         }
@@ -206,6 +220,7 @@ impl OutsidePage {
         });
         let is_empty = self.steps.token.read(cx).value().trim().is_empty();
         let field = FieldBox {
+            label: "Install command of the tunnel",
             input: self.steps.token.clone(),
             palette,
         };
@@ -286,9 +301,15 @@ impl OutsidePage {
         };
         step(5, "Check your address")
             .child(text(CHECK_EXPLAINED, palette))
-            .child(text(checked, palette))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(text(checked, palette).flex_1().min_w_0())
+                    .child(self.check_button(cx)),
+            )
             .children(self.check_answer(palette))
-            .child(self.check_button(cx))
     }
 
     /// What helps only when something goes wrong, folded away until then.
@@ -302,12 +323,6 @@ impl OutsidePage {
             }
             cx.notify();
         });
-        let name = link(
-            ("help", step),
-            "If something doesn't match",
-            palette,
-            toggle,
-        );
         let shown = if is_open { lines } else { &[] };
         let lines = shown.iter().map(|line| hint(line.clone(), palette));
         div()
@@ -315,7 +330,7 @@ impl OutsidePage {
             .flex_col()
             .items_start()
             .gap(px(8.))
-            .child(div().text_color(palette.ink2).child(name))
+            .child(help_toggle(step, is_open, palette, toggle))
             .children(lines)
     }
 
@@ -359,7 +374,7 @@ impl OutsidePage {
         };
         let help = configuration_help(place, is_nginx);
         let place_bar = ChoiceBar::new(
-            "proxy-place",
+            "Where your proxy runs",
             places,
             self.steps.proxy_place,
             palette,
@@ -367,7 +382,7 @@ impl OutsidePage {
         );
         let proxies = ["Caddy", "Nginx"];
         let proxy_bar = ChoiceBar::new(
-            "proxy",
+            "Your proxy",
             proxies,
             usize::from(is_nginx),
             palette,
@@ -377,7 +392,7 @@ impl OutsidePage {
             .child(text("Where your proxy runs, and which one it is:", palette))
             .child(place_bar)
             .child(div().w(px(200.)).child(proxy_bar))
-            .child(copy_field(configuration, palette))
+            .child(copy_field("Configuration", configuration, palette))
             .child(text(advice, palette))
             .child(self.more_help(4, &help, cx))
     }
@@ -404,26 +419,60 @@ impl OutsidePage {
 /// A field that finds out by itself, once it is drawn, whether the keyboard is in it.
 #[derive(IntoElement)]
 struct FieldBox {
+    label: &'static str,
     input: Entity<InputState>,
     palette: Palette,
 }
 
 impl RenderOnce for FieldBox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        field_box(&self.input, self.palette, window, cx)
+        field_box(self.label, &self.input, self.palette, window, cx)
     }
 }
 
 fn step(number: usize, name: &'static str) -> Div {
-    div().flex().flex_col().gap(px(8.)).child(
-        div()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(format!("{number}. {name}")),
-    )
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(heading(format!("{number}. {name}"), 3).font_weight(FontWeight::SEMIBOLD))
+}
+
+/// The line that unfolds what helps with a step. Its arrow points down while that is open.
+fn help_toggle(
+    step: usize,
+    is_open: bool,
+    palette: Palette,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> KeyStop {
+    let name = "If something doesn't match";
+    let turn = if is_open { 0.0 } else { 0.75 };
+    let arrow = svg()
+        .path(Icon::Down.path())
+        .size(px(12.))
+        .flex_none()
+        .text_color(palette.ink2)
+        .with_transformation(Transformation::rotate(percentage(turn)));
+    let toggle = div()
+        .id(("help", step))
+        .role(Role::Button)
+        .aria_label(name)
+        .aria_expanded(is_open)
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(HELP_RADIUS))
+        .cursor_pointer()
+        .text_color(palette.ink2)
+        .hover(|toggle| toggle.text_color(palette.ink))
+        .on_click(on_click)
+        .child(arrow)
+        .child(name);
+    key_stop(toggle, HELP_RADIUS, palette)
 }
 
 fn text(words: impl Into<SharedString>, palette: Palette) -> Div {
-    div().text_color(palette.ink2).child(words.into())
+    div().text_color(palette.ink2).child(said(words))
 }
 
 fn step_list(steps: Vec<Div>) -> Div {
@@ -455,18 +504,6 @@ fn configuration_help(place: ProxyPlace, is_nginx: bool) -> Vec<String> {
 
 /// What to enter in someone else's form, name by name.
 fn values<const N: usize>(values: [(&'static str, &str); N], palette: Palette) -> Div {
-    let rows = values.map(|(name, value)| {
-        div()
-            .flex()
-            .gap(px(12.))
-            .child(
-                div()
-                    .w(px(VALUE_NAME_WIDTH))
-                    .flex_none()
-                    .text_color(palette.ink3)
-                    .child(name),
-            )
-            .child(div().flex_1().min_w_0().child(value.to_owned()))
-    });
-    div().flex().flex_col().gap(px(4.)).children(rows)
+    let rows = values.map(|(name, value)| fact(name, value.to_owned(), palette));
+    setting_box(rows, palette)
 }

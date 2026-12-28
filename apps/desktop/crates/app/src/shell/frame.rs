@@ -2,12 +2,12 @@
 
 use super::Shell;
 use crate::{
-    controls::search_field,
+    controls::{announcement, search_field},
     theme::{Layout, Palette},
     window::{BAR_HEIGHT, CaptionButtons, Tab, tab},
 };
 use gpui_kit::{
-    AnyElement, App, Context, IntoElement, Window, WindowControlArea, div, prelude::*, px,
+    AnyElement, App, Context, IntoElement, Role, Window, WindowControlArea, div, prelude::*, px,
 };
 use lms_library::{SearchText, Shelf};
 
@@ -26,7 +26,15 @@ impl Shell {
             true => "Server".to_owned(),
             false => account.me.name.clone(),
         });
-        let tabs = is_signed_in.then(|| self.tabs(layout, palette, cx));
+        let tabs = is_signed_in.then(|| {
+            div()
+                .id("library-tabs")
+                .role(Role::TabList)
+                .aria_label("Library")
+                .h_full()
+                .flex()
+                .children(self.tabs(layout, palette, cx))
+        });
         let search = is_signed_in.then(|| {
             let fills_width = layout.is_narrow;
             search_field(&self.search, fills_width, palette, window, cx).into_any_element()
@@ -46,10 +54,18 @@ impl Shell {
             .flex()
             .items_center()
             .child(drag(div().w(px(start)).flex_none()))
-            .children(tabs.into_iter().flatten())
+            .children(tabs)
             .child(drag(div().min_w(px(16.)).flex_1()))
             .children(search)
-            .child(div().h_full().px(px(8.)).children(person))
+            .child(
+                div()
+                    .id("own-tab")
+                    .role(Role::TabList)
+                    .aria_label("Server and account")
+                    .h_full()
+                    .px(px(8.))
+                    .children(person),
+            )
             .child(CaptionButtons { palette })
     }
 
@@ -71,24 +87,31 @@ impl Shell {
         if !self.is_signed_in(cx) {
             return self.sign_in.clone().into_any_element();
         }
-        match (self.pages.last(), &self.place) {
+        let view = match (self.pages.last(), &self.place) {
             (Some(page), _) => page.view(),
             (None, Some(place)) => place.view(),
-            (None, None) => self.browse().clone().into_any_element(),
-        }
+            (None, None) => return self.browse().clone().into_any_element(),
+        };
+        div()
+            .id("page")
+            .role(Role::Main)
+            .aria_label(self.current_name(cx))
+            .track_focus(&self.page_focus)
+            .size_full()
+            .child(view)
+            .into_any_element()
     }
 
     pub(super) fn message_box(&self, palette: Palette) -> Option<impl IntoElement + use<>> {
         let (message, _) = self.message.as_ref()?;
-        let text = div()
+        let text = announcement(message.clone())
             .px(px(16.))
             .py(px(10.))
             .rounded(px(8.))
             .bg(palette.solid)
             .border_1()
             .border_color(palette.line)
-            .shadow_lg()
-            .child(message.clone());
+            .shadow_lg();
         let place = div()
             .absolute()
             .left_0()

@@ -78,13 +78,13 @@ impl Render for ThisPc {
         let rows = [
             setting(
                 "Start with Windows",
-                "The server is there as soon as you sign in to this PC",
+                "The server is there as soon as you sign in to this PC.",
                 palette,
                 start,
             ),
             setting(
                 "Server is running",
-                "It goes on when this window is closed. Stopped, no app can use it",
+                "It goes on when this window is closed. Stopped, no app can use it.",
                 palette,
                 button("Stop the server", palette, stop),
             ),

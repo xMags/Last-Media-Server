@@ -2,7 +2,7 @@
 
 use super::browse::Sources;
 use crate::{
-    controls::{Artwork, Shape, back_link},
+    controls::{Artwork, Shape, back_link, heading, said},
     state::{PictureSize, Pictures},
     theme::{Layout, Palette, TypeScale},
 };
@@ -61,13 +61,13 @@ impl Hero {
             .flex_col()
             .items_start()
             .gap(px(12.))
-            .child(div().text_page_title(layout.is_narrow).child(self.name))
-            .child(div().text_color(palette.ink2).child(self.line))
+            .child(heading(self.name, 1).text_page_title(layout.is_narrow))
+            .child(div().text_color(palette.ink2).child(said(self.line)))
             .children(self.overview.map(|overview| {
                 div()
                     .max_w(px(DESCRIPTION_WIDTH))
                     .text_description()
-                    .child(overview)
+                    .child(said(overview))
             }))
             .child(actions.children(self.actions));
 

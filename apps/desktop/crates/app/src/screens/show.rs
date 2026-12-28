@@ -6,13 +6,15 @@ use super::{
     problem,
 };
 use crate::{
-    controls::{ChoiceBar, Chosen, Column, Menu, Scroller, TextTable, cell, main_button},
+    controls::{
+        ChoiceBar, Chosen, Column, Menu, Scroller, TextTable, cell, main_button, said, spoken_line,
+    },
     icons::Icon,
     theme::{Layout, Palette},
 };
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, IntoElement, Render,
-    ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
+    Role, ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{Episode, Error, ShowPage};
 use lms_library::{EpisodeRow, EpisodeState, Title, episode_rows, season_name, words};
@@ -173,7 +175,7 @@ impl ShowScreen {
             let play = main_button(label, palette, play).icon(Icon::Play).large();
             let which = words::episode_label(season, episode.number, show.seasons.len() > 1);
             let about = words::joined([Some(which), left]);
-            let about = div().ml(px(8.)).text_color(palette.ink3).child(about);
+            let about = div().ml(px(8.)).text_color(palette.ink3).child(said(about));
             actions = vec![play.into_any_element(), about.into_any_element()];
         }
         Hero {
@@ -198,7 +200,7 @@ impl ShowScreen {
         }
         let names = show.seasons.iter().map(|season| season_name(season.number));
         let this = cx.entity();
-        let bar = ChoiceBar::new("seasons", names, chosen, palette, move |index, _, cx| {
+        let bar = ChoiceBar::new("Season", names, chosen, palette, move |index, _, cx| {
             this.update(cx, |this, cx| {
                 this.season = Some(index);
                 cx.notify();
@@ -227,8 +229,12 @@ impl ShowScreen {
         let rows = rows
             .iter()
             .enumerate()
-            .map(|(index, row)| episode_line(&table, row, index == last, cx).into_any_element());
-        Some(TextTable::<4>::body(rows.collect()))
+            .map(|(index, row)| episode_line(&table, row, index == last, cx));
+        Some(TextTable::<4>::body(
+            "Episodes",
+            Role::Group,
+            rows.collect(),
+        ))
     }
 }
 
@@ -266,34 +272,36 @@ fn episode_line(
     row: &EpisodeRow,
     is_last: bool,
     cx: &mut Context<ShowScreen>,
-) -> impl IntoElement + use<> {
+) -> AnyElement {
     let palette = table.palette;
     let number = cell().text_color(palette.ink3).child(row.numbers());
     let EpisodeRow::Held { episode, state } = row else {
         let name = cell().text_color(palette.ink3).child(row.name());
         let id = format!("missing-{}", row.numbers());
-        return table.row(id.into(), [number, name, cell(), cell()], is_last);
+        let label = spoken_line([&*row.numbers(), &*row.name()]);
+        let cells = [number, name, cell(), cell()];
+        let missing = table.plain_row(id.into(), label, cells, is_last);
+        return missing.into_any_element();
     };
 
     let length = episode.duration_sec.map(words::length).unwrap_or_default();
     let is_next = matches!(state, EpisodeState::Next | EpisodeState::Started(_));
+    let state_text = state.text();
+    let label = spoken_line([&row.numbers(), &row.name(), state_text, &length]);
+    let label = format!("Play {label}");
     let state_ink = if is_next { palette.ink } else { palette.ink2 };
     let cells = [
         number,
         cell()
             .when(is_next, |name| name.font_weight(FontWeight::MEDIUM))
             .child(row.name()),
-        cell().text_color(state_ink).child(state.text().to_owned()),
+        cell().text_color(state_ink).child(state_text.to_owned()),
         cell().text_color(palette.ink2).child(length),
     ];
+    let (id, play) = (episode.play_id.clone(), play_episode(episode, cx));
     table
-        .row(episode.play_id.clone().into(), cells, is_last)
-        .aria_label(format!("Play {}", row.name()))
-        .tab_index(0)
-        .cursor_pointer()
-        .hover(|row| row.bg(palette.up))
-        .focus_visible(|row| row.bg(palette.up2))
-        .on_click(play_episode(episode, cx))
+        .button_row(id.into(), label, cells, is_last, play)
+        .into_any_element()
 }
 
 fn play_episode(

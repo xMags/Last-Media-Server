@@ -1,6 +1,6 @@
 use super::people::{is_owner, sees};
 use crate::{
-    controls::{Toggle, checkbox},
+    controls::{Toggle, checkbox, said},
     theme::Palette,
 };
 use gpui_kit::{App, Div, Window, div, prelude::*, px};
@@ -88,7 +88,12 @@ impl AccessChoice {
             named(library.name.clone(), is_seen, tick)
         });
         div()
-            .child(div().pb(px(4.)).text_color(palette.ink2).child("Libraries"))
+            .child(
+                div()
+                    .pb(px(4.))
+                    .text_color(palette.ink2)
+                    .child(said("Libraries")),
+            )
             .child(all)
             .children(single)
     }
@@ -103,7 +108,7 @@ pub fn toggled(person: &Person, library_id: &str, libraries: &[LibraryDetails]) 
 }
 
 fn box_row(checkbox: Toggle) -> Div {
-    // The room at the left is for the ring of a focused box.
+    // The room at the left is for the line around a box that has the keyboard.
     div()
         .flex()
         .py(px(5.))

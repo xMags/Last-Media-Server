@@ -1,3 +1,4 @@
+use super::{key_stop::focus_ring, setting::CONTROL_WIDTH};
 use crate::{icons::Icon, theme::Palette};
 use gpui_kit::{
     Anchor, Bounds, Context, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, Pixels, Render,
@@ -6,6 +7,10 @@ use gpui_kit::{
 };
 use std::{cell::Cell, rc::Rc};
 
+/// Where the keys go while a list is open.
+pub const MENU_KEYS: &str = "MenuList";
+
+const RADIUS: f32 = 6.0;
 const ROW_HEIGHT: f32 = 32.0;
 /// A longer list is scrolled.
 const MOST_ROWS_SHOWN: usize = 10;
@@ -15,12 +20,17 @@ const LAYER: usize = 1_000_000;
 /// A button that opens a short list of choices, of which one is taken.
 pub struct Menu {
     label: &'static str,
+    /// Looks like a field, as in forms.
+    is_field: bool,
     choices: Vec<SharedString>,
     chosen: usize,
     /// The choice the keyboard is on, while the list is open.
     open_at: Option<usize>,
     palette: Palette,
     focus: FocusHandle,
+    /// Has the keyboard while the list is open. The list is drawn apart from the button, and a
+    /// screen reader only follows the arrow keys inside what has the keyboard.
+    list_focus: FocusHandle,
     rows: ScrollHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
@@ -40,14 +50,22 @@ impl Menu {
     ) -> Self {
         Self {
             label,
+            is_field: false,
             choices: choices.into_iter().map(Into::into).collect(),
             chosen,
             open_at: None,
             palette: Palette::dark(),
             focus: cx.focus_handle().tab_stop(true),
+            list_focus: cx.focus_handle(),
             rows: ScrollHandle::new(),
             bounds: Rc::default(),
         }
+    }
+
+    /// Gives it a border and the width of the other controls in forms.
+    pub fn in_form(mut self) -> Self {
+        self.is_field = true;
+        self
     }
 
     /// What the page it is on shows. Called while that page is drawn.
@@ -56,27 +74,36 @@ impl Menu {
         self.palette = palette;
     }
 
-    fn set_open(&mut self, is_open: bool, cx: &mut Context<Self>) {
-        self.open_at = is_open.then_some(self.chosen);
+    fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_at = Some(self.chosen);
+        self.list_focus.focus(window, cx);
         self.show_row();
         cx.notify();
     }
 
-    fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.set_open(false, cx);
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_at = None;
+        if self.list_focus.is_focused(window) {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.close(window, cx);
         cx.emit(Chosen(index));
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let last = self.choices.len() - 1;
         match (event.keystroke.key.as_str(), self.open_at) {
-            ("enter" | "space", Some(index)) => self.choose(index, cx),
-            ("enter" | "space" | "down" | "up", None) => self.set_open(true, cx),
+            ("enter" | "space", Some(index)) => self.choose(index, window, cx),
+            ("enter" | "space" | "down" | "up", None) => self.open(window, cx),
             ("down", Some(index)) => self.open_at = Some((index + 1).min(last)),
             ("up", Some(index)) => self.open_at = Some(index.saturating_sub(1)),
             ("home", Some(_)) => self.open_at = Some(0),
             ("end", Some(_)) => self.open_at = Some(last),
-            ("escape" | "tab", Some(_)) => self.set_open(false, cx),
+            ("escape" | "tab", Some(_)) => self.close(window, cx),
             (letter, Some(index)) => self.go_to_letter(letter, index),
             _ => return,
         }
@@ -108,8 +135,11 @@ impl Menu {
                 .text_color(palette.ink);
             div()
                 .id(index)
-                .role(Role::MenuItem)
+                .role(Role::ListBoxOption)
                 .aria_label(name.clone())
+                .aria_selected(index == self.chosen)
+                // The keyboard stays on the list while the arrow keys go through its rows.
+                .when(index == open_at, |row| row.aria_active_descendant())
                 .h(px(ROW_HEIGHT))
                 .flex_none()
                 .pl(px(10.))
@@ -122,7 +152,9 @@ impl Menu {
                 .whitespace_nowrap()
                 .when(index == open_at, |row| row.bg(palette.up2))
                 .hover(|row| row.bg(palette.up2))
-                .on_click(cx.listener(move |this, _, _, cx| this.choose(index, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.choose(index, window, cx);
+                }))
                 .child(
                     div()
                         .size(px(14.))
@@ -133,6 +165,11 @@ impl Menu {
 
         div()
             .id("choices")
+            .role(Role::ListBox)
+            .aria_label(self.label)
+            .key_context(MENU_KEYS)
+            .track_focus(&self.list_focus)
+            .on_key_down(cx.listener(Self::key_down))
             .occlude()
             .min_w(self.bounds.get().size.width)
             .max_h(px(ROW_HEIGHT * MOST_ROWS_SHOWN as f32))
@@ -147,15 +184,17 @@ impl Menu {
             .border_color(palette.line)
             .shadow_lg()
             .text_color(palette.ink)
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.set_open(false, cx)))
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close(window, cx)))
             .children(rows)
     }
 }
 
 impl Render for Menu {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = self.palette;
         let measured = self.bounds.clone();
+        let is_focused = self.focus.is_focused(window) || self.list_focus.is_focused(window);
+        let has_keyboard = is_focused && window.last_input_was_keyboard();
         let list = self.open_at.map(|open_at| {
             let place = anchored()
                 .attach(self.bounds.get(), Anchor::BottomRight)
@@ -169,26 +208,32 @@ impl Render for Menu {
             .id(self.label)
             .role(Role::Button)
             .aria_label(format!("{}: {}", self.label, self.choices[self.chosen]))
+            .aria_expanded(self.open_at.is_some())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .relative()
             .h(px(32.))
-            .px(px(8.))
+            .px(px(10.))
             .flex()
             .flex_none()
             .items_center()
             .gap(px(8.))
-            .rounded(px(6.))
-            .border_2()
-            .border_color(gpui_kit::transparent_black())
+            .rounded(px(RADIUS))
             .cursor_pointer()
             .text_color(palette.ink2)
+            .when(self.is_field, |menu| {
+                menu.w(px(CONTROL_WIDTH))
+                    .justify_between()
+                    .border_1()
+                    .border_color(palette.line)
+                    .bg(palette.up)
+                    .text_color(palette.ink)
+            })
             .when(self.open_at.is_some(), |menu| menu.bg(palette.up2))
             .hover(|menu| menu.bg(palette.up2))
-            .focus_visible(|menu| menu.border_color(palette.ink))
-            .on_click(cx.listener(|this, _, _, cx| {
-                let is_open = this.open_at.is_some();
-                this.set_open(!is_open, cx);
+            .on_click(cx.listener(|this, _, window, cx| match this.open_at {
+                Some(_) => this.close(window, cx),
+                None => this.open(window, cx),
             }))
             .child(self.choices[self.chosen].clone())
             .child(
@@ -202,6 +247,7 @@ impl Render for Menu {
                     .absolute()
                     .inset_0(),
             )
+            .when(has_keyboard, |menu| menu.child(focus_ring(RADIUS, palette)))
             .children(list)
     }
 }

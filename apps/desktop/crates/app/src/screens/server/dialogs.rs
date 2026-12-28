@@ -1,5 +1,5 @@
 use crate::{
-    controls::{button, dialog},
+    controls::{button, dialog, said},
     state::{Remote, save},
     theme::Palette,
 };
@@ -151,7 +151,11 @@ impl Render for ConfirmDialog {
         let confirm = cx.listener(|this, _: &ClickEvent, window, cx| this.confirm(window, cx));
         let submit = cx.listener(|this, _: &ClickEvent, window, cx| this.confirm(window, cx));
         dialog(self.title.clone(), &self.focus, palette, close, submit)
-            .child(div().text_color(palette.ink2).child(self.text.clone()))
+            .child(
+                div()
+                    .text_color(palette.ink2)
+                    .child(said(self.text.clone())),
+            )
             .problem(self.problem.clone())
             .button(button("Cancel", palette, cancel).disabled(self.is_busy))
             .button(

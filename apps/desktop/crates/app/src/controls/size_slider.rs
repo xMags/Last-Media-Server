@@ -1,3 +1,4 @@
+use super::key_stop::focus_ring;
 use crate::theme::Palette;
 use gpui_kit::{
     App, Entity, FocusHandle, IntoElement, RenderOnce, Window,
@@ -41,7 +42,7 @@ impl RenderOnce for SizeSlider {
             .rounded_full()
             .bg(palette.ink2)
             .when(is_focused, |handle| {
-                handle.bg(palette.ink).border_2().border_color(palette.ink)
+                handle.child(focus_ring(HANDLE / 2.0, palette))
             });
 
         Slider::new(&self.state)

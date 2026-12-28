@@ -4,7 +4,7 @@ use super::{
     hint,
 };
 use crate::{
-    controls::{ChoiceBar, button, dialog, field, main_button, remove_button},
+    controls::{ChoiceBar, button, dialog, field, field_label, main_button, remove_button, said},
     screens::Sources,
     state::save,
     theme::Palette,
@@ -258,9 +258,13 @@ impl LibraryDialog {
                         .min_w_0()
                         .truncate()
                         .text_ellipsis_start()
-                        .child(folder.clone()),
+                        .child(said(folder.clone())),
                 )
-                .child(remove_button("Leave this folder out", palette, remove))
+                .child(remove_button(
+                    format!("Leave out {folder}"),
+                    palette,
+                    remove,
+                ))
         });
         let rows: Vec<_> = rows.collect();
         let label = if self.folders.is_empty() {
@@ -275,7 +279,7 @@ impl LibraryDialog {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(div().text_color(palette.ink2).child("Folders"))
+            .child(field_label(said("Folders"), palette))
             .children(rows)
             .child(div().flex().child(button(label, palette, choose)))
     }
@@ -308,9 +312,9 @@ impl LibraryDialog {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(div().text_color(palette.ink2).child("What it holds"))
+            .child(field_label(said("What it holds"), palette))
             .child(ChoiceBar::new(
-                "kind",
+                "What it holds",
                 names,
                 chosen.unwrap_or(0),
                 palette,

@@ -4,7 +4,7 @@ use super::{
     hint,
 };
 use crate::{
-    controls::{button, dialog, field, labelled_copy, main_button},
+    controls::{button, dialog, field, labelled_copy, main_button, said},
     screens::Sources,
     state::save,
     theme::Palette,
@@ -164,7 +164,7 @@ impl InviteDialog {
         let day = dates::upcoming_day(&invite.expires_at);
         let text = format!("It works once, until {day}, and is shown only now.");
 
-        let mut parts = vec![div().text_color(palette.ink2).child(text)];
+        let mut parts = vec![div().text_color(palette.ink2).child(said(text))];
         match outside {
             Some(outside) => {
                 parts.push(labelled_copy("Link", link(&outside), palette));
@@ -251,7 +251,11 @@ impl Render for InviteDialog {
         };
         let boxes = asks_for_person.then(|| self.access_boxes(palette, cx));
         let mut frame = frame
-            .child(div().text_color(palette.ink2).child(self.explanation()))
+            .child(
+                div()
+                    .text_color(palette.ink2)
+                    .child(said(self.explanation())),
+            )
             .children(name)
             .children(boxes.flatten())
             .problem(self.problem.clone());

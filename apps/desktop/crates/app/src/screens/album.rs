@@ -1,11 +1,14 @@
 use super::{PlayRequest, ScreenEvent, ask, browse::Sources, page_frame::page_frame, problem};
 use crate::{
-    controls::{Artwork, Column, Scroller, Shape, TextTable, back_link, cell, main_button},
+    controls::{
+        Artwork, CELL_SIDE, Column, Scroller, Shape, TextTable, back_link, cell, heading,
+        main_button, said, spoken_line,
+    },
     icons::Icon,
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    App, ClickEvent, Context, EventEmitter, FontWeight, IntoElement, Render, ScrollHandle,
+    App, ClickEvent, Context, EventEmitter, FontWeight, IntoElement, Render, Role, ScrollHandle,
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{AlbumPage, Error, Track};
@@ -101,15 +104,15 @@ impl AlbumScreen {
         let play = main_button("Play in Last Music Player", palette, self.play(None, cx));
 
         div()
-            .child(div().text_album_title().child(self.title.name.clone()))
+            .child(heading(self.title.name.clone(), 1).text_album_title())
             .child(
                 div()
                     .mt(px(6.))
                     .text_size(px(16.))
                     .line_height(px(24.))
-                    .child(self.title.by.clone()),
+                    .child(said(self.title.by.clone())),
             )
-            .child(div().mt(px(2.)).text_color(palette.ink3).child(line))
+            .child(div().mt(px(2.)).text_color(palette.ink3).child(said(line)))
             .child(
                 div()
                     .pt(px(20.))
@@ -129,34 +132,26 @@ impl AlbumScreen {
         let mut rows = Vec::new();
         for disc in &album.discs {
             if has_discs {
-                let name = cell().font_weight(FontWeight::SEMIBOLD);
-                let heading = name.child(format!("Disc {}", disc.number));
-                rows.push(
-                    div()
-                        .pt(px(16.))
-                        .pb(px(8.))
-                        .child(heading)
-                        .into_any_element(),
-                );
+                let name = heading(format!("Disc {}", disc.number), 2)
+                    .px(px(CELL_SIDE))
+                    .pt(px(16.))
+                    .pb(px(8.))
+                    .font_weight(FontWeight::SEMIBOLD);
+                rows.push(name.into_any_element());
             }
             let last = disc.tracks.len().saturating_sub(1);
             for (index, track) in disc.tracks.iter().enumerate() {
-                let row = table
-                    .row(
-                        track.id.clone().into(),
-                        track_cells(track, palette),
-                        index == last,
-                    )
-                    .aria_label(format!("Play {}", track.name))
-                    .tab_index(0)
-                    .cursor_pointer()
-                    .hover(|row| row.bg(palette.up))
-                    .focus_visible(|row| row.bg(palette.up2))
-                    .on_click(self.play(Some(track.id.clone()), cx));
+                let row = table.button_row(
+                    track.id.clone().into(),
+                    track_label(track),
+                    track_cells(track, palette),
+                    index == last,
+                    self.play(Some(track.id.clone()), cx),
+                );
                 rows.push(row.into_any_element());
             }
         }
-        TextTable::<3>::body(rows)
+        TextTable::<3>::body("Songs", Role::Group, rows)
     }
 
     fn play(
@@ -225,6 +220,20 @@ impl Render for AlbumScreen {
             )
             .finish()
     }
+}
+
+/// `Play 3, Name, Artist, 4:05`.
+fn track_label(track: &Track) -> String {
+    let number = track.number.map(|number| number.to_string());
+    let length = track.duration_sec.map(words::clip_length);
+    let artist = track.artist.as_deref().unwrap_or_default();
+    let line = spoken_line([
+        number.as_deref().unwrap_or_default(),
+        &track.name,
+        artist,
+        length.as_deref().unwrap_or_default(),
+    ]);
+    format!("Play {line}")
 }
 
 fn track_cells(track: &Track, palette: Palette) -> [gpui_kit::Div; 3] {

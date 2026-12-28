@@ -3,7 +3,9 @@ use super::{
     page_heading, section_heading,
 };
 use crate::{
-    controls::{button, copy_field, link, main_button, setting_box},
+    controls::{
+        alert, announcement, button, copy_field, key_stop, link, main_button, said, setting_box,
+    },
     screens::{ScreenEvent, Sources},
     state::{Remote, save},
     theme::{Palette, TypeScale},
@@ -19,6 +21,7 @@ use gpui_kit::{
 use lms_api::{CheckResult, Client, Error, Outside, OutsideCheck, TunnelState, WayIn};
 use lms_library::outside::domain_of;
 
+const WAY_RADIUS: f32 = 8.0;
 const WAYS: [(WayIn, &str, &str); 3] = [
     (
         WayIn::Off,
@@ -210,7 +213,7 @@ impl OutsidePage {
             .show(dialog, |page| &mut page.dialog, window, cx);
     }
 
-    fn ways(&self, outside: &Outside, cx: &mut Context<Self>) -> Div {
+    fn ways(&self, outside: &Outside, cx: &mut Context<Self>) -> Stateful<Div> {
         let palette = Palette::of(cx);
         let rows = WAYS.map(|(way, name, about)| {
             let is_chosen = outside.mode == way;
@@ -219,17 +222,21 @@ impl OutsidePage {
                     this.choose(way, window, cx);
                 }
             });
-            way_row(name, about, is_chosen, palette)
+            let row = way_row(name, about, is_chosen, palette)
                 .on_click(choose)
                 .children(paused_note(outside, way).map(|note| {
                     div()
                         .flex_none()
                         .text_small()
                         .text_color(palette.ink3)
-                        .child(note)
-                }))
+                        .child(said(note))
+                }));
+            key_stop(row, WAY_RADIUS, palette).ring_inside()
         });
         setting_box(rows.map(|row| div().child(row)), palette)
+            .id("ways")
+            .role(Role::RadioGroup)
+            .aria_label("Way in")
     }
 
     /// The address that works, and what to give to the players.
@@ -264,9 +271,14 @@ impl OutsidePage {
                         .w(px(170.))
                         .flex_none()
                         .text_color(palette.ink2)
-                        .child(name),
+                        .child(said(name)),
                 )
-                .child(div().flex_1().min_w_0().child(copy_field(address, palette)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(copy_field(name, address, palette)),
+                )
         });
         let label = if self.is_checking {
             "Checking…"
@@ -297,14 +309,14 @@ impl OutsidePage {
         )
     }
 
-    pub(super) fn check_answer(&self, palette: Palette) -> Option<Div> {
+    pub(super) fn check_answer(&self, palette: Palette) -> Option<Stateful<Div>> {
         let checked = self.checked.as_ref()?;
         if checked.ok {
             let text = "Reached the server from outside. Apps use this address.";
-            return Some(div().child(text));
+            return Some(announcement(text));
         }
         let message = checked.message.clone().unwrap_or_default();
-        Some(div().text_color(palette.red).child(message))
+        Some(alert(message, palette))
     }
 
     /// The last step: proves that the address leads to this server.
@@ -426,18 +438,16 @@ fn way_row(
         } else {
             Toggled::False
         })
-        .tab_index(0)
-        .px(px(14.))
+        .aria_description(about)
+        .px(px(16.))
+        .min_h(px(60.))
         .py(px(10.))
         .flex()
         .items_center()
         .gap(px(14.))
-        .rounded(px(8.))
-        .border_2()
-        .border_color(gpui_kit::transparent_black())
+        .rounded(px(WAY_RADIUS))
         .cursor_pointer()
         .hover(|row| row.bg(palette.up))
-        .focus_visible(|row| row.border_color(palette.ink))
         .child(mark)
         .child(
             div()
@@ -476,6 +486,6 @@ fn tunnel_line(outside: &Outside, palette: Palette) -> Div {
     let error = outside.tunnel.error.clone();
     div()
         .text_color(ink)
-        .child(text)
-        .children(error.map(|error| div().text_color(palette.red).child(error)))
+        .child(announcement(text))
+        .children(error.map(|error| alert(error, palette)))
 }

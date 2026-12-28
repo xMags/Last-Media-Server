@@ -7,14 +7,14 @@ use super::{
     text_setting::{Entered, TextSetting},
 };
 use crate::{
-    controls::{back_link, button, setting, setting_box, switch},
+    controls::{back_link, button, fact, heading, setting, setting_box, switch},
     screens::{ScreenEvent, Sources},
     state::save,
     theme::{Palette, TypeScale},
 };
 use gpui_kit::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, IntoElement, Render,
-    Subscription, Task, Window, div, prelude::*, px,
+    Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{AddonFacts, Client, Error, Service, ServiceChange, ServiceKind};
 use lms_library::{dates, words};
@@ -46,8 +46,8 @@ impl EventEmitter<ScreenEvent> for AddOnPage {}
 
 impl AddOnPage {
     pub fn new(id: String, sources: Sources, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = cx.new(|cx| TextSetting::new("", false, window, cx));
-        let logo = cx.new(|cx| TextSetting::new("https://", true, window, cx));
+        let name = cx.new(|cx| TextSetting::new("Name", "", false, window, cx));
+        let logo = cx.new(|cx| TextSetting::new("Logo", "Address of a picture", true, window, cx));
         let subscriptions = vec![
             cx.observe(&sources.owned.services, |_, _, cx| cx.notify()),
             cx.subscribe_in(&name, window, |this, _, Entered(name), window, cx| {
@@ -174,7 +174,7 @@ impl AddOnPage {
         is_on: bool,
         change: fn(bool) -> ServiceChange,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let palette = Palette::of(cx);
         let page = cx.weak_entity();
         let toggle = move |is_on, window: &mut Window, cx: &mut App| {
@@ -187,7 +187,7 @@ impl AddOnPage {
         setting(name, hint, palette, control)
     }
 
-    fn setting_rows(&self, service: &Service, cx: &mut Context<Self>) -> Vec<Div> {
+    fn setting_rows(&self, service: &Service, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let palette = Palette::of(cx);
         let mut rows = vec![self.switch_row(
             "Use this add-on",
@@ -216,13 +216,13 @@ impl AddOnPage {
             ));
         }
         rows.push(setting("Name", "", palette, self.name.clone()));
-        let logo_hint = "Address of a picture. Empty for the add-on's own.";
+        let logo_hint = "Empty for the add-on's own";
         rows.push(setting("Logo", logo_hint, palette, self.logo.clone()));
         rows.push(self.address_row(service, cx));
         rows
     }
 
-    fn address_row(&self, service: &Service, cx: &mut Context<Self>) -> Div {
+    fn address_row(&self, service: &Service, cx: &mut Context<Self>) -> Stateful<Div> {
         let palette = Palette::of(cx);
         let configure = self.configure_address.clone().map(|address| {
             let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.open_url(&address);
@@ -270,7 +270,7 @@ impl AddOnPage {
         ];
         let rows = named.into_iter().filter_map(|(name, text)| {
             let text = text.filter(|text| !text.is_empty())?;
-            Some(setting(name, text, palette, div()))
+            Some(fact(name, text, palette))
         });
         setting_box(rows, palette)
     }
@@ -302,19 +302,18 @@ impl Render for AddOnPage {
             this.ask_to_remove(window, cx);
         });
         page.child(
-            div()
+            heading(service.name.clone(), 1)
                 .pt(px(12.))
-                .text_file_name()
-                .child(service.name.clone()),
+                .text_file_name(),
         )
         .child(
             div()
                 .pt(px(2.))
                 .pb(px(16.))
                 .flex()
-                .gap(px(12.))
+                .gap(px(4.))
                 .child(status(&service, palette))
-                .child(hint(about, palette)),
+                .child(hint(format!("· {about}"), palette)),
         )
         .child(setting_box(self.setting_rows(&service, cx), palette))
         .child(
@@ -323,7 +322,7 @@ impl Render for AddOnPage {
                 .items_end()
                 .justify_between()
                 .child(section_heading("About"))
-                .child(div().pb(px(6.)).child(check)),
+                .child(div().pb(px(14.)).child(check)),
         )
         .child(self.facts(&service, palette))
         .child(

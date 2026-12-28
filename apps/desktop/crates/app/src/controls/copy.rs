@@ -1,7 +1,7 @@
-use super::button::button;
+use super::{button::button, field::field_label, spoken::said};
 use crate::theme::Palette;
 use gpui_kit::{
-    App, ClipboardItem, Context, Div, ElementId, IntoElement, RenderOnce, SharedString, Task,
+    App, ClipboardItem, Context, Div, ElementId, IntoElement, RenderOnce, Role, SharedString, Task,
     Window, div, prelude::*, px,
 };
 use std::time::Duration;
@@ -12,12 +12,19 @@ const COPIED_TIME: Duration = Duration::from_secs(2);
 /// Text to take along, with a button that copies it.
 #[derive(IntoElement)]
 pub struct CopyField {
+    /// What the text is, for screen readers.
+    label: &'static str,
     text: SharedString,
     palette: Palette,
 }
 
-pub fn copy_field(text: impl Into<SharedString>, palette: Palette) -> CopyField {
+pub fn copy_field(
+    label: &'static str,
+    text: impl Into<SharedString>,
+    palette: Palette,
+) -> CopyField {
     CopyField {
+        label,
         text: text.into(),
         palette,
     }
@@ -29,13 +36,17 @@ pub fn labelled_copy(label: &'static str, text: String, palette: Palette) -> Div
         .flex()
         .flex_col()
         .gap(px(6.))
-        .child(div().text_color(palette.ink2).child(label))
-        .child(copy_field(text, palette))
+        .child(field_label(said(label), palette))
+        .child(copy_field(label, text, palette))
 }
 
 impl RenderOnce for CopyField {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self { text, palette } = self;
+        let Self {
+            label,
+            text,
+            palette,
+        } = self;
         let lines = text.split('\n').map(|line| {
             // An empty line keeps its height.
             let line = if line.is_empty() { " " } else { line };
@@ -54,6 +65,9 @@ impl RenderOnce for CopyField {
             .bg(palette.up)
             .child(
                 div()
+                    .id("text")
+                    .role(Role::Label)
+                    .aria_value(text.clone())
                     .flex_1()
                     .min_w_0()
                     .py(px(4.))
@@ -61,13 +75,14 @@ impl RenderOnce for CopyField {
                     .text_size(px(12.))
                     .children(lines),
             )
-            .child(copy_button(text, palette))
+            .child(copy_button(label, text, palette))
     }
 }
 
 /// Copies `text` and says so for a moment.
-fn copy_button(text: impl Into<SharedString>, palette: Palette) -> CopyButton {
+fn copy_button(label: &'static str, text: impl Into<SharedString>, palette: Palette) -> CopyButton {
     CopyButton {
+        label,
         text: text.into(),
         palette,
     }
@@ -75,6 +90,7 @@ fn copy_button(text: impl Into<SharedString>, palette: Palette) -> CopyButton {
 
 #[derive(IntoElement)]
 struct CopyButton {
+    label: &'static str,
     text: SharedString,
     palette: Palette,
 }
@@ -99,10 +115,14 @@ impl Copied {
 
 impl RenderOnce for CopyButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { text, palette } = self;
+        let Self {
+            label,
+            text,
+            palette,
+        } = self;
         let key = ElementId::Name(text.clone());
         let copied = window.use_keyed_state(key.clone(), cx, |_, _| Copied::default());
-        let label = if copied.read(cx).0.is_some() {
+        let does = if copied.read(cx).0.is_some() {
             "Copied"
         } else {
             "Copy"
@@ -112,6 +132,8 @@ impl RenderOnce for CopyButton {
             copied.update(cx, |copied, cx| copied.say(cx));
         };
         // Named after its text, so that saying "Copied" doesn't make it another button.
-        button(label, palette, copy).id(key)
+        button(does, palette, copy)
+            .id(key)
+            .spoken(format!("{does}: {label}"))
     }
 }

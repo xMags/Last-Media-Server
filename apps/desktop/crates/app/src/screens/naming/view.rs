@@ -1,11 +1,14 @@
 use super::{NamingScreen, Results};
 use crate::{
-    controls::{Artwork, Shape, Tile, back_link, button, field, link, main_button},
+    controls::{
+        Artwork, Shape, Tile, alert, announcement, back_link, button, field, heading, link,
+        main_button, said,
+    },
     screens::{ScreenEvent, browse::TILE_GAP, page_frame::page_frame},
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, IntoElement, Render, SharedString, Window, div,
+    AnyElement, ClickEvent, Context, Div, IntoElement, Render, SharedString, Stateful, Window, div,
     prelude::*, px,
 };
 use lms_api::{Candidate, TitleKind};
@@ -58,14 +61,18 @@ impl NamingScreen {
         let size = Some(words::size(self.file.size_bytes));
         let place = words::joined([self.file.folder.clone(), size]);
         div()
-            .child(div().text_color(palette.ink3).child(above))
+            .child(div().text_color(palette.ink3).child(said(above)))
+            .child(
+                heading(self.file.name.clone(), 1)
+                    .py(px(4.))
+                    .text_file_name(),
+            )
             .child(
                 div()
-                    .py(px(4.))
-                    .text_file_name()
-                    .child(self.file.name.clone()),
+                    .text_small()
+                    .text_color(palette.ink3)
+                    .child(said(place)),
             )
-            .child(div().text_small().text_color(palette.ink3).child(place))
     }
 
     fn title_question(&self, width: f32, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -151,9 +158,9 @@ impl NamingScreen {
         )
     }
 
-    fn problem_line(&self, palette: Palette) -> Option<Div> {
+    fn problem_line(&self, palette: Palette) -> Option<Stateful<Div>> {
         let problem = self.problem.clone()?;
-        Some(div().pt(px(12.)).text_color(palette.red).child(problem))
+        Some(alert(problem, palette).pt(px(12.)))
     }
 
     /// One row, always as high as with posters, so the field below stays where it is while
@@ -170,7 +177,9 @@ impl NamingScreen {
                 let text = format!(
                     "Nothing found for “{words}”. Try a shorter title, or the title's IMDb ID."
                 );
-                place.text_color(Palette::of(cx).ink2).child(text)
+                place
+                    .text_color(Palette::of(cx).ink2)
+                    .child(announcement(text))
             }
             Results::Found { candidates, .. } => {
                 let shown = candidates.iter().take(fit.columns);
@@ -246,13 +255,12 @@ impl NamingScreen {
             .items_start()
             .gap(px(16.))
             .text_color(palette.ink2)
-            .child(problem)
+            .child(said(problem))
             .child(button("Try again", palette, retry))
             .into_any_element()
     }
 }
 
 fn question(text: impl Into<SharedString>) -> Div {
-    let heading = div().pt(px(32.)).pb(px(14.)).text_heading();
-    div().child(heading.child(text.into()))
+    div().child(heading(text, 2).pt(px(32.)).pb(px(14.)).text_heading())
 }

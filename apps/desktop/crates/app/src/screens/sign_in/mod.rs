@@ -1,14 +1,14 @@
 mod this_pc;
 
 use crate::{
-    controls::{button, field, link, main_button},
+    controls::{alert, button, field, heading, link, main_button, said},
     preferences::Preferences,
     state::{Outdated, Session, SessionState, SetupCode},
     theme::{Palette, TypeScale},
 };
 use gpui_kit::{
-    App, ClickEvent, Context, Div, Entity, IntoElement, Render, SharedString, Subscription, Task,
-    Window,
+    App, ClickEvent, Context, Div, Entity, IntoElement, Render, SharedString, Stateful,
+    Subscription, Task, Window,
     base::input::{InputEvent, InputState},
     div,
     prelude::*,
@@ -325,7 +325,12 @@ impl SignInScreen {
             return None;
         }
         let text = "This connection isn't encrypted. Use it only in a network you trust.";
-        Some(div().text_small().text_color(palette.ink3).child(text))
+        Some(
+            div()
+                .text_small()
+                .text_color(palette.ink3)
+                .child(said(text)),
+        )
     }
 
     fn submit_row(
@@ -346,9 +351,9 @@ impl SignInScreen {
             .children(other)
     }
 
-    fn problem_line(&self, palette: Palette) -> Option<Div> {
+    fn problem_line(&self, palette: Palette) -> Option<Stateful<Div>> {
         let problem = self.problem.clone()?;
-        Some(div().text_color(palette.red).child(problem))
+        Some(alert(problem, palette))
     }
 
     fn sign_in_help(&self, cx: &App) -> Option<impl IntoElement + use<>> {
@@ -435,7 +440,7 @@ fn page(title: impl Into<SharedString>, hint: impl Into<SharedString>, palette: 
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(div().text_heading().child(title.into()))
-            .child(div().text_color(palette.ink3).child(hint.into())),
+            .child(heading(title, 1).text_file_name())
+            .child(div().text_color(palette.ink3).child(said(hint))),
     )
 }

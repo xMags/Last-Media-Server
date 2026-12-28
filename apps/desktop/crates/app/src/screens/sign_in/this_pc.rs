@@ -2,10 +2,12 @@
 
 use super::{SignInScreen, page};
 use crate::{
-    controls::{button, main_button},
+    controls::{button, key_stop, main_button},
     theme::{Palette, TypeScale},
 };
 use gpui_kit::{App, ClickEvent, Context, Div, IntoElement, Role, Window, div, prelude::*, px};
+
+const OPTION_RADIUS: f32 = 8.0;
 
 impl SignInScreen {
     pub(super) fn choice(&self, cx: &mut Context<Self>) -> Div {
@@ -92,10 +94,11 @@ fn option_row(
     palette: Palette,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    div()
+    let row = div()
         .id(name)
         .role(Role::Button)
-        .tab_index(0)
+        .aria_label(name)
+        .aria_description(hint)
         .cursor_pointer()
         .p(px(16.))
         .flex()
@@ -103,10 +106,10 @@ fn option_row(
         .gap(px(4.))
         .border_1()
         .border_color(palette.line)
-        .rounded(px(8.))
+        .rounded(px(OPTION_RADIUS))
         .hover(|row| row.bg(palette.up))
-        .focus_visible(|row| row.bg(palette.up2))
         .on_click(on_click)
         .child(name)
-        .child(div().text_small().text_color(palette.ink3).child(hint))
+        .child(div().text_small().text_color(palette.ink3).child(hint));
+    key_stop(row, OPTION_RADIUS, palette)
 }

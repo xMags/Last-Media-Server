@@ -6,7 +6,7 @@ use super::{
     failed_load, hint, page_heading, section_heading,
 };
 use crate::{
-    controls::{BoxTable, Column, cell, link, main_button, switch},
+    controls::{BoxTable, Column, box_cell, box_control, link, main_button, said, switch},
     screens::{ScreenEvent, Sources},
     state::{Remote, save},
     theme::Palette,
@@ -132,11 +132,11 @@ impl AddOnsPage {
         let palette = Palette::of(cx);
         let table = BoxTable {
             columns: [
-                Column::Fixed(60.),
+                Column::Fixed(68.),
                 Column::Share(1.0),
                 Column::Share(1.6),
                 Column::Fixed(140.),
-                Column::Fixed(64.),
+                Column::Fixed(72.),
             ],
             palette,
         };
@@ -163,7 +163,7 @@ impl AddOnsPage {
                 .on_drop(drop);
             rows.push(row.into_any_element());
         }
-        table.body("add-ons", rows)
+        table.body("Add-ons", rows)
     }
 
     fn cells(
@@ -190,13 +190,13 @@ impl AddOnsPage {
         let label = format!("Use {}", service.name);
         let grip = (count > 1).then(|| self.grip(service, place, cx));
         [
-            cell().children(grip),
+            box_control().children(grip),
             table
-                .name_cell()
+                .as_name(box_control())
                 .child(link("open", service.name.clone(), palette, open)),
-            cell().child(brings(service)),
-            cell().child(status(service, palette)),
-            cell().child(switch(label, service.enabled, palette, turn).disabled(is_saving)),
+            box_cell().child(said(brings(service))),
+            box_cell().child(status(service, palette)),
+            box_control().child(switch(label, service.enabled, palette, turn).disabled(is_saving)),
         ]
     }
 
@@ -281,7 +281,7 @@ pub fn status(service: &Service, palette: Palette) -> Div {
         ServiceStatus::Paused => ("Off", palette.ink3),
         ServiceStatus::Unknown => ("Not checked", palette.ink3),
     };
-    div().text_color(ink).child(text)
+    div().text_color(ink).child(said(text))
 }
 
 /// The line in the list: `Streams · Subtitles`, `12 catalogues, not on Home · Details`.

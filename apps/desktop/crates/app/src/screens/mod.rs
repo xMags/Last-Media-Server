@@ -12,9 +12,14 @@ mod server;
 mod show;
 mod sign_in;
 
-use crate::players::PlayRequest;
+use crate::{
+    controls::{heading, said},
+    players::PlayRequest,
+    theme::TypeScale,
+};
 use gpui_kit::{
-    App, ClickEvent, Context, Div, EventEmitter, ParentElement, SharedString, Window, div,
+    App, ClickEvent, Context, Div, EventEmitter, ParentElement, SharedString, Styled, Window, div,
+    px,
 };
 use lms_api::Error;
 use lms_library::Shelf;
@@ -62,5 +67,13 @@ fn ask<T: EventEmitter<ScreenEvent>>(
 
 /// Why a page has no details. The window itself already says when the server is away.
 fn problem(error: &Error) -> Option<Div> {
-    (!error.is_connection()).then(|| div().child(error.to_string()))
+    (!error.is_connection()).then(|| div().child(said(error.to_string())))
+}
+
+/// The name of a part of a page, with the room above and below it.
+fn section_heading(name: impl Into<SharedString>) -> Div {
+    div()
+        .pt(px(36.))
+        .pb(px(14.))
+        .child(heading(name, 2).py(px(5.)).text_heading())
 }

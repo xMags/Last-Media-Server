@@ -1,11 +1,15 @@
-use crate::theme::{Layout, Palette};
+use crate::{
+    controls::key_stop,
+    theme::{Layout, Palette},
+};
 use gpui_kit::{
-    App, ClickEvent, FontWeight, IntoElement, RenderOnce, Rgba, SharedString, Window,
-    WindowControlArea, div, prelude::*, px, rgb,
+    App, ClickEvent, FontWeight, IntoElement, RenderOnce, Rgba, Role, SharedString, Window,
+    WindowControlArea, accesskit::Action, div, prelude::*, px, rgb,
 };
 
 pub const BAR_HEIGHT: f32 = 48.0;
 pub(super) const BUTTON_WIDTH: f32 = 46.0;
+const TAB_RING_RADIUS: f32 = 8.0;
 const CLOSE_RED: u32 = 0xc42b1c;
 /// Windows 11's own symbols for the three buttons.
 const SYMBOL_FONT: &str = "Segoe Fluent Icons";
@@ -60,11 +64,15 @@ impl RenderOnce for Tab {
             .h(px(2.))
             .rounded(px(1.));
 
-        div()
+        let label = match &self.count {
+            Some(count) => format!("{}, {count} found", self.name).into(),
+            None => self.name.clone(),
+        };
+        let tab = div()
             .id(self.name.clone())
-            .tab_index(0)
-            .aria_label(self.name.clone())
-            .relative()
+            .role(Role::Tab)
+            .aria_label(label)
+            .aria_selected(self.is_chosen)
             .h_full()
             .px(side)
             .flex()
@@ -72,7 +80,6 @@ impl RenderOnce for Tab {
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
-            .rounded(px(6.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if self.is_chosen {
                 palette.ink
@@ -80,7 +87,6 @@ impl RenderOnce for Tab {
                 palette.ink2
             })
             .hover(|tab| tab.text_color(palette.ink))
-            .focus_visible(|tab| tab.bg(palette.up2))
             .on_click(self.on_click)
             .child(self.name)
             .children(self.count.map(|count| {
@@ -90,7 +96,8 @@ impl RenderOnce for Tab {
                     .child(count);
                 count.text_color(palette.ink3)
             }))
-            .when(self.is_chosen, |tab| tab.child(underline.bg(palette.ink)))
+            .when(self.is_chosen, |tab| tab.child(underline.bg(palette.ink)));
+        key_stop(tab, TAB_RING_RADIUS, palette).ring_inside()
     }
 }
 
@@ -111,7 +118,10 @@ impl RenderOnce for CaptionButtons {
         let button = |name: &'static str, symbol: &'static str, area, hover: Rgba, ink: Rgba| {
             div()
                 .id(name)
+                .role(Role::Button)
                 .aria_label(name)
+                // A click goes to Windows, which a screen reader's press doesn't reach.
+                .on_a11y_action(Action::Click, move |_, window, _| press(area, window))
                 .w(px(BUTTON_WIDTH))
                 .h_full()
                 .flex()
@@ -150,5 +160,14 @@ impl RenderOnce for CaptionButtons {
                 rgb(CLOSE_RED),
                 rgb(0xffffff),
             ))
+    }
+}
+
+fn press(area: WindowControlArea, window: &mut Window) {
+    match area {
+        WindowControlArea::Min => window.minimize_window(),
+        WindowControlArea::Max => window.zoom_window(),
+        WindowControlArea::Close => window.remove_window(),
+        WindowControlArea::Drag => {}
     }
 }

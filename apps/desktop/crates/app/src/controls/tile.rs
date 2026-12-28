@@ -1,10 +1,14 @@
-use super::artwork::{Artwork, Shape};
+use super::{
+    artwork::{Artwork, Shape},
+    key_stop::focus_ring,
+};
 use crate::theme::{Palette, TypeScale};
 use gpui_kit::{
-    App, BoxShadow, ClickEvent, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString,
-    Window, div, point, prelude::*, px, relative, rgba,
+    App, ClickEvent, ElementId, FocusHandle, IntoElement, RenderOnce, Role, SharedString, Window,
+    div, prelude::*, px, relative, rgba,
 };
 
+const PICTURE_RADIUS: f32 = 6.0;
 const PROGRESS_REST: u32 = 0xffffff59;
 const PROGRESS_DONE: u32 = 0xffffffff;
 
@@ -76,30 +80,38 @@ impl Tile {
 }
 
 impl RenderOnce for Tile {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = self.palette;
+        let id = ElementId::Name(self.id.clone());
+        let focus = self.is_tab_stop.then(|| own_focus(id.clone(), window, cx));
+        let has_keyboard = focus.as_ref().map_or(self.is_focused, |focus| {
+            focus.is_focused(window) && window.last_input_was_keyboard()
+        });
+        let label = if self.caption.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{}, {}", self.name, self.caption).into()
+        };
         let picture = div()
             .relative()
             .child(self.artwork)
             .children(self.progress.map(progress_bar))
-            .when(self.is_focused, |picture| {
-                picture.child(focus_ring(6., palette))
+            .when(has_keyboard, |picture| {
+                picture.child(focus_ring(PICTURE_RADIUS, palette))
             });
 
         div()
-            .id(ElementId::Name(self.id.clone()))
+            .id(id)
             .role(Role::Button)
-            .aria_label(format!("{}, {}", self.name, self.caption))
+            .aria_label(label)
             .group(self.id)
             .w(px(self.width))
             .flex_none()
             .cursor_pointer()
             .on_click(self.on_click)
-            .when(self.is_tab_stop, |tile| {
-                tile.tab_index(0)
-                    .rounded(px(6.))
-                    .focus_visible(|tile| tile.bg(palette.ground).shadow(outline(palette)))
-            })
+            .when_some(focus, |tile, focus| tile.track_focus(&focus))
+            // In a wall the wall itself has the focus.
+            .when(self.is_focused, |tile| tile.aria_active_descendant())
             .child(picture)
             .child(
                 div()
@@ -118,27 +130,9 @@ impl RenderOnce for Tile {
     }
 }
 
-/// Where the keyboard is: a line two pixels away from something with this corner radius.
-pub fn focus_ring(radius: f32, palette: Palette) -> impl IntoElement {
-    div()
-        .absolute()
-        .inset(px(-4.))
-        .rounded(px(radius + 4.0))
-        .border_2()
-        .border_color(palette.ink)
-}
-
-/// The same line for something whose focus only GPUI knows of: a shadow is all it can add then.
-/// The ground on top of the ink leaves its edge.
-fn outline(palette: Palette) -> Vec<BoxShadow> {
-    let layer = |colour: Rgba, spread: f32| BoxShadow {
-        color: colour.into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(spread),
-        inset: false,
-    };
-    vec![layer(palette.ink, 6.), layer(palette.ground, 4.)]
+fn own_focus(id: ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
+    let focus = window.use_keyed_state(id, cx, |_, cx| cx.focus_handle().tab_stop(true));
+    focus.read(cx).clone()
 }
 
 fn progress_bar(progress: f32) -> impl IntoElement {

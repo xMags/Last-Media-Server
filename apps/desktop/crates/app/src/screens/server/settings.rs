@@ -4,12 +4,10 @@ use super::{
     failed_load, middle_column, page_heading, section_heading,
     text_setting::{Entered, TextSetting},
     this_pc::ThisPc,
-    tmdb_dialog::TmdbDialog,
+    tmdb_key::{AskToRemoveKey, TmdbKeySetting},
 };
 use crate::{
-    controls::{
-        Chosen, Menu, Toggle, button, remove_button, setting, setting_box, setting_value, switch,
-    },
+    controls::{Chosen, Menu, Toggle, setting, setting_box, setting_value, switch},
     screens::{
         ScreenEvent, Sources,
         personal::{password_row, sign_out_row, theme_row, version_row},
@@ -19,9 +17,9 @@ use crate::{
 };
 use gpui_kit::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, IntoElement, Render,
-    Subscription, Task, Window, div, prelude::*, px,
+    Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
-use lms_api::{Client, SettingChange, Settings, TmdbKey, WayIn};
+use lms_api::{Client, SettingChange, Settings, WayIn};
 use lms_library::COUNTRIES;
 
 const WHOLE_WORLD: &str = "The whole world";
@@ -40,6 +38,7 @@ pub struct SettingsPage {
     server_name: Entity<TextSetting>,
     rescan_menu: Entity<Menu>,
     country_menu: Entity<Menu>,
+    tmdb_key: Entity<TmdbKeySetting>,
     this_pc: Option<Entity<ThisPc>>,
     server_version: Option<String>,
     _asking: Task<()>,
@@ -54,12 +53,13 @@ impl SettingsPage {
     pub fn new(sources: Sources, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = sources.owned.settings.clone();
         settings.update(cx, Remote::refresh);
-        let server_name = cx.new(|cx| TextSetting::new("", false, window, cx));
+        let server_name = cx.new(|cx| TextSetting::new("Server name", "", false, window, cx));
         let rescans = RESCANS.map(|(_, name)| name);
-        let rescan_menu = cx.new(|cx| Menu::new("Full scan", rescans, 0, cx));
+        let rescan_menu = cx.new(|cx| Menu::new("Full scan", rescans, 0, cx).in_form());
         let countries = COUNTRIES.iter().map(|(_, name)| *name);
         let countries: Vec<_> = std::iter::once(WHOLE_WORLD).chain(countries).collect();
-        let country_menu = cx.new(|cx| Menu::new("Music charts from", countries, 0, cx));
+        let country_menu = cx.new(|cx| Menu::new("Music charts from", countries, 0, cx).in_form());
+        let tmdb_key = cx.new(|cx| TmdbKeySetting::new(settings.clone(), window, cx));
         let is_server_here = sources.session.read(cx).is_server_here();
         let this_pc = is_server_here.then(|| {
             let session = sources.session.clone();
@@ -71,6 +71,13 @@ impl SettingsPage {
                 this.show_name(window, cx);
                 cx.notify();
             }),
+            cx.subscribe_in(
+                &tmdb_key,
+                window,
+                |this, _, _: &AskToRemoveKey, window, cx| {
+                    this.ask_to_remove_tmdb_key(window, cx);
+                },
+            ),
             cx.observe(&sources.preferences, |_, _, cx| cx.notify()),
             cx.observe(&sources.updates, |_, _, cx| cx.notify()),
             cx.subscribe_in(
@@ -111,6 +118,7 @@ impl SettingsPage {
             server_name,
             rescan_menu,
             country_menu,
+            tmdb_key,
             this_pc,
             server_version: None,
             dialog: DialogSlot::new(focus.clone()),
@@ -174,13 +182,6 @@ impl SettingsPage {
             .show(dialog, |page| &mut page.dialog, window, cx);
     }
 
-    fn enter_tmdb_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let sources = self.sources.clone();
-        let dialog = cx.new(|cx| TmdbDialog::new(sources, window, cx));
-        self.dialog
-            .show(dialog, |page| &mut page.dialog, window, cx);
-    }
-
     fn ask_to_remove_tmdb_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.sources.owned.settings.clone();
         let title = "Remove the TMDB key?";
@@ -193,7 +194,7 @@ impl SettingsPage {
             .show(dialog, |page| &mut page.dialog, window, cx);
     }
 
-    fn server_rows(&self, settings: &Settings, cx: &mut Context<Self>) -> Vec<Div> {
+    fn server_rows(&self, settings: &Settings, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let palette = Palette::of(cx);
         let watch = self.setting_switch(
             "Notice new files straight away",
@@ -228,7 +229,7 @@ impl SettingsPage {
                 self.rescan_menu.clone(),
             ),
             setting("Music charts from", "", palette, self.country_menu.clone()),
-            self.tmdb_row(settings.tmdb_key, cx),
+            div().id("tmdb-key").child(self.tmdb_key.clone()),
             self.proxy_row(settings, cx),
         ];
         let port = settings.port.to_string();
@@ -261,7 +262,7 @@ impl SettingsPage {
         switch(name, is_on, Palette::of(cx), turn).disabled(is_saving)
     }
 
-    fn proxy_row(&self, settings: &Settings, cx: &Context<Self>) -> Div {
+    fn proxy_row(&self, settings: &Settings, cx: &Context<Self>) -> Stateful<Div> {
         let name = "Behind a proxy at home";
         // Choosing the owner's own proxy as the way in already says so.
         let is_certain = settings.outside_mode == WayIn::Proxy;
@@ -274,37 +275,7 @@ impl SettingsPage {
         setting(name, hint, Palette::of(cx), control)
     }
 
-    fn tmdb_row(&self, key: TmdbKey, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
-        let enter = cx.listener(|this, _: &ClickEvent, window, cx| {
-            this.enter_tmdb_key(window, cx);
-        });
-        let remove = cx.listener(|this, _: &ClickEvent, window, cx| {
-            this.ask_to_remove_tmdb_key(window, cx);
-        });
-        let has_key = key != TmdbKey::None;
-        let label = if has_key { "Replace" } else { "Add key" };
-        let about = match key {
-            TmdbKey::Refused => "TMDB no longer accepts the saved key.",
-            _ => "Optional. Adds search by actor and director.",
-        };
-        let state = match key {
-            TmdbKey::None => None,
-            TmdbKey::Working => Some(setting_value("Working", palette)),
-            TmdbKey::Refused => Some(setting_value("Refused", palette).text_color(palette.red)),
-        };
-        let remove = has_key.then(|| remove_button("Remove the key", palette, remove));
-        let control = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .children(state.map(|state| state.pr(px(4.))))
-            .child(button(label, palette, enter))
-            .children(remove);
-        setting("TMDB key", about, palette, control)
-    }
-
-    fn own_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    fn own_rows(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let palette = Palette::of(cx);
         let change_password = cx.listener(|this, _: &ClickEvent, window, cx| {
             this.change_password(window, cx);
@@ -334,7 +305,7 @@ impl Render for SettingsPage {
         });
         middle_column(window)
             .track_focus(&self.focus)
-            .child(page_heading("Settings", None::<Div>).pb(px(8.)))
+            .child(page_heading("Settings", None::<Div>).mb(px(14.)))
             .children(server)
             .children(this_pc)
             .child(section_heading("You and this app"))

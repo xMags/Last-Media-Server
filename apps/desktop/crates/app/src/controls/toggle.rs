@@ -1,15 +1,21 @@
+use super::key_stop::key_stop;
 use crate::{icons::Icon, theme::Palette};
 use gpui_kit::{
-    App, Div, ElementId, IntoElement, RenderOnce, Role, SharedString, Stateful, Toggled, Window,
-    div, prelude::*, px, svg,
+    App, Div, ElementId, IntoElement, RenderOnce, Role, SharedString, Toggled, Window,
+    base::A11yDisabledExt, div, prelude::*, px, svg,
 };
+use std::time::{Duration, Instant};
 
 type OnToggle = Box<dyn Fn(bool, &mut Window, &mut App)>;
 
 const SWITCH_WIDTH: f32 = 38.0;
 const SWITCH_HEIGHT: f32 = 20.0;
-const SWITCH_HANDLE: f32 = 14.0;
+const SWITCH_HANDLE: f32 = 12.0;
+/// Between the handle and the end of its track, which includes the track's line.
+const SWITCH_INSET: f32 = 4.0;
+const SWITCH_TIME: Duration = Duration::from_millis(120);
 const CHECKBOX_SIZE: f32 = 18.0;
+const CHECKBOX_RADIUS: f32 = 4.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -73,15 +79,17 @@ impl Toggle {
         self
     }
 
-    fn mark(&self) -> Div {
+    fn mark(&self, window: &mut Window, cx: &mut App) -> Div {
         match self.look {
-            Look::Switch => self.switch_mark(),
+            Look::Switch => self.switch_mark(handle_place(&self.id, self.is_on, window, cx)),
             Look::Checkbox => self.checkbox_mark(),
         }
     }
 
-    fn switch_mark(&self) -> Div {
+    /// `place` is where the handle is, from 0 for off to 1 for on.
+    fn switch_mark(&self, place: f32) -> Div {
         let palette = self.palette;
+        let way = SWITCH_WIDTH - SWITCH_HANDLE - 2.0 * SWITCH_INSET;
         let (ground, handle) = if self.is_on {
             (palette.ink, palette.on_ink)
         } else {
@@ -90,10 +98,8 @@ impl Toggle {
         div()
             .w(px(SWITCH_WIDTH))
             .h(px(SWITCH_HEIGHT))
-            .px(px(2.))
-            .flex()
+            .relative()
             .flex_none()
-            .items_center()
             .rounded_full()
             .border_1()
             .border_color(if self.is_on {
@@ -102,11 +108,12 @@ impl Toggle {
                 palette.ink3
             })
             .bg(ground)
-            .when(self.is_on, |track| track.justify_end())
             .child(
                 div()
+                    .absolute()
+                    .top(px(SWITCH_INSET - 1.0))
+                    .left(px(SWITCH_INSET - 1.0 + way * place))
                     .size(px(SWITCH_HANDLE))
-                    .flex_none()
                     .rounded_full()
                     .bg(handle),
             )
@@ -124,7 +131,7 @@ impl Toggle {
             .flex_none()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(CHECKBOX_RADIUS))
             .border_1()
             .map(|mark| {
                 if self.is_on {
@@ -137,8 +144,8 @@ impl Toggle {
 }
 
 impl RenderOnce for Toggle {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let mark = self.mark();
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mark = self.mark(window, cx);
         let Self {
             id,
             label,
@@ -149,14 +156,13 @@ impl RenderOnce for Toggle {
             palette,
             on_toggle,
         } = self;
-        let role = match look {
-            Look::Switch => Role::Switch,
-            Look::Checkbox => Role::CheckBox,
+        let (role, radius) = match look {
+            Look::Switch => (Role::Switch, SWITCH_HEIGHT / 2.0),
+            Look::Checkbox => (Role::CheckBox, CHECKBOX_RADIUS),
         };
         let toggled = if is_on { Toggled::True } else { Toggled::False };
 
-        // The ring is around the mark and its room, so it doesn't move anything when it shows.
-        let toggle: Stateful<Div> = div()
+        let toggle = div()
             .id(id)
             .role(role)
             .aria_label(label.clone())
@@ -165,20 +171,44 @@ impl RenderOnce for Toggle {
             .flex_none()
             .items_center()
             .gap(px(8.))
-            .p(px(3.))
-            .m(px(-5.))
-            .rounded(px(7.))
-            .border_2()
-            .border_color(gpui_kit::transparent_black())
             .child(mark)
             .when(is_label_shown, |toggle| toggle.child(label));
         if is_disabled {
-            return toggle.opacity(0.5);
+            return toggle.opacity(0.5).a11y_disabled(true).into_any_element();
         }
-        toggle
-            .tab_index(0)
+        let toggle = toggle
             .cursor_pointer()
-            .focus_visible(|toggle| toggle.border_color(palette.ink))
-            .on_click(move |_, window, cx| on_toggle(!is_on, window, cx))
+            .on_click(move |_, window, cx| on_toggle(!is_on, window, cx));
+        key_stop(toggle, radius, palette).into_any_element()
     }
+}
+
+/// How a switch stands, and since when it goes there.
+struct SwitchMotion {
+    is_on: bool,
+    began: Option<Instant>,
+}
+
+/// Where the handle of a switch is, from 0 to 1. It moves only after the switch was turned.
+fn handle_place(id: &ElementId, is_on: bool, window: &mut Window, cx: &mut App) -> f32 {
+    let motion = window.use_keyed_state(id.clone(), cx, |_, _| SwitchMotion { is_on, began: None });
+    let began = motion.update(cx, |motion, _| {
+        if motion.is_on != is_on {
+            *motion = SwitchMotion {
+                is_on,
+                began: Some(Instant::now()),
+            };
+        }
+        motion.began
+    });
+    let end = if is_on { 1.0 } else { 0.0 };
+    let gone = began.map_or(1.0, |began| {
+        began.elapsed().as_secs_f32() / SWITCH_TIME.as_secs_f32()
+    });
+    if gone >= 1.0 || cx.reduce_motion() {
+        return end;
+    }
+    window.request_animation_frame();
+    let start = 1.0 - end;
+    start + (end - start) * gone
 }

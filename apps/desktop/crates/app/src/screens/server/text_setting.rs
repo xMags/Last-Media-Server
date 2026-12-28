@@ -1,4 +1,7 @@
-use crate::{controls::field_box, theme::Palette};
+use crate::{
+    controls::{CONTROL_WIDTH, field_box},
+    theme::Palette,
+};
 use gpui_kit::{
     Context, Entity, EventEmitter, IntoElement, Render, SharedString, Subscription, Window,
     base::input::{InputEvent, InputState},
@@ -7,13 +10,13 @@ use gpui_kit::{
     px,
 };
 
-const WIDTH: f32 = 300.0;
-
 /// A text that was changed, and left or confirmed with Enter.
 pub struct Entered(pub String);
 
 /// The field of a setting that is saved on its own.
 pub struct TextSetting {
+    /// Its name, which the page shows beside it.
+    label: &'static str,
     input: Entity<InputState>,
     /// What the server has.
     saved: SharedString,
@@ -26,6 +29,7 @@ impl EventEmitter<Entered> for TextSetting {}
 
 impl TextSetting {
     pub fn new(
+        label: &'static str,
         hint: impl Into<SharedString>,
         can_be_empty: bool,
         window: &mut Window,
@@ -39,6 +43,7 @@ impl TextSetting {
             }
         });
         Self {
+            label,
             input,
             saved: SharedString::default(),
             can_be_empty,
@@ -77,7 +82,7 @@ impl Render for TextSetting {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         div()
-            .w(px(WIDTH))
-            .child(field_box(&self.input, palette, window, cx))
+            .w(px(CONTROL_WIDTH))
+            .child(field_box(self.label, &self.input, palette, window, cx))
     }
 }

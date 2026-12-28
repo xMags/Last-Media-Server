@@ -1,17 +1,15 @@
 //! The settings that belong to the person at this PC, whoever runs the server.
 
 use crate::{
-    controls::{ChoiceBar, button, setting, setting_value},
+    controls::{CONTROL_WIDTH, ChoiceBar, button, setting, setting_value},
     preferences::Preferences,
     state::{Session, UpdateStep, Updates},
     theme::{Palette, ThemeChoice},
 };
-use gpui_kit::{App, ClickEvent, Div, Entity, Window, div, prelude::*, px};
+use gpui_kit::{App, ClickEvent, Div, Entity, Stateful, Window, div, prelude::*, px};
 use lms_api::APP_VERSION;
 
-const CHOICE_WIDTH: f32 = 280.0;
-
-pub fn theme_row(preferences: &Entity<Preferences>, palette: Palette, cx: &App) -> Div {
+pub fn theme_row(preferences: &Entity<Preferences>, palette: Palette, cx: &App) -> Stateful<Div> {
     let current = preferences.read(cx).get().theme;
     let mut choices = ThemeChoice::ALL.into_iter();
     let chosen = choices.position(|choice| choice == current).unwrap_or(0);
@@ -22,21 +20,21 @@ pub fn theme_row(preferences: &Entity<Preferences>, palette: Palette, cx: &App) 
         });
     };
     let names = ThemeChoice::ALL.map(ThemeChoice::label);
-    let bar = ChoiceBar::new("theme", names, chosen, palette, choose);
-    let control = div().w(px(CHOICE_WIDTH)).child(bar);
+    let bar = ChoiceBar::new("Theme", names, chosen, palette, choose);
+    let control = div().w(px(CONTROL_WIDTH)).child(bar);
     setting("Theme", "On this PC only", palette, control)
 }
 
 pub fn password_row(
     palette: Palette,
     change: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
+) -> Stateful<Div> {
     let control = button("Change password", palette, change);
     setting("Password", "", palette, control)
 }
 
 /// The version of the app, and the way to a newer one that was put off.
-pub fn version_row(updates: &Entity<Updates>, palette: Palette, cx: &App) -> Div {
+pub fn version_row(updates: &Entity<Updates>, palette: Palette, cx: &App) -> Stateful<Div> {
     let waiting = updates.read(cx).waiting();
     let hint = waiting.map(|(version, _)| format!("Version {version} is ready"));
     let install = waiting.map(|(_, step)| {
@@ -56,7 +54,7 @@ pub fn version_row(updates: &Entity<Updates>, palette: Palette, cx: &App) -> Div
     setting("App version", hint.unwrap_or_default(), palette, control)
 }
 
-pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> Div {
+pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> Stateful<Div> {
     let account = session.read(cx).account();
     let name = account.map(|account| account.me.name.clone());
     let session = session.clone();

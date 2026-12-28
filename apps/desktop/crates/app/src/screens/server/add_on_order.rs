@@ -1,6 +1,7 @@
 //! The handle an add-on is moved with in the list. Add-ons are asked from top to bottom.
 
 use crate::{
+    controls::key_stop,
     icons::Icon,
     theme::{Palette, TypeScale},
 };
@@ -9,6 +10,8 @@ use gpui_kit::{
     px, svg,
 };
 use lms_api::ServiceKind;
+
+const GRIP_RADIUS: f32 = 6.0;
 
 /// An add-on on its way to another place. It stays among those of its kind.
 #[derive(Clone)]
@@ -63,22 +66,18 @@ pub fn grip(
         cx.stop_propagation();
         on_step(step, window, cx);
     };
-    div()
+    let grip = div()
         .id("grip")
         .role(Role::Button)
         .aria_label(label)
-        .tab_index(0)
         .size(px(28.))
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(6.))
-        .border_2()
-        .border_color(gpui_kit::transparent_black())
+        .rounded(px(GRIP_RADIUS))
         .cursor_grab()
         .hover(|grip| grip.bg(palette.up2))
-        .focus_visible(|grip| grip.border_color(palette.ink))
         .on_key_down(on_key)
         .on_drag(add_on, |add_on, _, _, cx| cx.new(|_| add_on.clone()))
         .child(
@@ -86,7 +85,8 @@ pub fn grip(
                 .path(Icon::Grip.path())
                 .size(px(16.))
                 .text_color(palette.ink3),
-        )
+        );
+    key_stop(grip, GRIP_RADIUS, palette)
 }
 
 /// The ids of a list after one of them moved, or `None` when nothing changes.
