@@ -1,6 +1,6 @@
 use super::{
-    DialogSlot, dialogs::ConfirmDialog, failed_load, hint, outside_steps::Steps, page_heading,
-    section_heading,
+    DialogSlot, dialogs::ConfirmDialog, failed_load, hint, middle_column, outside_steps::Steps,
+    page_heading, section_heading,
 };
 use crate::{
     controls::{button, copy_field, link, main_button, setting_box},
@@ -18,8 +18,6 @@ use gpui_kit::{
 };
 use lms_api::{CheckResult, Client, Error, Outside, OutsideCheck, TunnelState, WayIn};
 use lms_library::outside::domain_of;
-
-const WIDTH: f32 = 760.0;
 
 const WAYS: [(WayIn, &str, &str); 3] = [
     (
@@ -75,14 +73,6 @@ impl OutsidePage {
                 _ => {}
             }),
         ];
-        // A tunnel is only watched while someone looks at it.
-        cx.on_release(|this, cx| {
-            this.sources
-                .owned
-                .outside
-                .update(cx, |outside, _| outside.rest());
-        })
-        .detach();
         let focus = cx.focus_handle();
         let mut page = Self {
             steps: Steps::new(window, cx),
@@ -381,12 +371,11 @@ impl OutsidePage {
 }
 
 impl Render for OutsidePage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let source = self.sources.owned.outside.clone();
         let outside = source.read(cx).value().cloned();
-        let page = div()
-            .max_w(px(WIDTH))
+        let page = middle_column(window)
             .track_focus(&self.focus)
             .child(page_heading("Outside access", None::<Div>))
             .child(

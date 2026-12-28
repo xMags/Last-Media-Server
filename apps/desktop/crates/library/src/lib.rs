@@ -13,6 +13,7 @@ mod naming;
 pub mod outside;
 mod scans;
 mod search;
+mod server_status;
 mod sort;
 mod titles;
 pub mod words;
@@ -26,5 +27,8 @@ pub use links::{album_link, episode_link, film_link};
 pub use naming::{FileToName, KnownTitle, TitleSearch, episode_number};
 pub use scans::{scan_line, scan_state};
 pub use search::SearchText;
+pub use server_status::{
+    ServerStatus, Tone, add_ons_status, libraries_status, outside_status, people_status,
+};
 pub use sort::Sort;
 pub use titles::{Shelf, Shelves, Title, more_in_genre};

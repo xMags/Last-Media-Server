@@ -124,6 +124,43 @@ export const KeyIcon = () => (
   </Outline>
 )
 
+export const LibrariesIcon = () => (
+  <Outline size={18}>
+    <path d="M4 4V20M9 4V20M14 4.8L18.5 19.6" />
+  </Outline>
+)
+
+export const PeopleIcon = () => (
+  <Outline size={18}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 19.5C2.5 16 5.3 13.8 9 13.8S15.5 16 15.5 19.5M15.5 4.8A3.5 3.5 0 0 1 15.5 11.2M18 14.4C20.2 15.2 21.5 17 21.5 19.5" />
+  </Outline>
+)
+
+export const AddonsIcon = () => (
+  <Outline size={18}>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    <path d="M17 3.5V10.5M13.5 7H20.5" />
+  </Outline>
+)
+
+export const GlobeIcon = () => (
+  <Outline size={18}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12H20.5M12 3.5C14.6 6 15.8 9 15.8 12S14.6 18 12 20.5C9.4 18 8.2 15 8.2 12S9.4 6 12 3.5Z" />
+  </Outline>
+)
+
+export const SettingsIcon = () => (
+  <Outline size={18}>
+    <path d="M4 7H13M19 7H20M4 17H5M11 17H20" />
+    <circle cx="16" cy="7" r="3" />
+    <circle cx="8" cy="17" r="3" />
+  </Outline>
+)
+
 export const GripIcon = () => (
   <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
     <circle cx="2.5" cy="3" r="1.3" />

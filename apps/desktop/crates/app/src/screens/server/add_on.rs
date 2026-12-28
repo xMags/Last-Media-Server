@@ -3,7 +3,7 @@ use super::{
     add_on_dialog::AddOnDialog,
     add_ons::{offers, status},
     dialogs::ConfirmDialog,
-    hint, section_heading,
+    hint, middle_column, section_heading,
     text_setting::{Entered, TextSetting},
 };
 use crate::{
@@ -19,7 +19,6 @@ use gpui_kit::{
 use lms_api::{AddonFacts, Client, Error, Service, ServiceChange, ServiceKind};
 use lms_library::{dates, words};
 
-const WIDTH: f32 = 760.0;
 /// What a music add-on can do that comes with rows of its own.
 const ROW_ABILITIES: [&str; 4] = ["home", "moods", "podcasts", "stations"];
 const TYPES: [(&str, &str); 4] = [
@@ -278,11 +277,10 @@ impl AddOnPage {
 }
 
 impl Render for AddOnPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
-        let page = div()
-            .max_w(px(WIDTH))
+        let page = middle_column(window)
             .track_focus(&self.focus)
             .child(back_link("Add-ons", palette, back))
             .children(self.dialog.view());

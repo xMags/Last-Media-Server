@@ -1,7 +1,7 @@
 use super::{
     DialogSlot, PasswordDialog,
     dialogs::ConfirmDialog,
-    failed_load, page_heading, section_heading,
+    failed_load, middle_column, page_heading, section_heading,
     text_setting::{Entered, TextSetting},
     this_pc::ThisPc,
     tmdb_dialog::TmdbDialog,
@@ -24,7 +24,6 @@ use gpui_kit::{
 use lms_api::{Client, SettingChange, Settings, TmdbKey, WayIn};
 use lms_library::COUNTRIES;
 
-const WIDTH: f32 = 760.0;
 const WHOLE_WORLD: &str = "The whole world";
 const RESCANS: [(u32, &str); 6] = [
     (1, "Every hour"),
@@ -320,7 +319,7 @@ impl SettingsPage {
 }
 
 impl Render for SettingsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let source = self.sources.owned.settings.clone();
         let settings = source.read(cx).value().cloned();
@@ -333,8 +332,7 @@ impl Render for SettingsPage {
                 .child(section_heading("The server on this PC"))
                 .child(this_pc)
         });
-        div()
-            .max_w(px(WIDTH))
+        middle_column(window)
             .track_focus(&self.focus)
             .child(page_heading("Settings", None::<Div>).pb(px(8.)))
             .children(server)

@@ -29,21 +29,27 @@ pub use password_dialog::PasswordDialog;
 use super::{ScreenEvent, browse::Sources, page_frame::page_frame};
 use crate::{
     controls::{Scroller, button},
+    icons::Icon,
     state::Remote,
     theme::{Layout, Palette, TypeScale},
 };
 use add_ons::AddOnsPage;
 use gpui_kit::{
     AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, IntoElement, Render,
-    Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
+    Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px, svg,
 };
 use libraries::LibrariesPage;
+use lms_library::{
+    ServerStatus, Tone, add_ons_status, libraries_status, outside_status, people_status,
+};
 use outside::OutsidePage;
 use people::PeoplePage;
 use settings::SettingsPage;
 
 const LIST_WIDTH: f32 = 184.0;
 const LIST_GAP: f32 = 40.0;
+/// How wide a page without tables gets.
+const COLUMN_WIDTH: f32 = 760.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
@@ -72,22 +78,34 @@ impl Section {
             Self::Settings => "Settings",
         }
     }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Libraries => Icon::Libraries,
+            Self::People => Icon::People,
+            Self::AddOns => Icon::AddOns,
+            Self::Outside => Icon::Globe,
+            Self::Settings => Icon::Settings,
+        }
+    }
 }
 
 /// A list of sections, and beside it the one that is open. A section exists only while it is
-/// shown, and asks the server anew each time it is opened.
+/// shown, and asks the server anew each time it is opened. The list says how each one stands.
 pub struct ServerScreen {
     sources: Sources,
     section: Section,
     page: AnyView,
     scroller: Scroller,
     _page: Subscription,
+    _statuses: Vec<Subscription>,
 }
 
 impl EventEmitter<ScreenEvent> for ServerScreen {}
 
 impl ServerScreen {
     pub fn new(sources: Sources, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let statuses = Self::watch_statuses(&sources, cx);
         let section = Section::Libraries;
         let (page, on_page) = Self::open(section, &sources, window, cx);
         Self {
@@ -96,6 +114,51 @@ impl ServerScreen {
             page,
             scroller: Scroller::new(ScrollHandle::new()),
             _page: on_page,
+            _statuses: statuses,
+        }
+    }
+
+    /// Asks for what the list tells about the sections, and keeps it up to date.
+    fn watch_statuses(sources: &Sources, cx: &mut Context<Self>) -> Vec<Subscription> {
+        let owned = &sources.owned;
+        owned.libraries.update(cx, Remote::refresh);
+        owned.people.update(cx, Remote::refresh);
+        owned.apps.update(cx, Remote::refresh);
+        owned.services.update(cx, Remote::refresh);
+        owned.outside.update(cx, Remote::refresh);
+
+        // A tunnel is only watched while someone can see how it does.
+        cx.on_release(|this, cx| {
+            let outside = &this.sources.owned.outside;
+            outside.update(cx, |outside, _| outside.rest());
+        })
+        .detach();
+        vec![
+            cx.observe(&owned.libraries, |_, _, cx| cx.notify()),
+            cx.observe(&sources.unnamed, |_, _, cx| cx.notify()),
+            cx.observe(&owned.people, |_, _, cx| cx.notify()),
+            cx.observe(&owned.apps, |_, _, cx| cx.notify()),
+            cx.observe(&owned.services, |_, _, cx| cx.notify()),
+            cx.observe(&owned.outside, |_, _, cx| cx.notify()),
+        ]
+    }
+
+    /// Nothing until the server has answered.
+    fn status(&self, section: Section, cx: &App) -> Option<ServerStatus> {
+        let owned = &self.sources.owned;
+        match section {
+            Section::Libraries => {
+                let unnamed_files = self.sources.unnamed.read(cx).all().len();
+                let libraries = owned.libraries.read(cx).value()?;
+                Some(libraries_status(libraries, unnamed_files))
+            }
+            Section::People => {
+                let people = owned.people.read(cx).value()?;
+                Some(people_status(people, owned.apps.read(cx).value()?))
+            }
+            Section::AddOns => Some(add_ons_status(owned.services.read(cx).value()?)),
+            Section::Outside => Some(outside_status(owned.outside.read(cx).value()?)),
+            Section::Settings => None,
         }
     }
 
@@ -148,21 +211,33 @@ impl ServerScreen {
         (page.into(), on_page)
     }
 
-    fn section_row(&self, section: Section, palette: Palette, cx: &Context<Self>) -> Stateful<Div> {
+    fn section_row(
+        &self,
+        section: Section,
+        is_narrow: bool,
+        palette: Palette,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let is_open = section == self.section;
+        let status = self.status(section, cx).filter(|_| !is_narrow);
+        let label = match &status {
+            Some(status) => format!("{}, {}", section.name(), status.text),
+            None => section.name().to_owned(),
+        };
         let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.go_to(section, window, cx);
         });
         div()
             .id(section.name())
             .role(Role::Tab)
-            .aria_label(section.name())
+            .aria_label(label)
             .tab_index(0)
-            .h(px(34.))
+            .h(px(if is_narrow { 34. } else { 50. }))
             .px(px(10.))
             .flex()
             .flex_none()
             .items_center()
+            .gap(px(12.))
             .rounded(px(6.))
             .border_2()
             .border_color(gpui_kit::transparent_black())
@@ -172,13 +247,30 @@ impl ServerScreen {
             .on_click(open)
             .map(|row| {
                 if is_open {
-                    row.bg(palette.up2).font_weight(FontWeight::SEMIBOLD)
+                    row.bg(palette.up2)
                 } else {
                     row.text_color(palette.ink2)
                         .hover(|row| row.text_color(palette.ink))
                 }
             })
-            .child(section.name())
+            .children((!is_narrow).then(|| {
+                let ink = if is_open { palette.ink } else { palette.ink3 };
+                svg()
+                    .path(section.icon().path())
+                    .size(px(18.))
+                    .flex_none()
+                    .text_color(ink)
+            }))
+            .child(
+                div()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .when(is_open, |name| name.font_weight(FontWeight::SEMIBOLD))
+                            .child(section.name()),
+                    )
+                    .children(status.map(|status| status_line(status, palette))),
+            )
     }
 }
 
@@ -186,7 +278,8 @@ impl Render for ServerScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let layout = Layout::new(window.viewport_size().width);
-        let rows = Section::ALL.map(|section| self.section_row(section, palette, cx));
+        let rows =
+            Section::ALL.map(|section| self.section_row(section, layout.is_narrow, palette, cx));
         // The names line up with the page, their rows reach a little past it.
         let list = div().flex().flex_none().mx(px(-12.)).children(rows);
         let list = if layout.is_narrow {
@@ -218,6 +311,35 @@ impl Render for ServerScreen {
                     .child(page_frame(&self.scroller, palette, cx).child(page).finish()),
             )
     }
+}
+
+fn status_line(status: ServerStatus, palette: Palette) -> Div {
+    let ink = match status.tone {
+        Tone::Plain => palette.ink3,
+        Tone::Waiting => palette.warn,
+        Tone::Failing => palette.red,
+    };
+    div()
+        .truncate()
+        .text_caption()
+        .text_color(ink)
+        .child(status.text)
+}
+
+/// Holds a page that doesn't need the whole width. It lies in the middle of the window, or as
+/// near to it as the list of sections lets it.
+fn middle_column(window: &Window) -> Div {
+    let window_width = window.viewport_size().width;
+    let layout = Layout::new(window_width);
+    let page_start = if layout.is_narrow {
+        layout.side
+    } else {
+        layout.side + LIST_WIDTH + LIST_GAP
+    };
+    let middle_start = (window_width - px(COLUMN_WIDTH)) / 2.;
+    div()
+        .ml((middle_start - px(page_start)).max(px(0.)))
+        .max_w(px(COLUMN_WIDTH))
 }
 
 /// The name of a page, with what can be done there at the right.

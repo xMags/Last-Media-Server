@@ -7,6 +7,7 @@ import { holds, shortPath, takenBy, withFolder } from '../src/library/folders'
 import { domainHere, domainOf, pausedLine, proxyTarget, recordName } from '../src/library/outside'
 import { accessAfter, accessLine, signInState } from '../src/library/people'
 import { scanLine, scanState } from '../src/library/scans'
+import { addonsStatus, librariesStatus, outsideStatus, peopleStatus } from '../src/library/serverStatus'
 import { holdings } from '../src/library/words'
 
 describe('folders of a library', () => {
@@ -159,5 +160,53 @@ describe('outside access', () => {
     const proxied = { saved: { tunnel: '', proxy: 'https://media.example.com' } }
     expect(pausedLine(view(proxied), 'proxy')).toBe('Paused, media.example.com')
     expect(pausedLine(view({ ...proxied, mode: 'proxy' }), 'proxy')).toBeNull()
+  })
+})
+
+describe('the list of the Server pages', () => {
+  const library = { scan: null, lastScanError: null, titles: 1200 }
+  const text = (answer: { text: string; tone: string }) => `${answer.text}, ${answer.tone}`
+
+  it('says what matters most about the libraries', () => {
+    const failed = { ...library, lastScanError: 'Folder not found' }
+    expect(text(librariesStatus([], 0))).toBe('None yet, plain')
+    expect(text(librariesStatus([library], 0))).toBe('1,200 titles, plain')
+    expect(text(librariesStatus([library], 2))).toBe('2 files need a name, waiting')
+    expect(text(librariesStatus([library, failed], 2))).toBe('Last scan failed, failing')
+    expect(text(librariesStatus([{ ...failed, scan: 'queued' }], 2))).toBe('Scanning, plain')
+  })
+
+  it('counts people, apps and the add-ons in use', () => {
+    const working = { enabled: true, status: 'online' } as const
+    const failing = { enabled: true, status: 'error' } as const
+    // One that is off may still carry its last failure.
+    const off = { enabled: false, status: 'error' } as const
+    expect(peopleStatus(1, 0).text).toBe('1 person')
+    expect(peopleStatus(3, 5).text).toBe('3 people · 5 apps')
+    expect(text(addonsStatus([]))).toBe('None yet, plain')
+    expect(text(addonsStatus([off]))).toBe('All off, plain')
+    expect(text(addonsStatus([working, off]))).toBe('1 on, plain')
+    expect(text(addonsStatus([working, failing]))).toBe('1 not responding, failing')
+  })
+
+  it('says how the server is reached', () => {
+    const url = 'https://media.example.com'
+    const status = (mode: OutsideView['mode'], state: OutsideView['tunnel']['state'], outsideUrl: string) =>
+      outsideStatus({
+        mode,
+        outsideUrl,
+        saved: { tunnel: '', proxy: '' },
+        tunnel: { state, error: null, since: null, tokenSet: state !== 'off', tunnelId: null },
+        port: 4810,
+      }).text
+    expect(status('off', 'connected', url)).toBe('Home network only')
+    expect(status('tunnel', 'off', '')).toBe('Not set up yet')
+    expect(status('tunnel', 'connected', '')).toBe('Not set up yet')
+    expect(status('tunnel', 'starting', url)).toBe('Connecting')
+    expect(status('tunnel', 'retrying', url)).toBe('Not connected')
+    expect(status('tunnel', 'failed', url)).toBe("Can't start")
+    expect(status('tunnel', 'connected', url)).toBe('media.example.com')
+    // A tunnel that is kept but not in use says nothing.
+    expect(status('proxy', 'failed', url)).toBe('media.example.com')
   })
 })

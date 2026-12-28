@@ -44,7 +44,7 @@
 }
 
 .box.settings {
-  max-width: 760px;
+  max-width: var(--column);
 }
 
 .box-empty {

@@ -5,6 +5,16 @@
   padding: 12px var(--side) 48px 20px;
 }
 
+/*
+ * A page that doesn't need the whole width lies in the middle of the window, or as near to it as
+ * the list lets it. The list and the gap take 244px at the left and the padding 32px at the right,
+ * so the middle of the window is 106px left of the middle of this cell.
+ */
+.middle-column {
+  max-width: var(--column);
+  margin-left: max(0px, 50% - var(--column) / 2 - 106px);
+}
+
 .server-pages {
   position: sticky;
   top: calc(var(--page-top) + 12px);
@@ -17,10 +27,39 @@
 .server-pages a {
   display: flex;
   align-items: center;
-  height: 34px;
+  gap: 12px;
+  height: 50px;
   padding: 0 12px;
   border-radius: 6px;
   color: var(--ink2);
+}
+
+.server-pages svg {
+  flex: none;
+  color: var(--ink3);
+}
+
+.server-page-name {
+  min-width: 0;
+}
+
+.server-page-status {
+  display: block;
+  overflow: hidden;
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-page-status.warn {
+  color: var(--warn);
+}
+
+.server-page-status.problem {
+  color: var(--red);
 }
 
 .server-pages a:hover {
@@ -33,8 +72,19 @@
   font-weight: 600;
 }
 
+.server-pages a[aria-current='page'] svg {
+  color: var(--ink);
+}
+
 .account {
+  max-width: calc(860px + 2 * var(--side));
+  margin: 0 auto;
   padding: 28px var(--side) 48px;
+}
+
+/* As wide as the table of apps above them. */
+.account .box.settings {
+  max-width: none;
 }
 
 .account h1 {
@@ -227,7 +277,7 @@
 }
 
 .facts {
-  max-width: 760px;
+  max-width: var(--column);
   margin: 0;
 }
 
@@ -301,7 +351,7 @@
 .steps {
   display: grid;
   gap: 28px;
-  max-width: 760px;
+  max-width: var(--column);
   margin-top: 28px;
   padding-left: 24px;
 }
@@ -435,6 +485,16 @@
 
   .server-pages a {
     height: 44px;
+  }
+
+  /* All five names are to fit above the page. */
+  .server-pages svg,
+  .server-page-status {
+    display: none;
+  }
+
+  .middle-column {
+    margin: 0 auto;
   }
 
   .crumbs button {

@@ -79,6 +79,7 @@ impl Render for AccountScreen {
         ];
         let page = div()
             .max_w(px(WIDTH + 2.0 * layout.side))
+            .mx_auto()
             .px(px(layout.side))
             .pt(px(12.))
             .pb(px(48.))
