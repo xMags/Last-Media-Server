@@ -1,0 +1,66 @@
+[
+  {
+    "id": "Example000000001",
+    "name": "Films",
+    "kind": "movies",
+    "folders": [
+      "/media/films"
+    ],
+    "files": 1,
+    "bytes": 5000,
+    "titles": 1,
+    "unmatched": 0,
+    "overlaps": [],
+    "lastScanAt": "2026-06-01T12:00:00.000Z",
+    "lastScanError": null,
+    "scan": null
+  },
+  {
+    "id": "Example000000002",
+    "name": "Home videos",
+    "kind": "movies",
+    "folders": [
+      "/media/home"
+    ],
+    "files": 1,
+    "bytes": 700,
+    "titles": 1,
+    "unmatched": 1,
+    "overlaps": [],
+    "lastScanAt": "2026-06-01T12:00:00.000Z",
+    "lastScanError": null,
+    "scan": null
+  },
+  {
+    "id": "Example000000003",
+    "name": "Shows",
+    "kind": "shows",
+    "folders": [
+      "/media/tv"
+    ],
+    "files": 3,
+    "bytes": 3300,
+    "titles": 1,
+    "unmatched": 0,
+    "overlaps": [],
+    "lastScanAt": "2026-06-01T12:00:00.000Z",
+    "lastScanError": null,
+    "scan": null
+  },
+  {
+    "id": "Example000000004",
+    "name": "Music",
+    "kind": "music",
+    "folders": [
+      "/media/music"
+    ],
+    "files": 3,
+    "bytes": 6006,
+    "titles": 1,
+    "unmatched": 0,
+    "overlaps": [],
+    "lastScanAt": "2026-06-01T12:00:00.000Z",
+    "lastScanError": null,
+    "scan": null
+  }
+]

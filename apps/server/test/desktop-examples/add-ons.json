@@ -1,0 +1,73 @@
+[
+  {
+    "id": "Example000000001",
+    "kind": "addon",
+    "name": "Family Archive",
+    "address": "https://archive.test/manifest.json",
+    "hasToken": false,
+    "enabled": true,
+    "position": 0,
+    "hideCatalogs": false,
+    "relayed": false,
+    "logo": null,
+    "customLogo": false,
+    "addon": {
+      "version": "1.0.0",
+      "description": "Films from the family archive.",
+      "logo": null,
+      "types": [
+        "movie",
+        "series"
+      ],
+      "resources": [
+        "catalog",
+        "stream"
+      ],
+      "abilities": [],
+      "catalogs": [
+        {
+          "type": "movie",
+          "name": "New arrivals"
+        }
+      ],
+      "configurable": true
+    },
+    "status": "online",
+    "lastError": null,
+    "lastCheckAt": "2026-06-01T12:00:00.000Z",
+    "createdAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "Example000000002",
+    "kind": "provider",
+    "name": "Songbird",
+    "address": "https://songs.test/",
+    "hasToken": true,
+    "enabled": true,
+    "position": 0,
+    "hideCatalogs": false,
+    "relayed": false,
+    "logo": null,
+    "customLogo": false,
+    "addon": {
+      "version": "1.2.0",
+      "description": null,
+      "logo": null,
+      "types": [],
+      "resources": [],
+      "abilities": [
+        "match",
+        "prepare",
+        "stream",
+        "search",
+        "home"
+      ],
+      "catalogs": [],
+      "configurable": false
+    },
+    "status": "online",
+    "lastError": null,
+    "lastCheckAt": "2026-06-01T12:00:00.000Z",
+    "createdAt": "2026-06-01T12:00:00.000Z"
+  }
+]

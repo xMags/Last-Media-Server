@@ -1,0 +1,14 @@
+{
+  "serverName": "Last Media Server",
+  "outsideUrl": "",
+  "watchFolders": true,
+  "rescanHours": 6,
+  "metadataLanguage": "en",
+  "musicCountry": "",
+  "behindProxy": false,
+  "outsideMode": "off",
+  "tmdbKey": "none",
+  "port": 0,
+  "mediaRoot": "/media",
+  "runsIn": "docker"
+}

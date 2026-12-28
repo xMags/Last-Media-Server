@@ -69,6 +69,14 @@ pub enum Fresh<T> {
     New { answer: T, tag: Option<String> },
 }
 
+/// A request that changes something and says how in its body.
+#[derive(Clone, Copy)]
+pub(crate) enum Method {
+    Post,
+    Put,
+    Patch,
+}
+
 /// One server, and optionally the person signed in to it. Requests wait for their answer, so
 /// make them away from the interface thread. Copies share their connections.
 #[derive(Clone)]
@@ -222,7 +230,12 @@ impl Client {
         read_json(self.get(&format!("/api/library/{kind}/{id}"), None)?)
     }
 
-    fn change_file(&self, id: &str, change: &str, body: serde_json::Value) -> Result<(), Error> {
+    pub(crate) fn change_file(
+        &self,
+        id: &str,
+        change: &str,
+        body: serde_json::Value,
+    ) -> Result<(), Error> {
         check_id(id)?;
         self.post(&format!("/api/attention/{id}/{change}"), body)
             .map(drop)
@@ -244,7 +257,7 @@ impl Client {
         })
     }
 
-    fn get(&self, path: &str, tag: Option<&str>) -> Result<Response<Body>, Error> {
+    pub(crate) fn get(&self, path: &str, tag: Option<&str>) -> Result<Response<Body>, Error> {
         let mut request = self.agent.get(self.address.join(path));
         if let Some(cookie) = self.cookie() {
             request = request.header(header::COOKIE, cookie);
@@ -255,11 +268,35 @@ impl Client {
         accepted(request.call().map_err(connection_error)?)
     }
 
-    fn post(&self, path: &str, body: serde_json::Value) -> Result<Response<Body>, Error> {
-        let mut request = self
-            .agent
-            .post(self.address.join(path))
-            .header(header::CONTENT_TYPE, "application/json");
+    pub(crate) fn post(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> Result<Response<Body>, Error> {
+        self.change(Method::Post, path, body)
+    }
+
+    pub(crate) fn delete(&self, path: &str) -> Result<Response<Body>, Error> {
+        let mut request = self.agent.delete(self.address.join(path));
+        if let Some(cookie) = self.cookie() {
+            request = request.header(header::COOKIE, cookie);
+        }
+        accepted(request.call().map_err(connection_error)?)
+    }
+
+    pub(crate) fn change(
+        &self,
+        method: Method,
+        path: &str,
+        body: serde_json::Value,
+    ) -> Result<Response<Body>, Error> {
+        let address = self.address.join(path);
+        let request = match method {
+            Method::Post => self.agent.post(address),
+            Method::Put => self.agent.put(address),
+            Method::Patch => self.agent.patch(address),
+        };
+        let mut request = request.header(header::CONTENT_TYPE, "application/json");
         if let Some(cookie) = self.cookie() {
             request = request.header(header::COOKIE, cookie);
         }
@@ -283,8 +320,8 @@ impl Client {
 }
 
 /// Keeps anything but an id out of an address.
-fn check_id(id: &str) -> Result<(), Error> {
-    if id.chars().all(|c| c.is_ascii_alphanumeric()) {
+pub(crate) fn check_id(id: &str) -> Result<(), Error> {
+    if id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         Ok(())
     } else {
         Err(Error::Unreadable)
@@ -324,7 +361,7 @@ fn accepted(answer: Response<Body>) -> Result<Response<Body>, Error> {
     })
 }
 
-fn read_json<T: DeserializeOwned>(mut answer: Response<Body>) -> Result<T, Error> {
+pub(crate) fn read_json<T: DeserializeOwned>(mut answer: Response<Body>) -> Result<T, Error> {
     let bytes = answer
         .body_mut()
         .with_config()
@@ -375,7 +412,7 @@ fn user_agent(pc_name: &str) -> String {
     }
 }
 
-fn percent_encoded(text: impl Iterator<Item = u8>) -> String {
+pub(crate) fn percent_encoded(text: impl Iterator<Item = u8>) -> String {
     let mut encoded = String::new();
     for byte in text {
         if byte.is_ascii_alphanumeric() || b"-_.".contains(&byte) {

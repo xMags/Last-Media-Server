@@ -2,8 +2,10 @@
 //! the server changed something this app relies on.
 
 use lms_api::{
-    AlbumPage, Candidate, FilmPage, Health, Library, LibraryKind, Me, NextEpisode, ShowPage,
-    TitleKind, UnnamedFile, WatchingItem,
+    AlbumPage, Candidate, ConnectedApp, FilmPage, FolderPage, Health, Invite, KeyApp, Library,
+    LibraryDetails, LibraryKind, Me, MyAccount, NewKey, NextEpisode, Outside, Person, Service,
+    ServiceKind, ServicePage, ServiceStatus, Settings, ShowPage, TitleKind, TmdbKey, UnnamedFile,
+    WatchingItem, WayIn,
 };
 use serde::de::DeserializeOwned;
 use std::{fs, path::Path};
@@ -89,4 +91,64 @@ fn reads_the_pages() {
         album.discs[1].tracks[0].artist.as_deref(),
         Some("Ash Grove")
     );
+}
+
+#[test]
+fn reads_libraries_and_folders() {
+    let libraries: Vec<LibraryDetails> = example("libraries");
+    assert_eq!(libraries.len(), 4);
+    assert_eq!(libraries[0].kind, LibraryKind::Movies);
+    assert!(libraries[0].last_scan_at.is_some() && libraries[0].scan.is_none());
+    let page: FolderPage = example("folders");
+    let films = page.folders.iter().find(|folder| folder.name == "films");
+    assert_eq!(
+        films.unwrap().owners.library.as_ref().unwrap().name,
+        "Films"
+    );
+}
+
+#[test]
+fn reads_people_and_their_apps() {
+    let people: Vec<Person> = example("people");
+    let tomas = people.iter().find(|person| person.name == "Tomas").unwrap();
+    assert_eq!(tomas.library_ids.len(), 1);
+    assert!(!tomas.password_set && tomas.invite_expires_at.is_some());
+    assert_eq!(example::<Invite>("invite").token, "example-token");
+
+    let apps: Vec<ConnectedApp> = example("connected-apps");
+    assert_eq!(
+        (apps[0].app, apps[0].user.name.as_str()),
+        (KeyApp::Halo, "Tomas")
+    );
+    assert_eq!(example::<NewKey>("new-key").key, "lms_example");
+    assert!(example::<MyAccount>("my-account").keys.is_empty());
+}
+
+#[test]
+fn reads_add_ons() {
+    let services: Vec<Service> = example("add-ons");
+    let [video, music] = &services[..] else {
+        panic!("there should be two add-ons");
+    };
+    assert_eq!(video.status, ServiceStatus::Online);
+    assert_eq!(
+        video.addon.as_ref().unwrap().catalogs[0].name,
+        "New arrivals"
+    );
+    assert_eq!(music.kind, ServiceKind::Provider);
+    assert!(!music.addon.as_ref().unwrap().abilities.is_empty());
+    let page: ServicePage = example("add-on");
+    assert!(page.configure_url.is_some());
+}
+
+#[test]
+fn reads_outside_access_and_settings() {
+    let outside: Outside = example("outside");
+    assert_eq!(
+        (outside.mode, outside.tunnel.token_set),
+        (WayIn::Off, false)
+    );
+    let settings: Settings = example("settings");
+    assert_eq!(settings.tmdb_key, TmdbKey::None);
+    assert!(settings.watch_folders);
 }

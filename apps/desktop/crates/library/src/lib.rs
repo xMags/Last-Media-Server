@@ -2,22 +2,29 @@
 //! put into words, which colour a page takes and where an arrow key leads.
 
 mod colour;
+mod countries;
+pub mod dates;
 mod episodes;
+pub mod folders;
 mod glide;
 mod grid;
 mod links;
 mod naming;
+pub mod outside;
+mod scans;
 mod search;
 mod sort;
 mod titles;
 pub mod words;
 
 pub use colour::{ArtworkColour, PageColour};
+pub use countries::COUNTRIES;
 pub use episodes::{EpisodeRow, EpisodeState, episode_rows, season_name};
 pub use glide::Glide;
 pub use grid::{Direction, Fit, Row, Spot, step};
 pub use links::{album_link, episode_link, film_link};
 pub use naming::{FileToName, KnownTitle, TitleSearch, episode_number};
+pub use scans::{scan_line, scan_state};
 pub use search::SearchText;
 pub use sort::Sort;
 pub use titles::{Shelf, Shelves, Title, more_in_genre};

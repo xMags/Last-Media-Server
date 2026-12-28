@@ -56,6 +56,16 @@ pub enum LibraryKind {
     Music,
 }
 
+impl LibraryKind {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Movies => "movies",
+            Self::Shows => "shows",
+            Self::Music => "music",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FilmItem {
@@ -262,6 +272,8 @@ pub struct UnnamedFile {
     pub path: String,
     pub size_bytes: u64,
     pub library: LibraryInfo,
+    /// Why it has no title.
+    pub problem: Option<String>,
     pub guess: Option<Guess>,
 }
 

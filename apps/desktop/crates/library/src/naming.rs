@@ -145,6 +145,7 @@ mod tests {
                 name: "Library".into(),
                 kind,
             },
+            problem: None,
             guess,
         }
     }

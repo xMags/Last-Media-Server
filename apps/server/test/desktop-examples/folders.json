@@ -1,0 +1,87 @@
+{
+  "root": "/media",
+  "path": "/media",
+  "parent": null,
+  "crumbs": [
+    {
+      "name": "Media",
+      "path": "/media"
+    }
+  ],
+  "here": {
+    "videos": 5,
+    "audio": 3,
+    "episodes": 3,
+    "bytes": 15006,
+    "complete": true,
+    "library": null,
+    "holds": [
+      "Example000000001",
+      "Example000000002",
+      "Example000000003",
+      "Example000000004"
+    ]
+  },
+  "folders": [
+    {
+      "name": "films",
+      "path": "/media/films",
+      "videos": 1,
+      "audio": 0,
+      "episodes": 0,
+      "bytes": 5000,
+      "complete": true,
+      "hasFolders": true,
+      "library": {
+        "id": "Example000000001",
+        "name": "Films"
+      },
+      "holds": []
+    },
+    {
+      "name": "home",
+      "path": "/media/home",
+      "videos": 1,
+      "audio": 0,
+      "episodes": 0,
+      "bytes": 700,
+      "complete": true,
+      "hasFolders": false,
+      "library": {
+        "id": "Example000000002",
+        "name": "Home videos"
+      },
+      "holds": []
+    },
+    {
+      "name": "music",
+      "path": "/media/music",
+      "videos": 0,
+      "audio": 3,
+      "episodes": 0,
+      "bytes": 6006,
+      "complete": true,
+      "hasFolders": true,
+      "library": {
+        "id": "Example000000004",
+        "name": "Music"
+      },
+      "holds": []
+    },
+    {
+      "name": "tv",
+      "path": "/media/tv",
+      "videos": 3,
+      "audio": 0,
+      "episodes": 3,
+      "bytes": 3300,
+      "complete": true,
+      "hasFolders": true,
+      "library": {
+        "id": "Example000000003",
+        "name": "Shows"
+      },
+      "holds": []
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 //! Sizes, lengths and counts as people read them.
 
-use lms_api::{EpisodeCount, FilmPage, Progress, ShowPage, WatchingItem};
+use lms_api::{EpisodeCount, FilmPage, Progress, ShowPage, Totals, WatchingItem};
 
 const SEPARATOR: &str = " · ";
 
@@ -62,6 +62,35 @@ pub fn count(number: usize) -> String {
         text.push(digit);
     }
     text
+}
+
+/// `3 files`, `1 file`.
+pub fn counted(number: usize, one: &str, several: &str) -> String {
+    format!(
+        "{} {}",
+        count(number),
+        if number == 1 { one } else { several }
+    )
+}
+
+/// `184 films · 12 shows · 640 episodes · 4.2 TB`, leaving out what there is none of.
+pub fn holdings(totals: Totals) -> String {
+    let kinds = [
+        (totals.films, "film", "films"),
+        (totals.shows, "show", "shows"),
+        (totals.episodes, "episode", "episodes"),
+        (totals.albums, "album", "albums"),
+        (totals.tracks, "song", "songs"),
+    ];
+    let held = kinds.map(|(number, one, several)| {
+        let has_any = number > 0;
+        has_any.then(|| counted(number, one, several))
+    });
+    let has_files = totals.bytes > 0;
+    joined(
+        held.into_iter()
+            .chain([has_files.then(|| size(totals.bytes))]),
+    )
 }
 
 /// `8 of 12 episodes`, or `10 episodes` when none is missing.

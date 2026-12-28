@@ -1,0 +1,16 @@
+{
+  "mode": "off",
+  "outsideUrl": "",
+  "saved": {
+    "tunnel": "",
+    "proxy": ""
+  },
+  "tunnel": {
+    "state": "off",
+    "error": null,
+    "since": null,
+    "tokenSet": false,
+    "tunnelId": null
+  },
+  "port": 4810
+}

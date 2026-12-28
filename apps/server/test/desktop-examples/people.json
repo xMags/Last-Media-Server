@@ -1,0 +1,28 @@
+[
+  {
+    "id": "Example000000001",
+    "name": "Dev",
+    "role": "owner",
+    "allLibraries": true,
+    "libraryIds": [],
+    "keyCount": 0,
+    "passwordSet": true,
+    "inviteExpiresAt": null,
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "lastActiveAt": "2026-06-01T12:00:00.000Z"
+  },
+  {
+    "id": "Example000000002",
+    "name": "Tomas",
+    "role": "member",
+    "allLibraries": false,
+    "libraryIds": [
+      "Example000000003"
+    ],
+    "keyCount": 1,
+    "passwordSet": false,
+    "inviteExpiresAt": "2026-06-08T12:00:00.000Z",
+    "createdAt": "2026-06-01T12:00:00.000Z",
+    "lastActiveAt": null
+  }
+]
