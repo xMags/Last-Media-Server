@@ -1,0 +1,293 @@
+use super::{
+    PlayRequest, ScreenEvent, ask,
+    browse::{Sources, TILE_GAP},
+    hero::{self, Hero},
+    page_frame::page_frame,
+    problem,
+};
+use crate::{
+    controls::{Artwork, Column, Scroller, Shape, TextTable, Tile, cell, link, main_button},
+    icons::Icon,
+    theme::{Layout, Palette, TypeScale},
+};
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, EventEmitter, IntoElement, Render, ScrollHandle,
+    SharedString, Subscription, Task, Window, div, prelude::*, px,
+};
+use lms_api::{Error, FileDetails, FilmPage};
+use lms_library::{Fit, Shelf, Title, more_in_genre, words};
+
+const SMALLEST_RELATED: f32 = 148.0;
+
+/// One film: its story, its files and more of its kind.
+pub struct FilmScreen {
+    sources: Sources,
+    /// Known from the list, so the page has something to show at once.
+    title: Title,
+    back_to: SharedString,
+    page: Option<Result<FilmPage, Error>>,
+    loading: Option<Task<()>>,
+    scroller: Scroller,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<ScreenEvent> for FilmScreen {}
+
+impl FilmScreen {
+    pub fn new(
+        title: Title,
+        back_to: SharedString,
+        sources: Sources,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscriptions = vec![
+            cx.observe(&sources.pictures, |_, _, cx| cx.notify()),
+            // Something may have been watched or replaced meanwhile.
+            cx.subscribe(&sources.catalogue, |this, _, _, cx| this.load(cx)),
+        ];
+        let mut screen = Self {
+            sources,
+            title,
+            back_to,
+            page: None,
+            loading: None,
+            scroller: Scroller::new(ScrollHandle::new()),
+            _subscriptions: subscriptions,
+        };
+        screen.load(cx);
+        screen
+    }
+
+    pub fn name(&self) -> &str {
+        &self.title.name
+    }
+
+    pub fn palette(&self, cx: &App) -> Palette {
+        hero::page_palette(&self.title, &self.sources, cx)
+    }
+
+    pub fn backdrop(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let address = self.film().and_then(|film| film.backdrop.as_deref());
+        let palette = self.palette(cx);
+        let scrolled = self.scroller.position();
+        hero::backdrop(
+            &self.sources.pictures,
+            address,
+            scrolled,
+            palette,
+            window,
+            cx,
+        )
+    }
+
+    fn film(&self) -> Option<&FilmPage> {
+        self.page.as_ref()?.as_ref().ok()
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let id = self.title.id.clone();
+        let session = self.sources.session.clone();
+        let answer = session.update(cx, |session, cx| session.request(move |c| c.film(&id), cx));
+        self.loading = Some(cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            this.update(cx, |this, cx| {
+                // A page that is already shown stays when asking again fails.
+                if answer.is_ok() || this.film().is_none() {
+                    this.page = Some(answer);
+                }
+                cx.emit(ScreenEvent::Ready);
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn hero(&self, cx: &mut Context<Self>) -> Hero {
+        let palette = self.palette(cx);
+        let known = || {
+            words::joined([
+                self.title.year.map(|year| year.to_string()),
+                self.title.duration_sec.map(words::length),
+                Some(self.title.by.clone()),
+            ])
+        };
+        let mut actions = Vec::new();
+        if let Some(film) = self.film() {
+            let left = words::time_left(film.progress);
+            let label = if left.is_some() {
+                "Resume in Halo"
+            } else {
+                "Play in Halo"
+            };
+            let play = play_film(film.play_id.clone(), None, cx);
+            let play = main_button(label, palette, play).icon(Icon::Play).large();
+            actions.push(play.into_any_element());
+            actions.extend(left.map(|left| {
+                let left = div().ml(px(8.)).text_color(palette.ink3).child(left);
+                left.into_any_element()
+            }));
+        }
+        Hero {
+            back_to: self.back_to.clone(),
+            name: self.title.name.clone(),
+            line: self.film().map_or_else(known, words::film_line),
+            overview: self.film().and_then(|film| film.overview.clone()),
+            actions,
+        }
+    }
+
+    fn files(&self, film: &FilmPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let has_several = film.files.len() > 1;
+        let table = TextTable {
+            columns: [
+                Column::Fixed(150.),
+                Column::Share(1.4),
+                Column::Share(1.0),
+                Column::Fixed(90.),
+                Column::Share(2.0),
+                Column::Right(if has_several { 130. } else { 0. }),
+            ],
+            palette: self.palette(cx),
+        };
+        let mut rows = vec![
+            table
+                .header(["Picture", "Sound", "Subtitles", "Size", "File", ""])
+                .into_any_element(),
+        ];
+        let last = film.files.len().saturating_sub(1);
+        rows.extend(film.files.iter().enumerate().map(|(index, file)| {
+            let play = has_several.then(|| {
+                let play = play_film(film.play_id.clone(), Some(file.id.clone()), cx);
+                let id = SharedString::from(format!("play-{}", file.id));
+                link(id, "Play this one", table.palette, play).into_any_element()
+            });
+            let cells = file_cells(file, play, table.palette);
+            table
+                .row(file.id.clone().into(), cells, index == last)
+                .into_any_element()
+        }));
+        TextTable::<6>::body(rows)
+    }
+
+    fn related(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let palette = self.palette(cx);
+        let films = &self.sources.catalogue.read(cx).shelves().films;
+        let (genre, others) = more_in_genre(films, &self.title)?;
+        let view = window.viewport_size().width;
+        let width = f32::from(view) - 2.0 * Layout::new(view).side;
+        let fit = Fit::new(width, SMALLEST_RELATED, TILE_GAP);
+        let others: Vec<Title> = others.into_iter().take(fit.columns).cloned().collect();
+
+        let tiles: Vec<_> = others
+            .into_iter()
+            .map(|title| {
+                let (width, name) = (fit.tile_width, title.name.clone());
+                let pictures = &self.sources.pictures;
+                let art =
+                    Artwork::new(pictures, title.picture, name, Shape::Poster, width, palette);
+                let id = title.id.clone();
+                let open = cx.listener(move |_, _: &ClickEvent, _, cx| {
+                    cx.emit(ScreenEvent::Open {
+                        shelf: Shelf::Films,
+                        id: id.clone(),
+                    });
+                });
+                Tile::new(
+                    title.id,
+                    art,
+                    width,
+                    title.name,
+                    title.caption,
+                    palette,
+                    open,
+                )
+            })
+            .collect();
+        Some(
+            div()
+                .child(
+                    div()
+                        .h(px(32.))
+                        .text_heading()
+                        .child(format!("Also in {genre}")),
+                )
+                .child(div().pt(px(8.)).flex().gap(px(TILE_GAP)).children(tiles)),
+        )
+    }
+}
+
+impl Render for FilmScreen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        hero::prepare_colour(&self.title, &self.sources, window, cx);
+        let palette = self.palette(cx);
+        let layout = Layout::new(window.viewport_size().width);
+        let hero = self.hero(cx);
+        let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
+        let below = match &self.page {
+            Some(Ok(film)) => Some(self.files(&film.clone(), cx).into_any_element()),
+            Some(Err(error)) => problem(error).map(IntoElement::into_any_element),
+            None => None,
+        };
+        let related = self.related(window, cx);
+
+        page_frame(&self.scroller, palette, cx)
+            .child(hero.render(palette, window, back))
+            .child(
+                div()
+                    .px(px(layout.side))
+                    .pt(px(36.))
+                    .pb(px(48.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(36.))
+                    .children(below)
+                    .children(related),
+            )
+            .finish()
+    }
+}
+
+fn play_film(
+    play_id: String,
+    file_id: Option<String>,
+    cx: &Context<FilmScreen>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+    ask(
+        ScreenEvent::Play(PlayRequest::Film { play_id, file_id }),
+        cx,
+    )
+}
+
+fn file_cells(
+    file: &FileDetails,
+    play: Option<AnyElement>,
+    palette: Palette,
+) -> [gpui_kit::Div; 6] {
+    let plain = |text: String| cell().text_color(palette.ink2).child(text);
+    [
+        cell().child(file.picture.clone().unwrap_or_default()),
+        plain(file.sound.join(", ")),
+        plain(file.subtitles.join(", ")),
+        plain(words::size(file.size_bytes)),
+        // The name at the end says more than the folders before it.
+        cell()
+            .text_ellipsis_start()
+            .text_small()
+            .text_color(palette.ink3)
+            .child(full_path(file)),
+        cell().children(play),
+    ]
+}
+
+/// The folder is only told to the owner.
+fn full_path(file: &FileDetails) -> String {
+    let Some(folder) = &file.folder else {
+        return file.name.clone();
+    };
+    let separator = if folder.contains('\\') { '\\' } else { '/' };
+    format!(
+        "{}{separator}{}",
+        folder.trim_end_matches(separator),
+        file.name
+    )
+}
