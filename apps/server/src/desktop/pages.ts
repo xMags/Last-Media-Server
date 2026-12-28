@@ -162,15 +162,24 @@ function describeEpisode(show: TitleRow, episode: ShowEpisode, details: EpisodeR
   }
 }
 
+/** Songs whose tags hold no number get the next free one, in the order they are listed. */
+function numbered(songs: readonly TrackRow[]) {
+  let last = 0
+  return songs.map((song) => {
+    last = song.trackNo ?? last + 1
+    return { song, number: last }
+  })
+}
+
 function discsOf(songs: readonly TrackRow[], albumArtist: string): AlbumPage['discs'] {
   const byDisc = Map.groupBy(songs, (song) => song.discNo ?? 1)
   return [...byDisc].map(([number, list]) => ({
     number,
-    tracks: list.map((song) => {
+    tracks: numbered(list).map(({ song, number }) => {
       const artist = song.artistCredit ?? song.artistName
       return {
         id: song.id,
-        number: song.trackNo,
+        number,
         name: song.title,
         artist: artist === albumArtist ? null : artist,
         durationSec: song.durationMs === null ? null : Math.round(song.durationMs / 1000),

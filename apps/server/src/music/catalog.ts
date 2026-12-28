@@ -69,7 +69,8 @@ function trackQuery(db: Db, where: SQL | undefined) {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const albumOrder = [asc(tracks.discNo), asc(tracks.trackNo), asc(tracks.title)]
+/** Songs without a number come after those that have one. */
+const albumOrder = [asc(tracks.discNo), asc(isNull(tracks.trackNo)), asc(tracks.trackNo), asc(tracks.title)]
 
 export function trackById(db: Db, libIds: number[], publicId: string): TrackRow | undefined {
   const find = (id: string) => trackQuery(db, and(visible(libIds), playable, eq(mediaFiles.publicId, id))).get() as TrackRow | undefined

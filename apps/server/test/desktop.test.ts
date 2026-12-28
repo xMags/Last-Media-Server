@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { haloWatchStates, libraries as libraryTable, mediaFiles, titles, users } from '../src/db/schema.js'
+import { haloWatchStates, libraries as libraryTable, mediaFiles, titles, tracks, users } from '../src/db/schema.js'
 import { libraryAnswer } from '../src/desktop/list.js'
 import { countEpisodes, showEpisodes } from '../src/desktop/showEpisodes.js'
 import { NOW, setupDesktop } from './desktop.fixtures.js'
@@ -98,6 +98,17 @@ describe('episodes of a show', () => {
 })
 
 describe('film, show and album pages', () => {
+  it('number the songs of an album whose tags hold no numbers', async () => {
+    const { s, get } = await setupDesktop()
+    const numbersWithout = async (names: string[]) => {
+      s.deps.db.update(tracks).set({ trackNo: null }).where(inArray(tracks.title, names)).run()
+      const page = await get(`/albums/${(await get('')).albums[0].id}`)
+      return page.discs.map((disc: { tracks: Array<{ number: number; name: string }> }) => disc.tracks.map((track) => [track.number, track.name]))
+    }
+    expect(await numbersWithout(['Song 1'])).toEqual([[[2, 'Song 2'], [3, 'Song 1']], [[3, 'Song 3']]])
+    expect(await numbersWithout(['Song 1', 'Song 2', 'Song 3'])).toEqual([[[1, 'Song 1'], [2, 'Song 2']], [[1, 'Song 3']]])
+  })
+
   it('show folders to the owner only', async () => {
     const { get, member, libraries } = await setupDesktop()
     const { id } = named((await get('')).films, 'The Long Harbour')
