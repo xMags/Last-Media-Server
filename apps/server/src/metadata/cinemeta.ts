@@ -135,7 +135,8 @@ export function createCinemeta(log: Logger, fetchImpl: typeof fetch = fetch): Me
 
 /**
  * Picks the search result for a parsed file name: exact title (and year when
- * known) first. Returns null rather than guess between look-alikes.
+ * known) first, then one spelled a little differently from exactly that year. Returns null
+ * rather than guess between look-alikes.
  */
 export function pickCandidate(candidates: MetaCandidate[], normalizedTitle: string, year: number | null, normalize: (s: string) => string): MetaCandidate | null {
   const same = candidates.filter((c) => normalize(c.name) === normalizedTitle)
@@ -144,7 +145,24 @@ export function pickCandidate(candidates: MetaCandidate[], normalizedTitle: stri
     if (exact) return exact
     // Release years differ by one between countries often enough to allow it.
     const near = same.filter((c) => c.year !== null && Math.abs(c.year - year) === 1)
-    return near.length === 1 ? near[0]! : null
+    if (near.length) return near.length === 1 ? near[0]! : null
+    const spelling = withoutSpelling(normalizedTitle)
+    const alike = candidates.filter((c) => c.year === year && withoutSpelling(normalize(c.name)) === spelling)
+    return alike.length === 1 ? alike[0]! : null
   }
   return same.length === 1 ? same[0]! : null
+}
+
+const ROMAN_NUMBERS = ['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']
+
+/**
+ * A normalized title without what people spell differently: "Iron Man II" and "Ironman 2" are
+ * one. A first word is never a number, as in "X-Men".
+ */
+function withoutSpelling(normalizedTitle: string): string {
+  const words = normalizedTitle.split(' ').map((word, place) => {
+    const number = ROMAN_NUMBERS.indexOf(word)
+    return place > 0 && number >= 0 ? String(number + 2) : word
+  })
+  return words.join('')
 }
