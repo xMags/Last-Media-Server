@@ -29,7 +29,8 @@
           "overview": "What happens.",
           "durationSec": 3000,
           "picture": "/api/library/pictures/titles/Example000000007/s1e1.jpg?v=0123456789",
-          "held": true
+          "held": true,
+          "fileId": "Example000000011"
         },
         {
           "number": 2,
@@ -39,7 +40,8 @@
           "overview": "What happens.",
           "durationSec": null,
           "picture": null,
-          "held": false
+          "held": false,
+          "fileId": null
         },
         {
           "number": 3,
@@ -49,7 +51,8 @@
           "overview": "What happens.",
           "durationSec": null,
           "picture": null,
-          "held": false
+          "held": false,
+          "fileId": null
         },
         {
           "number": 4,
@@ -59,7 +62,8 @@
           "overview": "What happens.",
           "durationSec": 3000,
           "picture": null,
-          "held": true
+          "held": true,
+          "fileId": "Example000000010"
         }
       ]
     },
@@ -74,7 +78,8 @@
           "overview": "What happens.",
           "durationSec": 3000,
           "picture": null,
-          "held": true
+          "held": true,
+          "fileId": "Example000000012"
         }
       ]
     }

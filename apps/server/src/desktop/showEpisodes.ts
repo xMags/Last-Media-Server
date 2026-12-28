@@ -5,6 +5,8 @@ import type { EpisodeCount } from './answers.js'
 const SPECIALS = 0
 
 export interface EpisodeSource extends EpisodeFile {
+  publicId: string
+  size: number
   durationSec: number | null
 }
 
@@ -18,6 +20,8 @@ export interface ShowEpisode {
   season: number
   episode: number
   held: boolean
+  /** Its largest file; null without one. */
+  fileId: string | null
   durationSec: number | null
 }
 
@@ -26,7 +30,7 @@ export function showEpisodes(files: readonly EpisodeSource[], known: readonly Kn
   const episodes = heldEpisodes(files)
   for (const missing of airedEpisodes(known, episodes, now)) {
     const key = episodeKey(missing)
-    if (!episodes.has(key)) episodes.set(key, { season: missing.season, episode: missing.episode, held: false, durationSec: null })
+    if (!episodes.has(key)) episodes.set(key, { season: missing.season, episode: missing.episode, held: false, fileId: null, durationSec: null })
   }
   return [...episodes.values()].sort(byViewingOrder)
 }
@@ -40,16 +44,17 @@ export function countEpisodes(episodes: readonly ShowEpisode[]): EpisodeCount {
 
 export const episodeKey = (e: { season: number; episode: number }) => `${e.season}:${e.episode}`
 
-/** A file with several episodes shares its length out evenly; of several copies the longest counts. */
+/** A file with several episodes shares its length out evenly; of several copies the longest length counts. */
 function heldEpisodes(files: readonly EpisodeSource[]): Map<string, ShowEpisode> {
   const held = new Map<string, ShowEpisode>()
-  for (const file of files) {
+  for (const file of [...files].sort((a, b) => b.size - a.size)) {
     const numbers = episodesIn(file)
     const share = file.durationSec === null ? null : Math.round(file.durationSec / numbers.length)
     for (const episode of numbers) {
-      const entry = { season: file.season!, episode, held: true, durationSec: share }
-      const other = held.get(episodeKey(entry))
-      if (!other || (share ?? 0) > (other.durationSec ?? 0)) held.set(episodeKey(entry), entry)
+      const entry = { season: file.season!, episode, held: true, fileId: file.publicId, durationSec: share }
+      const larger = held.get(episodeKey(entry))
+      if (!larger) held.set(episodeKey(entry), entry)
+      else if ((share ?? 0) > (larger.durationSec ?? 0)) larger.durationSec = share
     }
   }
   return held

@@ -121,6 +121,8 @@ export interface Episode {
   picture: string | null
   /** False for an aired episode without a file. */
   held: boolean
+  /** The file Play starts, the largest one of the episode; null without a file. */
+  fileId: string | null
   progress: Progress | null
 }
 
@@ -151,6 +153,8 @@ export interface WatchingItem {
   titleId: string
   /** What Play starts. */
   playId: string
+  /** The largest file of it. */
+  fileId: string | null
   name: string
   /** Null for a film. */
   episode: { season: number; number: number; name: string | null; severalSeasons: boolean } | null

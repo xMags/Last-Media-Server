@@ -62,7 +62,7 @@ describe('the library list', () => {
 
 describe('episodes of a show', () => {
   const known = (list: Array<[season: number, episode: number, released: string | null]>) => list.map(([season, episode, released]) => ({ season, episode, released }))
-  const file = (season: number, episode: number, episodeEnd = episode, durationSec: number | null = 1200) => ({ season, episode, episodeEnd, durationSec })
+  const file = (season: number, episode: number, episodeEnd = episode, durationSec: number | null = 1200) => ({ publicId: `s${season}e${episode}`, size: 1000, season, episode, episodeEnd, durationSec })
   const shown = (list: ReturnType<typeof showEpisodes>) => list.map((e) => `${e.season}:${e.episode}${e.held ? '' : ' missing'}`)
 
   it('lists aired episodes without a file, and none that are still to come', () => {
@@ -84,8 +84,16 @@ describe('episodes of a show', () => {
   })
 
   it('splits a file with two episodes', () => {
-    const list = showEpisodes([file(1, 1, 2, 3000), { season: 1, episode: null, episodeEnd: null, durationSec: 100 }], [], NOW)
-    expect(list).toEqual([1, 2].map((episode) => ({ season: 1, episode, held: true, durationSec: 1500 })))
+    const list = showEpisodes([file(1, 1, 2, 3000), { ...file(1, 1), episode: null, episodeEnd: null }], [], NOW)
+    expect(list).toEqual([1, 2].map((episode) => ({ season: 1, episode, held: true, fileId: 's1e1', durationSec: 1500 })))
+  })
+
+  it('plays the largest copy and shows the longest length', () => {
+    const small = { ...file(1, 1, 1, 1300), publicId: 'small', size: 400 }
+    const large = { ...file(1, 1, 1, 1200), publicId: 'large', size: 4000 }
+    for (const files of [[small, large], [large, small]]) {
+      expect(showEpisodes(files, [], NOW)).toEqual([{ season: 1, episode: 1, held: true, fileId: 'large', durationSec: 1300 }])
+    }
   })
 })
 

@@ -3,6 +3,7 @@
     "kind": "film",
     "titleId": "Example000000005",
     "playId": "tt1000001",
+    "fileId": "Example000000009",
     "name": "The Long Harbour",
     "episode": null,
     "progress": {
@@ -16,6 +17,7 @@
     "kind": "show",
     "titleId": "Example000000007",
     "playId": "tt1000002:1:4",
+    "fileId": "Example000000010",
     "name": "Northbound",
     "episode": {
       "season": 1,

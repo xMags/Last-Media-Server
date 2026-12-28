@@ -71,8 +71,9 @@ function watchingFilm(db: Db, title: TitleRow, states: WatchedVideo[]): Watching
   const progress = states.find((state) => state.videoId === playId)?.progress
   if (!progress || progress.watched || progress.positionSec <= 0) return null
   const files = playableFiles(db, title)
-  if (!files.length) return null
-  return { kind: 'film', titleId: title.publicId, playId, name: title.name, episode: null, progress, picture: backdropAddress(title, largestOf(files)) }
+  const largest = largestOf(files)
+  if (!largest) return null
+  return { kind: 'film', titleId: title.publicId, playId, fileId: largest.publicId, name: title.name, episode: null, progress, picture: backdropAddress(title, largest) }
 }
 
 function watchingShow(db: Db, title: TitleRow, states: WatchedVideo[], now: Date): WatchingItem | null {
@@ -87,6 +88,7 @@ function watchingShow(db: Db, title: TitleRow, states: WatchedVideo[], now: Date
     kind: 'show',
     titleId: title.publicId,
     playId: episodeVideoId(title, episode),
+    fileId: episode.fileId,
     name: title.name,
     episode: {
       season: episode.season,

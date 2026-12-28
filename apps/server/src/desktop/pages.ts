@@ -146,6 +146,7 @@ function describeEpisode(show: TitleRow, episode: ShowEpisode, details: EpisodeR
     durationSec: episode.durationSec,
     picture: details ? episodeAddress(show, details) : null,
     held: episode.held,
+    fileId: episode.fileId,
   }
 }
 
