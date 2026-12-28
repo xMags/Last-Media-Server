@@ -151,6 +151,10 @@ pub trait TypeScale: Styled + Sized {
         self.display_text(36., 42.)
     }
 
+    fn text_file_name(self) -> Self {
+        self.display_text(26., 34.)
+    }
+
     fn text_heading(self) -> Self {
         self.display_text(18., 24.)
     }

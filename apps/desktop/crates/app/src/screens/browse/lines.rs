@@ -169,6 +169,7 @@ impl Browse {
             format!("{total} · {}", words::size(bytes))
         };
         let has_titles = !titles.is_empty();
+        let unnamed = (!is_search).then(|| self.unnamed_link(cx)).flatten();
 
         div()
             .h(px(32.))
@@ -178,9 +179,28 @@ impl Browse {
             .child(div().flex_none().text_heading().child(heading))
             .when(has_titles, |row| {
                 row.child(div().flex_none().text_color(palette.ink3).child(tally))
-                    .child(div().flex_1())
+            })
+            .children(unnamed)
+            .when(has_titles, |row| {
+                row.child(div().flex_1())
                     .child(self.view_controls(layout, cx))
             })
+    }
+
+    fn unnamed_link(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let files = self.unnamed.read(cx).count(self.shelf);
+        if files == 0 {
+            return None;
+        }
+        let palette = Palette::of(cx);
+        let text = words::files_need_a_name(files);
+        let open = cx.listener(|this, _: &ClickEvent, _, cx| this.name_files(cx));
+        Some(
+            link("unnamed", text, palette, open)
+                .flex_none()
+                .text_color(palette.warn)
+                .into_any_element(),
+        )
     }
 
     fn view_controls(&self, layout: Layout, cx: &mut Context<Self>) -> impl IntoElement + use<> {

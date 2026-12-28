@@ -115,7 +115,10 @@ impl RenderOnce for Artwork {
             .h(px(height))
             .rounded(radius)
             .bg(palette.up)
-            .when(self.has_shadow, |art| art.shadow(soft_shadow()))
+            // The empty place is see-through, so a shadow would show inside it.
+            .when(self.has_shadow && picture.is_some(), |art| {
+                art.shadow(soft_shadow())
+            })
             .children(picture.map(|picture| {
                 img(ImageSource::Render(picture.image))
                     .size_full()
@@ -136,7 +139,7 @@ impl RenderOnce for Artwork {
                         .overflow_hidden()
                         .text_tile_name()
                         .text_color(palette.ink2)
-                        .child(self.name),
+                        .child(div().w_full().child(self.name)),
                 )
             })
             .child(edge.when_some(self.hover_group, |edge, group| {

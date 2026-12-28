@@ -1,14 +1,12 @@
 mod frame;
 mod page;
+mod pages;
 
 use crate::{
     players::PlayRequest,
     preferences::Preferences,
-    screens::{
-        AccountScreen, AlbumScreen, Browse, FilmScreen, ScreenEvent, ShowScreen, SignInScreen,
-        Sources,
-    },
-    state::{Catalogue, Pictures, Session, SessionEvent},
+    screens::{AccountScreen, Browse, ScreenEvent, SignInScreen, Sources},
+    state::{Catalogue, Pictures, Session, SessionEvent, Unnamed},
     theme::{Palette, TypeScale},
     window::remember_place,
 };
@@ -94,10 +92,12 @@ impl Shell {
         let catalogue = cx.new(|cx| Catalogue::new(session.clone(), cx));
         let pictures =
             cx.new(|cx| Pictures::new(data_folder.join("pictures"), session.clone(), cx));
+        let unnamed = cx.new(|cx| Unnamed::new(session.clone(), catalogue.clone(), cx));
         let sources = Sources {
             session,
             catalogue,
             pictures,
+            unnamed,
             preferences,
         };
 
@@ -229,7 +229,9 @@ impl Shell {
     ) {
         match event {
             ScreenEvent::Open { shelf, id } => self.open(*shelf, id, window, cx),
+            ScreenEvent::Name(request) => self.open_naming(request.clone(), window, cx),
             ScreenEvent::Play(request) => self.play(request, cx),
+            ScreenEvent::Say(message) => self.say(message.clone(), cx),
             ScreenEvent::Ready => self.show_opened(window, cx),
             ScreenEvent::Back => self.go_back(window, cx),
         }
@@ -247,82 +249,6 @@ impl Shell {
         let choice = self.sources.preferences.read(cx).get().theme;
         Palette::apply(choice, window.appearance(), cx);
         cx.refresh_windows();
-    }
-
-    fn open(&mut self, shelf: Shelf, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let catalogue = self.sources.catalogue.read(cx);
-        let Some(title) = catalogue.shelves().find(shelf, id).cloned() else {
-            return;
-        };
-        let back_to = match self.pages.last() {
-            Some(page) => page.name(cx),
-            None => self.shelf.name().into(),
-        };
-        let sources = self.sources.clone();
-        let page = match shelf {
-            Shelf::Films => {
-                let screen = cx.new(|cx| FilmScreen::new(title, back_to, sources, cx));
-                self.follow(&screen, window, cx);
-                Page::Film(screen)
-            }
-            Shelf::Shows => {
-                let screen = cx.new(|cx| ShowScreen::new(title, back_to, sources, cx));
-                self.follow(&screen, window, cx);
-                Page::Show(screen)
-            }
-            Shelf::Music => {
-                let screen = cx.new(|cx| AlbumScreen::new(title, back_to, sources, cx));
-                self.follow(&screen, window, cx);
-                Page::Album(screen)
-            }
-        };
-        let waiting = cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(LONGEST_WAIT).await;
-            this.update_in(cx, Self::show_opened).ok();
-        });
-        self.opening = Some((page, waiting));
-    }
-
-    fn follow<S: Render + gpui_kit::EventEmitter<ScreenEvent>>(
-        &mut self,
-        screen: &Entity<S>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.subscribe_in(screen, window, |this, _, event, window, cx| {
-            this.on_screen_event(event, window, cx);
-        })
-        .detach();
-    }
-
-    fn show_opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((page, _)) = self.opening.take() else {
-            return;
-        };
-        self.pages.push(page);
-        self.focus.focus(window, cx);
-        cx.notify();
-    }
-
-    fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.opening = None;
-        if self.is_on_account {
-            self.is_on_account = false;
-        } else {
-            self.pages.pop();
-        }
-        if self.pages.is_empty() {
-            self.browse()
-                .update(cx, |browse, cx| browse.focus(window, cx));
-        }
-        cx.notify();
-    }
-
-    fn close_pages(&mut self, cx: &mut Context<Self>) {
-        self.pages.clear();
-        self.opening = None;
-        self.is_on_account = false;
-        cx.notify();
     }
 
     fn go_to(&mut self, shelf: Shelf, window: &mut Window, cx: &mut Context<Self>) {
@@ -359,7 +285,10 @@ impl Shell {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let has_modifier = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
-        let is_typing = self.search.focus_handle(cx).is_focused(window);
+        let is_typing = window
+            .context_stack()
+            .iter()
+            .any(|place| place.contains("Input"));
         if has_modifier || is_typing || !self.is_signed_in(cx) {
             return;
         }

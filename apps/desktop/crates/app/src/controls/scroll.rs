@@ -47,6 +47,10 @@ impl Scroller {
         self.place(position);
     }
 
+    pub fn jump_to_end(&self) {
+        self.jump_to(self.furthest());
+    }
+
     /// Scrolls just far enough to show what lies between `top` and `bottom`.
     pub fn reveal(&self, top: f32, bottom: f32) {
         let seen = f32::from(self.0.handle.bounds().size.height);

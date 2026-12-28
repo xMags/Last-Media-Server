@@ -73,6 +73,16 @@ pub fn episode_count(episodes: EpisodeCount) -> String {
     format!("{held} {}", if held == 1 { "episode" } else { "episodes" })
 }
 
+/// `3 files need a name`.
+pub fn files_need_a_name(files: usize) -> String {
+    let files_need = if files == 1 {
+        "file needs"
+    } else {
+        "files need"
+    };
+    format!("{} {files_need} a name", count(files))
+}
+
 /// `41 min left` for something stopped halfway, else nothing.
 pub fn time_left(progress: Option<Progress>) -> Option<String> {
     let progress = progress.filter(|progress| !progress.watched && progress.position_sec > 0.0)?;

@@ -1,6 +1,6 @@
 use crate::{
-    APP_VERSION, AlbumPage, Error, FilmPage, Health, Library, Me, ServerAddress, ShowPage,
-    WatchingItem,
+    APP_VERSION, AlbumPage, Candidate, Error, FilmPage, Health, Library, Me, ServerAddress,
+    ShowPage, TitleKind, UnnamedFile, WatchingItem,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
@@ -16,7 +16,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const LARGEST_ANSWER: u64 = 64 * 1024 * 1024;
 const LARGEST_PICTURE: u64 = 16 * 1024 * 1024;
 const SESSION_COOKIE: &str = "lms_session";
-const PICTURES_PATH: &str = "/api/library/pictures/";
+/// Pictures of the library, and of titles to choose from.
+const PICTURE_PATHS: [&str; 2] = ["/api/library/pictures/", "/api/metadata/posters/"];
 
 /// The secret behind a sign-in. Kept out of logs by printing nothing of it.
 #[derive(Clone, PartialEq, Eq)]
@@ -45,6 +46,20 @@ impl fmt::Debug for Token {
 pub struct SignedIn {
     pub me: Me,
     pub token: Token,
+}
+
+/// The title a file is given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileName {
+    pub imdb_id: String,
+    /// For a file of a show.
+    pub episode: Option<EpisodeNumber>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EpisodeNumber {
+    pub season: u32,
+    pub episode: u32,
 }
 
 /// An answer that may be the one already held.
@@ -157,9 +172,40 @@ impl Client {
         self.page("albums", id)
     }
 
+    /// The files that need a name. For the owner only, as is everything about naming.
+    pub fn unnamed(&self) -> Result<Vec<UnnamedFile>, Error> {
+        read_json(self.get("/api/attention", None)?)
+    }
+
+    /// Titles of the catalogue that `words` may mean.
+    pub fn candidates(&self, kind: TitleKind, words: &str) -> Result<Vec<Candidate>, Error> {
+        let kind = match kind {
+            TitleKind::Film => "movie",
+            TitleKind::Show => "show",
+        };
+        let words = percent_encoded(words.bytes());
+        read_json(self.get(&format!("/api/metadata/search?type={kind}&q={words}"), None)?)
+    }
+
+    /// Tells which title a file is. All files the server took for the same title follow.
+    pub fn name_file(&self, id: &str, name: &FileName) -> Result<(), Error> {
+        let mut body = json!({ "imdbId": name.imdb_id });
+        if let Some(EpisodeNumber { season, episode }) = name.episode {
+            body["season"] = season.into();
+            body["episode"] = episode.into();
+        }
+        self.change_file(id, "match", body)
+    }
+
+    /// Leaves a file out of the library. The file itself stays where it is.
+    pub fn ignore_file(&self, id: &str) -> Result<(), Error> {
+        self.change_file(id, "ignore", json!({}))
+    }
+
     /// The bytes of a picture an answer named. Addresses that lead anywhere else are refused.
     pub fn picture(&self, path: &str) -> Result<Vec<u8>, Error> {
-        if !path.starts_with(PICTURES_PATH) || path.contains("..") {
+        let is_picture = PICTURE_PATHS.iter().any(|start| path.starts_with(start));
+        if !is_picture || path.contains("..") {
             return Err(Error::Unreadable);
         }
         let mut answer = self.get(path, None)?;
@@ -172,10 +218,14 @@ impl Client {
     }
 
     fn page<T: DeserializeOwned>(&self, kind: &str, id: &str) -> Result<T, Error> {
-        if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err(Error::Unreadable);
-        }
+        check_id(id)?;
         read_json(self.get(&format!("/api/library/{kind}/{id}"), None)?)
+    }
+
+    fn change_file(&self, id: &str, change: &str, body: serde_json::Value) -> Result<(), Error> {
+        check_id(id)?;
+        self.post(&format!("/api/attention/{id}/{change}"), body)
+            .map(drop)
     }
 
     fn get_fresh<T: DeserializeOwned>(
@@ -229,6 +279,15 @@ impl Client {
             me: read_json(answer)?,
             token,
         })
+    }
+}
+
+/// Keeps anything but an id out of an address.
+fn check_id(id: &str) -> Result<(), Error> {
+    if id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(())
+    } else {
+        Err(Error::Unreadable)
     }
 }
 
@@ -307,20 +366,25 @@ fn header_text(answer: &Response<Body>, name: header::HeaderName) -> Option<Stri
 
 /// `LastMediaServerDesktop/0.1.0 (STUDIO-PC)`; the server reads the PC's name out of it.
 fn user_agent(pc_name: &str) -> String {
-    let mut name = String::new();
-    for byte in pc_name.bytes().take(64) {
-        if byte.is_ascii_alphanumeric() || b"-_.".contains(&byte) {
-            name.push(byte as char);
-        } else {
-            name.push_str(&format!("%{byte:02X}"));
-        }
-    }
+    let name = percent_encoded(pc_name.bytes().take(64));
     let app = format!("LastMediaServerDesktop/{APP_VERSION}");
     if name.is_empty() {
         app
     } else {
         format!("{app} ({name})")
     }
+}
+
+fn percent_encoded(text: impl Iterator<Item = u8>) -> String {
+    let mut encoded = String::new();
+    for byte in text {
+        if byte.is_ascii_alphanumeric() || b"-_.".contains(&byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }
 
 #[cfg(test)]
@@ -334,6 +398,12 @@ mod tests {
             "LastMediaServerDesktop/0.1.0 (B%C3%BCro%20%281%29)"
         );
         assert_eq!(user_agent(""), "LastMediaServerDesktop/0.1.0");
+    }
+
+    #[test]
+    fn keeps_what_is_searched_for_in_one_piece() {
+        let words = percent_encoded("Fast & Furious? #1".bytes());
+        assert_eq!(words, "Fast%20%26%20Furious%3F%20%231");
     }
 
     #[test]

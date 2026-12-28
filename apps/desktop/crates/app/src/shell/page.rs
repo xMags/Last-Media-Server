@@ -1,5 +1,5 @@
 use crate::{
-    screens::{AlbumScreen, FilmScreen, ShowScreen},
+    screens::{AlbumScreen, FilmScreen, NamingScreen, ShowScreen},
     theme::Palette,
 };
 use gpui_kit::{AnyElement, App, Entity, IntoElement, SharedString, Window};
@@ -10,6 +10,7 @@ pub enum Page {
     Film(Entity<FilmScreen>),
     Show(Entity<ShowScreen>),
     Album(Entity<AlbumScreen>),
+    Naming(Entity<NamingScreen>),
 }
 
 impl Page {
@@ -18,6 +19,7 @@ impl Page {
             Self::Film(film) => film.read(cx).name(),
             Self::Show(show) => show.read(cx).name(),
             Self::Album(album) => album.read(cx).name(),
+            Self::Naming(_) => "Files",
         }
         .to_owned()
         .into()
@@ -28,6 +30,7 @@ impl Page {
             Self::Film(film) => film.read(cx).palette(cx),
             Self::Show(show) => show.read(cx).palette(cx),
             Self::Album(album) => album.read(cx).palette(cx),
+            Self::Naming(_) => Palette::of(cx),
         }
     }
 
@@ -35,7 +38,7 @@ impl Page {
         match self {
             Self::Film(film) => film.update(cx, |film, cx| film.backdrop(window, cx)),
             Self::Show(show) => show.update(cx, |show, cx| show.backdrop(window, cx)),
-            Self::Album(_) => None,
+            Self::Album(_) | Self::Naming(_) => None,
         }
     }
 
@@ -44,6 +47,7 @@ impl Page {
             Self::Film(film) => film.clone().into_any_element(),
             Self::Show(show) => show.clone().into_any_element(),
             Self::Album(album) => album.clone().into_any_element(),
+            Self::Naming(naming) => naming.clone().into_any_element(),
         }
     }
 }

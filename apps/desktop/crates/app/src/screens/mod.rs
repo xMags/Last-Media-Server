@@ -5,12 +5,15 @@ mod album;
 mod browse;
 mod film;
 mod hero;
+mod naming;
 mod page_frame;
 mod show;
 mod sign_in;
 
 use crate::players::PlayRequest;
-use gpui_kit::{App, ClickEvent, Context, Div, EventEmitter, ParentElement, Window, div};
+use gpui_kit::{
+    App, ClickEvent, Context, Div, EventEmitter, ParentElement, SharedString, Window, div,
+};
 use lms_api::Error;
 use lms_library::Shelf;
 
@@ -18,6 +21,7 @@ pub use account::AccountScreen;
 pub use album::AlbumScreen;
 pub use browse::{Browse, Sources};
 pub use film::FilmScreen;
+pub use naming::{NamingRequest, NamingScreen};
 pub use show::ShowScreen;
 pub use sign_in::SignInScreen;
 
@@ -30,7 +34,10 @@ pub enum ScreenEvent {
         shelf: Shelf,
         id: String,
     },
+    Name(NamingRequest),
     Play(PlayRequest),
+    /// Shows a message for a moment.
+    Say(SharedString),
     Back,
 }
 

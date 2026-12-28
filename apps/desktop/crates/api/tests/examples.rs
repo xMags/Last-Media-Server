@@ -2,7 +2,8 @@
 //! the server changed something this app relies on.
 
 use lms_api::{
-    AlbumPage, FilmPage, Health, Library, Me, NextEpisode, ShowPage, TitleKind, WatchingItem,
+    AlbumPage, Candidate, FilmPage, Health, Library, LibraryKind, Me, NextEpisode, ShowPage,
+    TitleKind, UnnamedFile, WatchingItem,
 };
 use serde::de::DeserializeOwned;
 use std::{fs, path::Path};
@@ -47,6 +48,23 @@ fn reads_what_is_being_watched() {
     assert_eq!(watching[0].progress.unwrap().position_sec, 600.0);
     assert_eq!(watching[1].episode.as_ref().unwrap().number, 4);
     assert!(watching.iter().all(|item| item.file_id.is_some()));
+}
+
+#[test]
+fn reads_files_without_a_name() {
+    let files: Vec<UnnamedFile> = example("unnamed");
+    let [film, episode] = &files[..] else {
+        panic!("there should be two files");
+    };
+    assert_eq!(film.library.kind, LibraryKind::Movies);
+    assert_eq!(film.guess.as_ref().unwrap().imdb_id, None);
+    let guess = episode.guess.as_ref().unwrap();
+    assert_eq!(guess.imdb_id.as_deref(), Some("tt1000002"));
+    assert_eq!(guess.episode, None);
+
+    let candidates: Vec<Candidate> = example("candidates");
+    assert_eq!(candidates[0].name, "The Long Harbour");
+    assert!(candidates[0].picture.is_some());
 }
 
 #[test]

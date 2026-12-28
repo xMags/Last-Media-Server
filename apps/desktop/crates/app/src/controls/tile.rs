@@ -1,8 +1,8 @@
 use super::artwork::{Artwork, Shape};
 use crate::theme::{Palette, TypeScale};
 use gpui_kit::{
-    App, ClickEvent, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, div,
-    prelude::*, px, relative, rgba,
+    App, BoxShadow, ClickEvent, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString,
+    Window, div, point, prelude::*, px, relative, rgba,
 };
 
 const PROGRESS_REST: u32 = 0xffffff59;
@@ -21,6 +21,7 @@ pub struct Tile {
     /// How much was watched, from 0 to 1.
     progress: Option<f32>,
     is_focused: bool,
+    is_tab_stop: bool,
     palette: Palette,
     on_click: OnClick,
 }
@@ -51,6 +52,7 @@ impl Tile {
             caption: caption.into(),
             progress: None,
             is_focused: false,
+            is_tab_stop: false,
             palette,
             on_click: Box::new(on_click),
         }
@@ -63,6 +65,12 @@ impl Tile {
 
     pub fn focused(mut self, is_focused: bool) -> Self {
         self.is_focused = is_focused;
+        self
+    }
+
+    /// For a tile that isn't part of a wall the arrow keys move through.
+    pub fn tab_stop(mut self) -> Self {
+        self.is_tab_stop = true;
         self
     }
 }
@@ -87,6 +95,11 @@ impl RenderOnce for Tile {
             .flex_none()
             .cursor_pointer()
             .on_click(self.on_click)
+            .when(self.is_tab_stop, |tile| {
+                tile.tab_index(0)
+                    .rounded(px(6.))
+                    .focus_visible(|tile| tile.bg(palette.ground).shadow(outline(palette)))
+            })
             .child(picture)
             .child(
                 div()
@@ -113,6 +126,19 @@ pub fn focus_ring(radius: f32, palette: Palette) -> impl IntoElement {
         .rounded(px(radius + 4.0))
         .border_2()
         .border_color(palette.ink)
+}
+
+/// The same line for something whose focus only GPUI knows of: a shadow is all it can add then.
+/// The ground on top of the ink leaves its edge.
+fn outline(palette: Palette) -> Vec<BoxShadow> {
+    let layer = |colour: Rgba, spread: f32| BoxShadow {
+        color: colour.into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(spread),
+        inset: false,
+    };
+    vec![layer(palette.ink, 6.), layer(palette.ground, 4.)]
 }
 
 fn progress_bar(progress: f32) -> impl IntoElement {

@@ -1,12 +1,14 @@
 use super::{
-    PlayRequest, ScreenEvent, ask,
+    NamingRequest, PlayRequest, ScreenEvent, ask,
     browse::{Sources, TILE_GAP},
     hero::{self, Hero},
     page_frame::page_frame,
     problem,
 };
 use crate::{
-    controls::{Artwork, Column, Scroller, Shape, TextTable, Tile, cell, link, main_button},
+    controls::{
+        Artwork, Column, Scroller, Shape, TextTable, Tile, button, cell, link, main_button,
+    },
     icons::Icon,
     theme::{Layout, Palette, TypeScale},
 };
@@ -15,7 +17,7 @@ use gpui_kit::{
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{Error, FileDetails, FilmPage};
-use lms_library::{Fit, Shelf, Title, more_in_genre, words};
+use lms_library::{FileToName, Fit, Shelf, Title, more_in_genre, words};
 
 const SMALLEST_RELATED: f32 = 148.0;
 
@@ -42,8 +44,11 @@ impl FilmScreen {
     ) -> Self {
         let subscriptions = vec![
             cx.observe(&sources.pictures, |_, _, cx| cx.notify()),
-            // Something may have been watched or replaced meanwhile.
-            cx.subscribe(&sources.catalogue, |this, _, _, cx| this.load(cx)),
+            // Something may have been watched, replaced or named meanwhile.
+            cx.subscribe(&sources.catalogue, |this, _, _, cx| {
+                this.take_title(cx);
+                this.load(cx);
+            }),
         ];
         let mut screen = Self {
             sources,
@@ -82,6 +87,13 @@ impl FilmScreen {
 
     fn film(&self) -> Option<&FilmPage> {
         self.page.as_ref()?.as_ref().ok()
+    }
+
+    fn take_title(&mut self, cx: &Context<Self>) {
+        let shelves = self.sources.catalogue.read(cx).shelves();
+        if let Some(title) = shelves.find(Shelf::Films, &self.title.id) {
+            self.title = title.clone();
+        }
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -124,6 +136,7 @@ impl FilmScreen {
             let play = play_film(film.play_id.clone(), file_id, cx);
             let play = main_button(label, palette, play).icon(Icon::Play).large();
             actions.push(play.into_any_element());
+            actions.extend(self.wrong_title(film, palette, cx));
             actions.extend(left.map(|left| {
                 let left = div().ml(px(8.)).text_color(palette.ink3).child(left);
                 left.into_any_element()
@@ -136,6 +149,20 @@ impl FilmScreen {
             overview: self.film().and_then(|film| film.overview.clone()),
             actions,
         }
+    }
+
+    /// Only the owner of the server can say what a file is.
+    fn wrong_title(
+        &self,
+        film: &FilmPage,
+        palette: Palette,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let account = self.sources.session.read(cx).account()?;
+        let file = FileToName::of_film(film).filter(|_| account.me.is_owner())?;
+        let name = ask(ScreenEvent::Name(NamingRequest { file, queue: None }), cx);
+        let name = button("Wrong title?", palette, name).large();
+        Some(name.into_any_element())
     }
 
     fn files(&self, film: &FilmPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {

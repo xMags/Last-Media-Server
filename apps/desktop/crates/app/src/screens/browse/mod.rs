@@ -4,11 +4,11 @@ mod plan;
 
 pub use plan::TILE_GAP;
 
-use super::{PlayRequest, ScreenEvent};
+use super::{NamingRequest, PlayRequest, ScreenEvent};
 use crate::{
     controls::{Chosen, Menu, SIZE_STEPS, Scroller, scroll_bar, wheel_area},
     preferences::Preferences,
-    state::{Catalogue, Pictures, Session},
+    state::{Catalogue, Pictures, Session, Unnamed},
     theme::{Layout, Palette},
 };
 use gpui_kit::{
@@ -28,6 +28,7 @@ use list::ListColumns;
 use lms_api::{TitleKind, WatchingItem};
 use lms_library::{Direction, SearchText, Shelf, Sort, Spot, Title, step};
 use plan::{Content, Plan};
+use std::collections::HashSet;
 
 /// One part of the library as a wall of posters or a list, with what is being watched above.
 pub struct Browse {
@@ -35,6 +36,7 @@ pub struct Browse {
     session: Entity<Session>,
     catalogue: Entity<Catalogue>,
     pictures: Entity<Pictures>,
+    unnamed: Entity<Unnamed>,
     preferences: Entity<Preferences>,
     search: Entity<InputState>,
     sort_menu: Entity<Menu>,
@@ -72,6 +74,7 @@ pub struct Sources {
     pub session: Entity<Session>,
     pub catalogue: Entity<Catalogue>,
     pub pictures: Entity<Pictures>,
+    pub unnamed: Entity<Unnamed>,
     pub preferences: Entity<Preferences>,
 }
 
@@ -89,6 +92,7 @@ impl Browse {
             session,
             catalogue,
             pictures,
+            unnamed,
             preferences,
         } = sources;
         let view = preferences.read(cx).get().shelf(shelf).clone();
@@ -110,6 +114,7 @@ impl Browse {
         let subscriptions = vec![
             cx.observe(&catalogue, |_, _, cx| cx.notify()),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
+            cx.observe(&unnamed, |_, _, cx| cx.notify()),
             cx.observe(&preferences, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -142,6 +147,7 @@ impl Browse {
             session,
             catalogue,
             pictures,
+            unnamed,
             preferences,
             search,
             sort_menu,
@@ -320,6 +326,17 @@ impl Browse {
             shelf: self.shelf,
             id,
         });
+    }
+
+    /// Starts with the newest file of this shelf that needs a name.
+    fn name_files(&mut self, cx: &mut Context<Self>) {
+        let first = self.unnamed.read(cx).next(self.shelf, &HashSet::new());
+        if let Some(file) = first {
+            cx.emit(ScreenEvent::Name(NamingRequest {
+                file,
+                queue: Some(self.shelf),
+            }));
+        }
     }
 
     fn resume(&mut self, item: &WatchingItem, cx: &mut Context<Self>) {

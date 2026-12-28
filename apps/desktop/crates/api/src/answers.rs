@@ -253,3 +253,35 @@ pub struct WatchingEpisode {
     pub name: Option<String>,
     pub several_seasons: bool,
 }
+
+/// A file the server found no title for, or no episode number.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UnnamedFile {
+    pub id: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub library: LibraryInfo,
+    pub guess: Option<Guess>,
+}
+
+/// What the server read from the name of a file.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Guess {
+    pub name: String,
+    /// Known when only the episode number is missing.
+    pub imdb_id: Option<String>,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+}
+
+/// A title of the catalogue that a file may be.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub imdb_id: String,
+    pub name: String,
+    pub year: Option<i32>,
+    pub picture: Option<String>,
+}

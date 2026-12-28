@@ -1,5 +1,5 @@
 use crate::{SearchText, words};
-use lms_api::{AlbumItem, FilmItem, Library, ShowItem};
+use lms_api::{AlbumItem, FilmItem, Library, LibraryKind, ShowItem};
 
 /// Fewer than this and a film page leaves out its row of related films.
 const FEWEST_RELATED: usize = 6;
@@ -14,6 +14,15 @@ pub enum Shelf {
 
 impl Shelf {
     pub const ALL: [Self; 3] = [Self::Films, Self::Shows, Self::Music];
+
+    /// Where the titles of a library of the server are.
+    pub fn of(kind: LibraryKind) -> Self {
+        match kind {
+            LibraryKind::Movies => Self::Films,
+            LibraryKind::Shows => Self::Shows,
+            LibraryKind::Music => Self::Music,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {

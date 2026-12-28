@@ -8,7 +8,7 @@ mod error;
 
 pub use address::{AddressProblem, ServerAddress};
 pub use answers::*;
-pub use client::{Client, Fresh, SignedIn, Token};
+pub use client::{Client, EpisodeNumber, FileName, Fresh, SignedIn, Token};
 pub use error::Error;
 
 /// The version of this app, as the server is told.
