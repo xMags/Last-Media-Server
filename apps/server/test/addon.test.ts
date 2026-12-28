@@ -84,11 +84,12 @@ describe('Halo add-on', () => {
 
   it('ends a description the catalogue cut off at a whole word', async () => {
     const { s, get } = await withKey()
-    const sentence = 'A ship comes home. '.repeat(12)
+    // 233 characters with the end below, as long as the catalogue lets one be.
+    const sentence = 'A ship comes home. '.repeat(11).padEnd(216, 'x') + ' '
     s.deps.db.update(titles).set({ overview: `${sentence}A terrible fu...` }).run()
-    s.deps.db.update(episodes).set({ overview: `${sentence}The other su...` }).run()
+    s.deps.db.update(episodes).set({ overview: 'Who is it? To be continued...' }).run()
     expect((await (await get('/meta/movie/tt1111111.json')).json()).meta.description).toBe(`${sentence}A terrible…`)
-    expect((await (await get('/meta/series/tt2222222.json')).json()).meta.videos[0].overview).toBe(`${sentence}The other…`)
+    expect((await (await get('/meta/series/tt2222222.json')).json()).meta.videos[0].overview).toBe('Who is it? To be continued...')
   })
 
   it('returns playable streams with subtitles for films and episodes', async () => {

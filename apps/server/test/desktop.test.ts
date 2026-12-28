@@ -1,7 +1,6 @@
 import { eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { haloWatchStates, libraries as libraryTable, mediaFiles, titles, tracks, users } from '../src/db/schema.js'
-import { endAtWord } from '../src/metadata/description.js'
 import { libraryAnswer } from '../src/desktop/list.js'
 import { countEpisodes, showEpisodes } from '../src/desktop/showEpisodes.js'
 import { NOW, setupDesktop } from './desktop.fixtures.js'
@@ -99,12 +98,18 @@ describe('episodes of a show', () => {
 })
 
 describe('film, show and album pages', () => {
-  it('end a description the catalogue cut off at a whole word', () => {
-    const sentence = 'He tries to stop it. '.repeat(11)
-    expect(endAtWord(`${sentence}A terrible fu...`)).toBe(`${sentence}A terrible…`)
-    expect(endAtWord(sentence)).toBe(sentence)
-    expect(endAtWord('And then...')).toBe('And then...')
-    expect(endAtWord(null)).toBeNull()
+  it('end a description the catalogue cut off at a whole word', async () => {
+    const { s, get } = await setupDesktop()
+    // 233 characters with the end below, as long as the catalogue lets one be.
+    const sentence = 'A ship comes home. '.repeat(11).padEnd(216, 'x') + ' '
+    const film = (await get('')).films[0]
+    const overviewOf = async (overview: string | null) => {
+      s.deps.db.update(titles).set({ overview }).run()
+      return (await get(`/films/${film.id}`)).overview
+    }
+    expect(await overviewOf(`${sentence}A terrible fu...`)).toBe(`${sentence}A terrible…`)
+    expect(await overviewOf('And then...')).toBe('And then...')
+    expect(await overviewOf(null)).toBeNull()
   })
 
   it('number the songs of an album whose tags hold no numbers', async () => {

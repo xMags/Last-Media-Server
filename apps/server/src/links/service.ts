@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { openText } from '../auth/crypto.js'
 import type { Db } from '../db/client.js'
 import { linkedServices } from '../db/schema.js'
+import { withWholeWords } from '../halo/core/addon/descriptions.js'
 import type { Logger } from '../log.js'
 import { AnswerCache, type FetchLike, LinkError, type LinkRequest, type Resolve, TtlCache, fetchJson, isHomeService, openAnswer } from './http.js'
 import {
@@ -38,6 +39,7 @@ const MEDIA_TIMEOUT_MS = 30_000
  */
 const MUSIC_ADDON_MISSES = [400, 403, 404]
 const PREPARE_TIMEOUT_MS = 10_000
+const MAX_CATALOG_ENTRIES = 500
 const NO_MANIFEST = "That address doesn't serve an add-on manifest."
 const HTTP_OK = 200
 const HTTP_UNAUTHORIZED = 401
@@ -103,6 +105,11 @@ export function catalogExtraProblem(extra: Record<string, string>): string | nul
   if (keys.length > 8) return 'too many extra params'
   if (keys.some((k) => k.length > 64) || Object.values(extra).some((v) => v.length > 256)) return 'extra param too long'
   return null
+}
+
+/** Whether an entry of a catalogue can be opened. */
+function namesTitle(entry: unknown): entry is { id: string; description?: unknown } {
+  return typeof entry === 'object' && entry !== null && typeof (entry as { id?: unknown }).id === 'string'
 }
 
 /** Whether an answer names a title. Add-ons answer 200 with `{ meta: null }` or `{}` for ids they don't know: a miss. */
@@ -301,7 +308,8 @@ export class LinkedServices {
     if (raw === null) return null
     if (!cached) this.catalogs.set(url, raw)
     const metas = (raw as { metas?: unknown }).metas
-    return { metas: Array.isArray(metas) ? metas.filter((m) => typeof m === 'object' && m !== null && typeof (m as { id?: unknown }).id === 'string').slice(0, 500) : [] }
+    if (!Array.isArray(metas)) return { metas: [] }
+    return { metas: metas.filter(namesTitle).slice(0, MAX_CATALOG_ENTRIES).map(withWholeWords) }
   }
 
   /** A title's details from the linked add-ons, by Halo's rules (see PICTURED_CAST_ADDONS); null when none describes it. */
@@ -318,7 +326,9 @@ export class LinkedServices {
       for (const a of addons) {
         if (!addonServes(a.manifest, 'meta', type, id)) continue
         const res = await this.ask(a.link, metaUrl(a.link), { timeoutMs: 10_000 })
-        if (describesTitle(res)) return a.link.relayed ? { ...res, meta: withoutEmbeddedStreams(res.meta) } : res
+        if (!describesTitle(res)) continue
+        const meta = withWholeWords(res.meta)
+        return { ...res, meta: a.link.relayed ? withoutEmbeddedStreams(meta) : meta }
       }
       return null
     }

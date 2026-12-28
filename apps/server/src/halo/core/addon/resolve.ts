@@ -1,10 +1,11 @@
-// Copied from Halo (packages/core/src/addon/resolve.ts) at commit 7394a905, licensed GPL-3.0,
+// Copied from Halo (packages/core/src/addon/resolve.ts) at commit 1f901a63, licensed GPL-3.0,
 // combined here under GPL-3.0 section 13. Keep in step with Halo: the account
 // API must resolve and rank exactly as Halo's own server does. Only import
 // paths were changed.
 import { withoutActionEntries } from './actionEntries.js'
 import type { AddonError, NextEpisodeResult, StreamsResult, SubtitlesResult } from '../api/types.js'
 import { addonSupportsResource, getCatalog, getMeta, getStreams, getSubtitles, transportBase } from './client.js'
+import { withWholeWords } from './descriptions.js'
 import { parseManifest } from './manifest.js'
 import { nextVideo } from './nextVideo.js'
 import { addonError, normalizeStreamsResponse, normalizeSubtitlesResponse, safeAddonName } from './normalize.js'
@@ -88,7 +89,7 @@ export async function fetchCatalog(
   ctx: ResolveContext,
 ): Promise<CatalogResponse> {
   const response = await getCatalog(addon.transportUrl, type, id, extra, { fetch: ctx.fetch, signal: requestSignal(ctx) })
-  return { ...response, metas: withoutActionEntries(response.metas) }
+  return { ...response, metas: withoutActionEntries(response.metas).map(withWholeWords) }
 }
 
 /** First addon that can describe this type/id wins; null if none can. */
@@ -102,7 +103,7 @@ export async function resolveMeta(
     if (!addonSupportsResource(addon.manifest, 'meta', type, id)) continue
     try {
       const res = await getMeta(addon.transportUrl, type, id, { fetch: ctx.fetch, signal: requestSignal(ctx) })
-      if (describesTitle(res)) return res
+      if (describesTitle(res)) return { ...res, meta: withWholeWords(res.meta) }
     } catch {
       // Try the next addon that can describe this id.
     }

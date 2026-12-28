@@ -343,14 +343,15 @@ describe('requests to other services', () => {
 describe('catalogue and detail add-ons in Halo', () => {
   const META = 'http://meta.test'
   const TMDB = 'http://tmdb.test'
-  const SENTENCES = 'A ship comes home. '.repeat(12)
+  // 233 characters with the end below, as long as the catalogue lets one be.
+  const SENTENCES = 'A ship comes home. '.repeat(11).padEnd(216, 'x') + ' '
   const CUT_OFF = `${SENTENCES}A terrible fu...`
   const routes = (): Routes => ({
     [`${META}/manifest.json`]: {
       id: 'com.example.meta', name: 'Meta', types: ['movie', 'series'], idPrefixes: ['tt'], resources: ['catalog', 'meta'],
       catalogs: [{ type: 'movie', id: 'top', name: 'Popular', extra: [{ name: 'genre', options: ['Drama'] }, { name: 'skip' }] }],
     },
-    [`${META}/catalog/movie/top.json`]: { metas: [{ id: 'tt0000001', type: 'movie', name: 'Old Film' }, 'junk', { name: 'no id' }] },
+    [`${META}/catalog/movie/top.json`]: { metas: [{ id: 'tt0000001', type: 'movie', name: 'Old Film', description: CUT_OFF }, 'junk', { name: 'no id' }] },
     [`${META}/catalog/movie/top/genre=Drama&skip=50.json`]: { metas: [{ id: 'tt0000002', type: 'movie', name: 'Sad Film' }] },
     [`${META}/meta/movie/tt0000001.json`]: { meta: { id: 'tt0000001', type: 'movie', name: 'Old Film', description: CUT_OFF, app_extras: { cast: [{ name: 'No Photo' }] } } },
     [`${META}/meta/movie/tt0000009.json`]: { meta: null },
@@ -412,7 +413,7 @@ describe('catalogue and detail add-ons in Halo', () => {
   it('passes their catalogues on, with extras, keeping only entries that name a title', async () => {
     const { s, halo, get, fake } = await linked()
     const [top] = (await get('/manifest.json')).catalogs
-    expect((await get(`/catalog/movie/${top.id}.json`)).metas.map((x: { id: string }) => x.id)).toEqual(['tt0000001'])
+    expect((await get(`/catalog/movie/${top.id}.json`)).metas).toEqual([{ id: 'tt0000001', type: 'movie', name: 'Old Film', description: `${SENTENCES}A terrible…` }])
     expect((await get(`/catalog/movie/${top.id}/genre=Drama&skip=50.json`)).metas.map((x: { id: string }) => x.id)).toEqual(['tt0000002'])
     // A catalogue the add-on never declared is not asked for.
     fake.calls.length = 0

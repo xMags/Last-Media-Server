@@ -4,9 +4,9 @@ import type { UserRow } from '../auth/sessions.js'
 import type { AppDeps } from '../context.js'
 import type { Db } from '../db/client.js'
 import { albums, artists, episodes, libraries, mediaFiles, subtitles, titles, tracks } from '../db/schema.js'
+import { endAtWord } from '../halo/core/addon/descriptions.js'
 import { qualityLabel } from '../library/probe.js'
 import { guessTitle, isVideo } from '../library/videos.js'
-import { endAtWord } from '../metadata/description.js'
 import { type TrackRow, tracksOfAlbum } from '../music/catalog.js'
 import { catalogueId } from '../surfaces/common.js'
 import type { AlbumPage, Episode, FileDetails, FilmPage, FindAs, Season, ShowPage } from './answers.js'
@@ -115,7 +115,7 @@ function titleDetails(title: TitleRow, files: ReturnType<typeof readFiles>) {
     name: title.name,
     year: title.year,
     genres: title.genres ? (JSON.parse(title.genres) as string[]) : [],
-    overview: endAtWord(title.overview),
+    overview: title.overview && endAtWord(title.overview),
     poster: posterAddress(title, frame),
     backdrop: backdropAddress(title, frame),
   }
@@ -159,7 +159,7 @@ function describeEpisode(show: TitleRow, episode: ShowEpisode, details: EpisodeR
     number: episode.episode,
     ...playing,
     name: details?.name ?? null,
-    overview: endAtWord(details?.overview ?? null),
+    overview: details?.overview ?? null,
     durationSec: episode.durationSec,
     picture: details ? episodeAddress(show, details) : null,
     held: episode.held,

@@ -8,6 +8,9 @@ import { HALO_CLIENT_ID } from '../src/oidc/service.js'
 import { setupLibraries, writeFile } from './fixtures.js'
 import type { TestResponse } from './helpers.js'
 
+/** 233 characters with the end that follows it, as long as the catalogue lets a description be. */
+const SENTENCES = 'A ship comes home. '.repeat(11).padEnd(216, 'x') + ' '
+
 const CINEMETA_MANIFEST = {
   id: 'com.linvo.cinemeta',
   version: '3.0.0',
@@ -60,7 +63,7 @@ async function setup(opts: Parameters<typeof setupLibraries>[0] = {}) {
     if (url.startsWith('https://streams.test/key=owner-secret/stream/movie/tt1111111')) {
       return Response.json({ streams: [{ url: 'https://cdn.test/harbour-1080p.mkv', name: '1080p', behaviorHints: { filename: 'The.Long.Harbour.2019.1080p.mkv', videoSize: 2_000_000_000 } }] })
     }
-    if (url.startsWith('https://cinemeta.test/meta/movie/tt1111111')) return Response.json({ meta: { id: 'tt1111111', type: 'movie', name: 'The Long Harbour', runtime: '100 min' } })
+    if (url.startsWith('https://cinemeta.test/meta/movie/tt1111111')) return Response.json({ meta: { id: 'tt1111111', type: 'movie', name: 'The Long Harbour', runtime: '100 min', description: `${SENTENCES}A terrible fu...` } })
     if (url.startsWith('https://cinemeta.test/meta/series/tt2222222')) {
       const videos = [8, 9].map((episode) => ({ id: `tt2222222:2:${episode}`, title: `Ep ${episode}`, season: 2, episode }))
       return Response.json({ meta: { id: 'tt2222222', type: 'series', name: 'Northbound', videos } })
@@ -311,6 +314,7 @@ describe('Halo account API', () => {
     const bearer = await token()
     const meta = await (await call('/meta?type=movie&id=tt1111111&ownAddons=device', { bearer })).json()
     expect(meta.meta.runtime).toBe('100 min')
+    expect(meta.meta.description).toBe(`${SENTENCES}A terrible…`)
     expect(linkAsked.some((u) => u.startsWith('https://cinemeta.test/meta/'))).toBe(true)
 
     const { global } = await (await call('/addons', { bearer })).json()
