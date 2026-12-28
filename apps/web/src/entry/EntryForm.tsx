@@ -1,6 +1,7 @@
 import type { FormEvent, ReactNode } from 'react'
 import { Button } from '../controls/buttons'
 import { Problem } from '../controls/Dialog'
+import { Logo } from './Logo'
 
 interface EntryPageProps {
   title: string
@@ -8,10 +9,11 @@ interface EntryPageProps {
   children?: ReactNode
 }
 
-/** A page for someone who isn't signed in: a title and a narrow column below it. */
+/** A page for someone who isn't signed in: the logo, a title and a narrow column below it. */
 export function EntryPage({ title, text, children }: EntryPageProps) {
   return (
     <main className="entry">
+      <Logo />
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       {children}

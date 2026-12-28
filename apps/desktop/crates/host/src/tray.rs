@@ -1,33 +1,33 @@
 use crate::{PROFILE_ARGUMENT, window_title};
 use anyhow::{Context, Result};
-use std::{cell::OnceCell, env, process::Command};
+use std::{cell::OnceCell, env, process::Command, ptr};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
+            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Shell::{
                 NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
                 Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
-                AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW,
-                DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW, FindWindowW,
-                GetCursorPos, GetMessageW, HICON, IsIconic, LR_DEFAULTCOLOR, MF_STRING, MSG,
-                PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SW_RESTORE,
-                SetForegroundWindow, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu,
-                WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_ENDSESSION, WM_LBUTTONUP,
-                WM_RBUTTONUP, WNDCLASSW,
+                AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon,
+                DestroyMenu, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
+                GetSystemMetrics, HICON, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadImageW,
+                MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+                RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_RESTORE, SetForegroundWindow,
+                ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, WINDOW_EX_STYLE,
+                WINDOW_STYLE, WM_APP, WM_CLOSE, WM_ENDSESSION, WM_LBUTTONUP, WM_RBUTTONUP,
+                WNDCLASSW,
             },
         },
     },
     core::{HSTRING, PCWSTR, w},
 };
 
-const ICON: &[u8] = include_bytes!("../icons/tray.png");
-const ICON_SIZE: i32 = 32;
-/// The only version of the icon format there is.
-const ICON_FORMAT: u32 = 0x0003_0000;
+/// The icon of the program this runs in, which holds a drawing for every size.
+const PROGRAM_ICON: PCWSTR = PCWSTR(ptr::without_provenance(1));
 const ICON_ID: u32 = 1;
 const ICON_MESSAGE: u32 = WM_APP + 1;
 const TRAY_CLASS: PCWSTR = w!("LastMediaServer.Tray");
@@ -66,6 +66,11 @@ impl Closer {
 
 impl Tray {
     pub fn new(profile: Option<&str>) -> Result<Self> {
+        // Otherwise Windows asks for a small icon and enlarges it. Without it the icon is only
+        // less sharp, and it fails when the program has made this choice before.
+        // SAFETY: changes a setting of this process, before it has any window.
+        let _ =
+            unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         let state = State {
             profile: profile.map(str::to_owned),
             icon: Icon::new().context("making the tray icon")?,
@@ -267,18 +272,20 @@ struct Icon(HICON);
 
 impl Icon {
     fn new() -> windows::core::Result<Self> {
-        // SAFETY: the picture is part of the program.
+        // SAFETY: takes a copy of a picture that is part of the program.
         let icon = unsafe {
-            CreateIconFromResourceEx(
-                ICON,
-                true,
-                ICON_FORMAT,
-                ICON_SIZE,
-                ICON_SIZE,
+            let program = GetModuleHandleW(None)?.into();
+            let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+            LoadImageW(
+                Some(program),
+                PROGRAM_ICON,
+                IMAGE_ICON,
+                width,
+                height,
                 LR_DEFAULTCOLOR,
-            )
+            )?
         };
-        icon.map(Self)
+        Ok(Self(HICON(icon.0)))
     }
 }
 

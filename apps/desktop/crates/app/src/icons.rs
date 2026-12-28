@@ -2,7 +2,7 @@ use anyhow::Result;
 use gpui_kit::{AssetSource, SharedString};
 use std::borrow::Cow;
 
-/// The line icons, built into the program.
+/// The line icons and the logo in one colour, built into the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     AddOns,
@@ -25,6 +25,7 @@ pub enum Icon {
     List,
     Lock,
     Log,
+    Logo,
     Moon,
     NewFiles,
     People,
@@ -67,6 +68,7 @@ impl Icon {
             Self::List => "list",
             Self::Lock => "lock",
             Self::Log => "log",
+            Self::Logo => "logo",
             Self::Moon => "moon",
             Self::NewFiles => "new-files",
             Self::People => "people",
@@ -113,6 +115,7 @@ impl AssetSource for IconFiles {
             "list" => include_bytes!("../icons/list.svg"),
             "lock" => include_bytes!("../icons/lock.svg"),
             "log" => include_bytes!("../icons/log.svg"),
+            "logo" => include_bytes!("../icons/logo.svg"),
             "moon" => include_bytes!("../icons/moon.svg"),
             "new-files" => include_bytes!("../icons/new-files.svg"),
             "people" => include_bytes!("../icons/people.svg"),

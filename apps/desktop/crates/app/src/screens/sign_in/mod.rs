@@ -2,6 +2,7 @@ mod this_pc;
 
 use crate::{
     controls::{alert, button, field, heading, link, main_button, said},
+    icons::Icon,
     preferences::Preferences,
     state::{Outdated, Session, SessionState, SetupCode},
     theme::{Palette, TypeScale},
@@ -12,11 +13,13 @@ use gpui_kit::{
     base::input::{InputEvent, InputState},
     div,
     prelude::*,
-    px,
+    px, svg,
 };
 use lms_api::{APP_VERSION, Error, OLDEST_SERVER, ServerAddress};
 
 const FORM_WIDTH: f32 = 360.0;
+const LOGO_WIDTH: f32 = 36.0;
+const LOGO_HEIGHT: f32 = 42.0;
 
 /// Everything before the library: choosing a server, signing in, setting one up, and what is
 /// in the way when none of that works.
@@ -435,7 +438,12 @@ impl Render for SignInScreen {
 }
 
 fn page(title: impl Into<SharedString>, hint: impl Into<SharedString>, palette: Palette) -> Div {
-    div().flex().flex_col().gap(px(16.)).child(
+    let logo = svg()
+        .path(Icon::Logo.path())
+        .w(px(LOGO_WIDTH))
+        .h(px(LOGO_HEIGHT))
+        .text_color(palette.ink);
+    div().flex().flex_col().gap(px(16.)).child(logo).child(
         div()
             .flex()
             .flex_col()
