@@ -117,7 +117,11 @@ function Files({ film }: { film: Film }) {
               </td>
               {hasSeveral && (
                 <td className="right">
-                  <TextLink disabled={isAway} onClick={() => playFilm(film.playId, file.id)}>
+                  <TextLink
+                    aria-label={`Play this one: ${file.name}`}
+                    disabled={isAway}
+                    onClick={() => playFilm(film.playId, file.id)}
+                  >
                     Play this one
                   </TextLink>
                 </td>

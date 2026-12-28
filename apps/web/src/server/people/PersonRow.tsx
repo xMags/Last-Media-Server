@@ -29,7 +29,7 @@ export function PersonRow({ user, libraries, hasColumns, isLocked, onAccess, onO
         libraries.map((library) => (
           <td key={library.id} className="narrow">
             <Checkbox
-              label={`${library.name} for ${name}`}
+              label={`${name} sees ${library.name}`}
               isOn={canSee(user, library.id)}
               disabled={isOwner || isLocked}
               onChange={(isOn) => onAccess(library, isOn)}

@@ -23,6 +23,7 @@ export function AddonsPage() {
   })).filter((group) => group.addons.length > 0)
   return (
     <Section
+      isPage
       title="Add-ons"
       about="What they bring appears beside your own files, for everyone."
       actions={
@@ -35,7 +36,7 @@ export function AddonsPage() {
       {addons?.length === 0 && <p className="box box-empty">No add-ons yet.</p>}
       {groups.map((group) => (
         <div key={group.name} className="addon-group">
-          {groups.length > 1 && <h3>{group.name}</h3>}
+          {groups.length > 1 && <h2>{group.name}</h2>}
           <AddonTable
             addons={group.addons}
             saving={saving}

@@ -6,7 +6,6 @@ import { GripIcon } from '../../controls/icons'
 import { BoxTable } from '../../controls/panels'
 import { brings, movedTo, statusOf } from '../../library/addons'
 import { pathOf } from '../../library/routes'
-import { AddonLogo } from './AddonLogo'
 
 interface AddonTableProps {
   addons: LinkedService[]
@@ -75,7 +74,6 @@ export function AddonTable({ addons, saving, isLocked, onTurn, onOrder }: AddonT
           </td>
           <th scope="row">
             <PageLink className="addon-name" to={pathOf({ page: 'addon', id: addon.id })}>
-              <AddonLogo addon={addon} size={28} />
               {addon.name}
             </PageLink>
           </th>

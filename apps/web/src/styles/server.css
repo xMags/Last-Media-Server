@@ -221,7 +221,8 @@
   margin-top: 24px;
 }
 
-.addon-group h3 {
+.addon-group h2 {
+  font: 600 14px/20px var(--font);
   margin-bottom: 8px;
   color: var(--ink2);
 }
@@ -238,7 +239,6 @@
 .addon-name {
   display: flex;
   align-items: center;
-  gap: 12px;
   height: 44px;
 }
 
@@ -348,11 +348,15 @@
   margin-top: 16px;
 }
 
+.steps-heading {
+  margin-top: 36px;
+}
+
 .steps {
   display: grid;
   gap: 28px;
   max-width: var(--column);
-  margin-top: 28px;
+  margin-top: 20px;
   padding-left: 24px;
 }
 

@@ -352,6 +352,10 @@ input[type='radio']:disabled {
   background: var(--veil);
 }
 
+.dialog .choice-bar {
+  width: 100%;
+}
+
 .dialog form {
   display: grid;
   gap: 16px;

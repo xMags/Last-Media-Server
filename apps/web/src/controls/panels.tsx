@@ -11,14 +11,17 @@ interface SectionProps {
   about?: string
   /** Buttons at the right. */
   actions?: ReactNode
+  /** Whether the page is about this, and not only a part of it. */
+  isPage?: boolean
   children: ReactNode
 }
 
-export function Section({ title, tally, about, actions, children }: SectionProps) {
+export function Section({ title, tally, about, actions, isPage, children }: SectionProps) {
+  const Heading = isPage ? 'h1' : 'h2'
   return (
     <section className="panel-section" aria-label={title}>
       <div className="panel-heading">
-        <h2>{title}</h2>
+        <Heading>{title}</Heading>
         {tally && <span className="quiet">{tally}</span>}
         {actions && <div className="panel-actions">{actions}</div>}
       </div>

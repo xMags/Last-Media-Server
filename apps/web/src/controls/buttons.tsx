@@ -42,7 +42,7 @@ export function TextLink({ className = '', ...rest }: ButtonProps) {
 
 export function BackLink({ to, onClick }: { to: string; onClick: () => void }) {
   return (
-    <button type="button" className="back-link" onClick={onClick}>
+    <button type="button" className="back-link" aria-label={`Back to ${to}`} onClick={onClick}>
       <BackIcon />
       <span className="cut">{to}</span>
     </button>

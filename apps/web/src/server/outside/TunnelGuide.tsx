@@ -39,7 +39,7 @@ export function TunnelGuide(props: GuideProps) {
               'Service URL',
               <>
                 <span className="code">{service}</span>
-                <CopyButton text={service} />
+                <CopyButton text={service} of="Service URL" />
               </>,
             ],
           ]}

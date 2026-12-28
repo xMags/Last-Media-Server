@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { Store, useStore } from '../state/store'
 import { isReturn, navigate, scrollOf, usePlace } from './router'
 
 const APP_NAME = 'Last Media Server'
@@ -8,7 +9,9 @@ const SIDE = 32
 const SIDE_NARROW = 16
 
 /** The name of the open page, for the way back to it. */
-let pageName = ''
+const pageName = new Store('')
+
+export const usePageName = () => useStore(pageName)
 
 /** Names the page, and shows it as far down as it was when it was left. */
 export function usePage(name: string): void {
@@ -18,14 +21,14 @@ export function usePage(name: string): void {
     void window.scrollTo(0, scrollOf(key))
   }, [key])
   useEffect(() => {
-    pageName = name
+    pageName.set(name)
     document.title = name ? `${name} · ${APP_NAME}` : APP_NAME
   }, [name])
 }
 
 /** Opens a page that leads back to this one by its name. */
 export function openFromHere(path: string): void {
-  navigate(path, pageName)
+  navigate(path, pageName.get())
 }
 
 /** Whether the open page has been come back to. */

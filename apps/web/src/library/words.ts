@@ -8,6 +8,11 @@ export function joined(parts: Array<string | null | undefined>): string {
   return parts.filter(Boolean).join(SEPARATOR)
 }
 
+/** What a whole row tells a screen reader, for a row that is one button: the parts that are known. */
+export function spokenLine(parts: Array<string | null | undefined>): string {
+  return parts.filter(Boolean).join(', ')
+}
+
 /** `61.2 GB`, `678 GB`, `1.4 TB`. In steps of 1000. */
 export function size(bytes: number): string {
   if (bytes === 0) return '0'

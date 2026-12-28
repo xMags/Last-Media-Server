@@ -29,7 +29,7 @@
   height: 32px;
 }
 
-.browse-heading h2,
+.browse-heading h1,
 .browse-heading .tally {
   flex: none;
 }
@@ -173,7 +173,7 @@
 }
 
 .sort-heading:hover,
-.sort-heading[aria-pressed='true'] {
+.sort-heading.active {
   color: var(--ink);
 }
 

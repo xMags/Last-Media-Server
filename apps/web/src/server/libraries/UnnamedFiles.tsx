@@ -21,7 +21,10 @@ export function UnnamedFiles() {
         <Section title="Files that need a name">
           <Files files={waiting}>
             {(file) => (
-              <TextLink onClick={() => openFromHere(pathOf({ page: 'naming', fileId: file.id }))}>
+              <TextLink
+                aria-label={`Name it: ${waitingFile(file).name}`}
+                onClick={() => openFromHere(pathOf({ page: 'naming', fileId: file.id }))}
+              >
                 Name it
               </TextLink>
             )}
@@ -33,7 +36,11 @@ export function UnnamedFiles() {
           <Problem text={problem} />
           <Files files={ignored}>
             {(file) => (
-              <TextLink disabled={isLocked} onClick={() => void run(() => bringBack(file.id))}>
+              <TextLink
+                aria-label={`Bring back: ${waitingFile(file).name}`}
+                disabled={isLocked}
+                onClick={() => void run(() => bringBack(file.id))}
+              >
                 Bring back
               </TextLink>
             )}

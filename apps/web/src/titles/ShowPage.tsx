@@ -7,7 +7,7 @@ import { PlayIcon } from '../controls/icons'
 import { Menu } from '../controls/Menu'
 import { type EpisodeRow, episodeRows, rowName, rowNumbers, seasonName } from '../library/episodes'
 import type { Title } from '../library/titles'
-import { episodeLabel, joined, length, showLine, timeLeft } from '../library/words'
+import { episodeLabel, joined, length, showLine, spokenLine, timeLeft } from '../library/words'
 import { useIsAway } from '../state/session'
 import { useDetails } from './details'
 import { Hero } from './Hero'
@@ -98,13 +98,14 @@ function EpisodeLine({ row }: { row: EpisodeRow }) {
   if (row.kind === 'missing') {
     return (
       <tr className="missing">
-        <td>{rowNumbers(row)}</td>
+        <td className="number">{rowNumbers(row)}</td>
         <td colSpan={3}>{rowName(row)}</td>
       </tr>
     )
   }
 
   const { episode, state } = row
+  const duration = episode.durationSec === null ? null : length(episode.durationSec)
   const isNext = state.kind === 'next' || state.kind === 'started'
   return (
     <tr className={isNext ? 'playable next' : 'playable'}>
@@ -113,7 +114,7 @@ function EpisodeLine({ row }: { row: EpisodeRow }) {
         <button
           type="button"
           className="row-button"
-          aria-label={`Play ${rowName(row)}`}
+          aria-label={`Play ${spokenLine([rowNumbers(row), rowName(row), state.text, duration])}`}
           disabled={isAway}
           onClick={() => play(episode)}
         >
@@ -121,7 +122,7 @@ function EpisodeLine({ row }: { row: EpisodeRow }) {
         </button>
       </td>
       <td className="state right">{state.text}</td>
-      <td className="length right">{episode.durationSec !== null && length(episode.durationSec)}</td>
+      <td className="length right">{duration}</td>
     </tr>
   )
 }

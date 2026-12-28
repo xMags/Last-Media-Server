@@ -49,6 +49,11 @@ export function AddressDialog({ addon, onChanged, onClose }: AddressDialogProps)
         </>
       }
     >
+      <p>
+        {hasKey
+          ? 'What you leave empty stays as it is.'
+          : 'Paste the link the add-on gave you after you changed its settings.'}
+      </p>
       <Field
         label="New address"
         placeholder="https://"
@@ -61,7 +66,6 @@ export function AddressDialog({ addon, onChanged, onClose }: AddressDialogProps)
       {hasKey && (
         <Field
           label="New key"
-          hint="What you leave empty stays as it is."
           type="password"
           autoComplete="off"
           maxLength={LONGEST_KEY}

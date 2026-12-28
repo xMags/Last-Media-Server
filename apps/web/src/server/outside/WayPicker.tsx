@@ -25,7 +25,7 @@ interface WayPickerProps {
 /** Every way in with what it asks for, because all three have to be read to choose one. */
 export function WayPicker({ view, chosen, disabled, onChange }: WayPickerProps) {
   return (
-    <div className="box settings" role="radiogroup" aria-label="Outside access">
+    <div className="box settings" role="radiogroup" aria-label="Way in">
       {WAYS.map(({ mode, name, about }) => {
         const paused = pausedLine(view, mode)
         return (

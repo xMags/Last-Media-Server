@@ -18,7 +18,7 @@ export function Heading({ arranged, top }: { arranged: Arranged; top: number }) 
   const { shelf, view, all, isSearch } = arranged
   return (
     <div className="browse-heading" style={{ top }}>
-      <h2>{isSearch ? 'Results' : `All ${SHELF_HOLDS[shelf]}`}</h2>
+      <h1>{isSearch ? 'Results' : `All ${SHELF_HOLDS[shelf]}`}</h1>
       <Tally arranged={arranged} />
       {!isSearch && <UnnamedLink shelf={shelf} />}
       <span className="fill" />
@@ -68,7 +68,7 @@ function ViewControls({ shelf, view }: { shelf: Shelf; view: ShelfView }) {
         <input
           type="range"
           className="size-slider"
-          aria-label="Picture size"
+          aria-label="Poster size"
           min={0}
           max={SIZE_STEPS - 1}
           value={view.sizeStep}

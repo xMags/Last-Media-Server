@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect } from 'react'
+import { type CSSProperties, useEffect, useRef } from 'react'
 import { AccountPage } from '../account/AccountPage'
 import { Browse } from '../browse/Browse'
 import { type Route, resolve } from '../library/routes'
@@ -13,6 +13,7 @@ import { ShowPage } from '../titles/ShowPage'
 import { useMovedTitle } from '../titles/useTitle'
 import { Bar } from './Bar'
 import { DomainOffer } from './DomainOffer'
+import { usePageName } from './page'
 import { replace, usePlace } from './router'
 import { useRefreshing } from './useRefreshing'
 import { useShortcuts } from './useShortcuts'
@@ -33,6 +34,8 @@ export function Shell() {
   }, [moveTo, place.query])
   useRefreshing()
   useShortcuts(route)
+  const page = useKeyboardOnPage(place.key)
+  const pageName = usePageName()
 
   if ('moveTo' in route) return null
   const style = { '--page-top': isAway ? `calc(var(--bar) + ${STRIP}px)` : 'var(--bar)' } as CSSProperties
@@ -41,12 +44,27 @@ export function Shell() {
       <Backdrop />
       <Bar route={route} isAway={isAway} />
       {role === 'owner' && <DomainOffer route={route} />}
-      <main className="content">
+      <main ref={page} className="content" tabIndex={-1} aria-label={pageName || undefined}>
         <Page route={route} />
       </main>
       <Message />
     </div>
   )
+}
+
+/**
+ * The button that opened a page is often gone with the page before it. The keyboard then goes on
+ * from the new page, and a screen reader starts reading there.
+ */
+function useKeyboardOnPage(key: string) {
+  const page = useRef<HTMLElement>(null)
+  const shown = useRef(key)
+  useEffect(() => {
+    if (shown.current === key) return
+    shown.current = key
+    if (document.activeElement === document.body) page.current?.focus({ preventScroll: true })
+  }, [key])
+  return page
 }
 
 function Page({ route }: { route: Route }) {

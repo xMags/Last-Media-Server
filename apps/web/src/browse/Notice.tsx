@@ -24,7 +24,7 @@ export function Notice({ shelf, top }: { shelf: Shelf; top: number }) {
   }
   if (search) {
     return (
-      <div className="browse-notice" style={{ top }}>
+      <div className="browse-notice" style={{ top }} role="status">
         <p>Nothing here matches “{search}”.</p>
       </div>
     )

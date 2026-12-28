@@ -27,7 +27,11 @@ export function OutsidePage() {
     setChosen(null)
   }
   return (
-    <Section title="Outside access" about="Use this server away from home, at a domain of your own.">
+    <Section
+      isPage
+      title="Outside access"
+      about="Use this server away from home, at a domain of your own."
+    >
       <Problem text={outside.problem ?? problem} />
       {view && (
         <>
@@ -86,15 +90,20 @@ function Way({ view, outside, isLocked }: WayProps) {
         </div>
       )}
       {(!isWorking || isOpen) && (
-        <Guide
-          view={view}
-          outside={outside}
-          isLocked={isLocked}
-          address={address}
-          onAddress={setAddress}
-          showsCheck={!isWorking}
-          onChecked={() => setIsChanging(false)}
-        />
+        <>
+          <h2 className="steps-heading">
+            {view.mode === 'tunnel' ? 'Set up the Cloudflare Tunnel' : 'Set up your reverse proxy'}
+          </h2>
+          <Guide
+            view={view}
+            outside={outside}
+            isLocked={isLocked}
+            address={address}
+            onAddress={setAddress}
+            showsCheck={!isWorking}
+            onChecked={() => setIsChanging(false)}
+          />
+        </>
       )}
     </>
   )

@@ -48,6 +48,7 @@ function People({ people, libraries, onRemoved }: PeopleProps) {
   const access = hasColumns ? libraries.map((library) => library.name) : ['Sees']
   return (
     <Section
+      isPage
       title="People"
       tally={users && tallyOf(users)}
       actions={

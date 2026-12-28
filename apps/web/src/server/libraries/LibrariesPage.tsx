@@ -44,7 +44,12 @@ export function LibrariesPage() {
   )
   return (
     <>
-      <Section title="Libraries" tally={overview && holdings(overview.totals)} actions={actions}>
+      <Section
+        isPage
+        title="Libraries"
+        tally={overview && holdings(overview.totals)}
+        actions={actions}
+      >
         <Problem text={scanning.problem ?? (list ? null : problem)} />
         {list?.length === 0 && (
           <p className="box box-empty">No libraries yet. Add a folder with films, shows, videos or music.</p>

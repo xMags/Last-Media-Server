@@ -47,7 +47,7 @@ export function Browse({ shelf }: { shelf: Shelf }) {
         <TitleList arranged={arranged} plan={plan} keys={reachable} titles={shown} first={first} />
       )}
       {titles.length > 0 && !view.isList && (
-        <Wall plan={plan} keys={reachable} titles={titles} rows={shownRows} />
+        <Wall shelf={shelf} plan={plan} keys={reachable} titles={titles} rows={shownRows} />
       )}
     </div>
   )
@@ -94,6 +94,7 @@ function Watching({ arranged, plan, keys }: { arranged: Arranged; plan: Plan; ke
 }
 
 interface WallProps {
+  shelf: Shelf
   plan: Plan
   keys: TileKeys
   titles: Title[]
@@ -101,9 +102,9 @@ interface WallProps {
   rows: TitleRow[]
 }
 
-function Wall({ plan, keys, titles, rows }: WallProps) {
+function Wall({ shelf, plan, keys, titles, rows }: WallProps) {
   return (
-    <div data-tiles>
+    <div role="group" aria-label={SHELF_NAMES[shelf]} data-tiles>
       {rows.map((row) => (
         <div key={row.first} className="browse-row tiles" style={{ top: row.top }}>
           {titles.slice(row.first, row.end).map((title, column) => {

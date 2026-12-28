@@ -3,7 +3,13 @@ import { Button } from './buttons'
 
 const COPIED_MS = 2000
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+interface CopyButtonProps {
+  text: string
+  /** What the text is, for screen readers. */
+  of: string
+}
+
+export function CopyButton({ text, of }: CopyButtonProps) {
   const [result, setResult] = useState<string | null>(null)
 
   useEffect(() => {
@@ -13,9 +19,10 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   }, [result])
 
   const copy = async () => setResult((await copyText(text)) ? 'Copied' : "Couldn't copy")
+  const does = result ?? 'Copy'
   return (
-    <Button onClick={copy} aria-live="polite">
-      {result ?? label}
+    <Button onClick={copy} aria-label={`${does}: ${of}`} aria-live="polite">
+      {does}
     </Button>
   )
 }
@@ -31,7 +38,7 @@ export function CopyField({ label, text }: { label: string; text: string }) {
         aria-label={label}
         onFocus={(event) => event.target.select()}
       />
-      <CopyButton text={text} />
+      <CopyButton text={text} of={label} />
     </div>
   )
 }

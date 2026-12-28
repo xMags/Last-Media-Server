@@ -28,7 +28,7 @@ export function SettingsPage() {
   const isAway = useIsAway()
   return (
     <>
-      <Section title="Settings">
+      <Section isPage title="Settings">
         <Problem text={settings ? null : problem} />
         {settings && <ServerSettings settings={settings} isLocked={isAway} />}
       </Section>

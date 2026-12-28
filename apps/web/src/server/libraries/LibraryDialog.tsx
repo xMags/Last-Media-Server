@@ -78,12 +78,15 @@ export function LibraryDialog({ library, onClose }: { library: Library | null; o
         }}
       />
       {library?.kind !== 'music' && (
-        <ChoiceBar
-          label="What it holds"
-          choices={library ? VIDEO_KINDS : KINDS}
-          value={kind}
-          onChange={setKind}
-        />
+        <div className="labelled">
+          <span className="group-label">What it holds</span>
+          <ChoiceBar
+            label="What it holds"
+            choices={library ? VIDEO_KINDS : KINDS}
+            value={kind}
+            onChange={setKind}
+          />
+        </div>
       )}
       <Problem text={problem} />
     </Dialog>

@@ -3,8 +3,8 @@ import { Artwork } from '../controls/Artwork'
 import { DownIcon, UpIcon } from '../controls/icons'
 import { LIST_HEADER, type Plan, type Shape } from '../library/plan'
 import { SORT_LABELS, type Sort, isDescending } from '../library/sort'
-import type { Shelf, Title } from '../library/titles'
-import { clipLength, length, size } from '../library/words'
+import { SHELF_NAMES, type Shelf, type Title } from '../library/titles'
+import { clipLength, length, size, spokenLine } from '../library/words'
 import { changeShelfView } from '../state/preferences'
 import { openTitle } from '../titles/open'
 import type { Arranged } from './arranged'
@@ -30,7 +30,7 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
   const columns = arranged.shelf === 'videos' ? 'list-columns of-videos' : 'list-columns'
   const style = { '--picture': `${pictureWidth + CELL_SIDES}px`, top: plan.titlesTop - LIST_HEADER }
   return (
-    <div className="list-frame" style={style as CSSProperties} data-tiles>
+    <div className="list-frame" style={style as CSSProperties} role="group" aria-label={SHELF_NAMES[arranged.shelf]} data-tiles>
       <ListHeader shelf={arranged.shelf} sort={arranged.view.sort} columns={columns} />
       {titles.map((title, index) => {
         const tile = titleTile(title.id)
@@ -41,7 +41,7 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
             type="button"
             className={`list-row ${columns}`}
             style={{ top: LIST_HEADER + plan.rows[first + index]!.top - plan.titlesTop }}
-            aria-label={title.name}
+            aria-label={labelOf(title)}
             tabIndex={tile === keys.current ? 0 : -1}
             onFocus={() => keys.moveTo(tile)}
             onClick={() => void openTitle(title)}
@@ -66,6 +66,11 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
       })}
     </div>
   )
+}
+
+function labelOf(title: Title): string {
+  const { name, by, year, format, sizeBytes } = title
+  return spokenLine([name, by, year?.toString(), lengthOf(title), format, size(sizeBytes)])
 }
 
 function lengthOf({ shelf, durationSec }: Title): string | null {
@@ -97,12 +102,13 @@ function ListHeader({ shelf, sort, columns }: ListHeaderProps) {
 
 function SortHeading({ shelf, by, isActive }: { shelf: Shelf; by: Sort; isActive: boolean }) {
   const Arrow = isDescending(by) ? DownIcon : UpIcon
+  const name = SORT_LABELS[by].toLowerCase()
+  const order = isDescending(by) ? 'descending' : 'ascending'
   return (
     <button
       type="button"
-      className="sort-heading"
-      aria-label={`Sort by ${SORT_LABELS[by].toLowerCase()}`}
-      aria-pressed={isActive}
+      className={isActive ? 'sort-heading active' : 'sort-heading'}
+      aria-label={isActive ? `Sorted by ${name}, ${order}` : `Sort by ${name}`}
       onClick={() => changeShelfView(shelf, { sort: by })}
     >
       {SORT_LABELS[by]}

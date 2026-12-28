@@ -12,7 +12,7 @@
   margin-bottom: 14px;
 }
 
-.panel-heading h2 {
+.panel-heading > :first-child {
   overflow-wrap: anywhere;
 }
 
@@ -25,7 +25,7 @@
 
 /* Closer to the title than what follows it. */
 .panel-about {
-  margin: -10px 0 14px;
+  margin: -13px 0 14px;
   color: var(--ink3);
 }
 

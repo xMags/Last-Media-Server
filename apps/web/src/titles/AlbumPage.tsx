@@ -5,7 +5,7 @@ import { Artwork } from '../controls/Artwork'
 import { BackLink, Button } from '../controls/buttons'
 import { PlayIcon } from '../controls/icons'
 import { albumPage, cssColour } from '../library/colour'
-import { joined, length, clipLength } from '../library/words'
+import { joined, length, clipLength, spokenLine } from '../library/words'
 import { useIsAway } from '../state/session'
 import { usePageLook, useTheme } from '../state/theme'
 import { useArtworkColour } from './colours'
@@ -89,6 +89,7 @@ function Songs({ album }: { album: Album }) {
 
 function SongLine({ albumId, track }: { albumId: string; track: Track }) {
   const isAway = useIsAway()
+  const duration = track.durationSec === null ? null : clipLength(track.durationSec)
   return (
     <tr className="playable">
       <td className="number">{track.number}</td>
@@ -96,7 +97,7 @@ function SongLine({ albumId, track }: { albumId: string; track: Track }) {
         <button
           type="button"
           className="row-button"
-          aria-label={`Play ${track.name}`}
+          aria-label={`Play ${spokenLine([track.number?.toString(), track.name, track.artist, duration])}`}
           disabled={isAway}
           onClick={() => playAlbum(albumId, track.id)}
         >
@@ -104,7 +105,7 @@ function SongLine({ albumId, track }: { albumId: string; track: Track }) {
           {track.artist && <span className="song-artist">{track.artist}</span>}
         </button>
       </td>
-      <td className="length right">{track.durationSec !== null && clipLength(track.durationSec)}</td>
+      <td className="length right">{duration}</td>
     </tr>
   )
 }

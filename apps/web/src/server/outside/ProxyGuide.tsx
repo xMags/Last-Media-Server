@@ -94,12 +94,12 @@ function ProxyFile({ domain, serverPort }: { domain: string; serverPort: number 
     <>
       <p>Where your proxy runs, and which one it is:</p>
       <div className="step-row">
-        <ChoiceBar label="Where the proxy runs" choices={PLACES} value={place} onChange={setPlace} />
-        <ChoiceBar label="Proxy" choices={PROXIES} value={proxy} onChange={setProxy} />
+        <ChoiceBar label="Where your proxy runs" choices={PLACES} value={place} onChange={setPlace} />
+        <ChoiceBar label="Your proxy" choices={PROXIES} value={proxy} onChange={setProxy} />
       </div>
       <div className="snippet">
         <pre className="code">{file}</pre>
-        <CopyButton text={file} />
+        <CopyButton text={file} of="Configuration" />
       </div>
       {proxy === 'caddy' ? (
         <p>Add it to your Caddyfile and reload Caddy. It gets the HTTPS certificate by itself.</p>

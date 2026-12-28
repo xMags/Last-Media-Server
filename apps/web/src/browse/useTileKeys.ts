@@ -79,7 +79,7 @@ export function useTileKeys(arranged: Arranged, plan: Plan, page: RefObject<HTML
 
 function isOnTiles(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
-  return target === document.body || target.closest('[data-tiles]') !== null
+  return target.matches('body, main') || target.closest('[data-tiles]') !== null
 }
 
 function tileAt({ titles, watching }: Arranged, plan: Plan, spot: Spot): string | null {

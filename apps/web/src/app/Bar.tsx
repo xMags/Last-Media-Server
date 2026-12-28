@@ -50,6 +50,7 @@ function ShelfTab({ shelf, isCurrent }: { shelf: Shelf; isCurrent: boolean }) {
     <PageLink
       className="tab"
       to={pathOf({ page: 'shelf', shelf })}
+      aria-label={words.length > 0 ? `${SHELF_NAMES[shelf]}, ${count(matching)} found` : undefined}
       aria-current={isCurrent ? 'page' : undefined}
     >
       {SHELF_NAMES[shelf]}
