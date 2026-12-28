@@ -5,31 +5,38 @@
  *     node.exe          the Node this script runs with
  *     dist, drizzle, node_modules, package.json
  *     public            the web page
- *     tools             ffprobe, ffmpeg and cloudflared, where they are installed
+ *     tools             ffprobe and ffmpeg, and cloudflared where it is installed
  *
  * It is the same server and the same web page as in the Docker image.
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { addCppRuntime, needsCppRuntime } from './cpp-runtime.mjs'
+import { addVideoTools } from './video-tools.mjs'
 
-const TOOLS = ['ffprobe.exe', 'ffmpeg.exe', 'cloudflared.exe']
+const TUNNEL_TOOL = 'cloudflared.exe'
 
 const desktop = path.resolve(import.meta.dirname, '..')
 const repository = path.resolve(desktop, '../..')
 const target = path.join(desktop, 'target', 'release', 'server')
+const downloads = path.join(desktop, 'target', 'downloads')
 
-function main() {
+async function main() {
   if (process.platform !== 'win32') throw new Error('The bundle holds Windows programs, so it is made on Windows.')
 
   fs.rmSync(target, { recursive: true, force: true })
   addServer()
   addWebPage()
   fs.copyFileSync(process.execPath, path.join(target, 'node.exe'))
-  const missing = addTools()
+  addAddonRuntime()
+  const tools = path.join(target, 'tools')
+  fs.mkdirSync(tools)
+  await addVideoTools(tools, downloads)
+  const hasTunnel = addTunnelTool(tools)
 
   console.log(`\nThe server is in ${path.relative(repository, target)}`)
-  if (missing.length) console.warn(`Not on this PC, so left out: ${missing.join(', ')}`)
+  if (!hasTunnel) console.warn(`${TUNNEL_TOOL} isn't on this PC, so the app can't run a tunnel.`)
 }
 
 function addServer() {
@@ -43,15 +50,18 @@ function addWebPage() {
   pnpm('--filter', '@lms/web', 'exec', 'vite', 'build', '--outDir', page, '--emptyOutDir')
 }
 
-/** Copies the tools found on the PATH and returns the names of the others. */
-function addTools() {
-  const folder = path.join(target, 'tools')
-  fs.mkdirSync(folder)
-  return TOOLS.filter((tool) => {
-    const found = findOnPath(tool)
-    if (found) fs.copyFileSync(found, path.join(folder, tool))
-    return !found
-  })
+/** Windows looks for it beside the addon, not beside Node. */
+function addAddonRuntime() {
+  const addons = fs.globSync('node_modules/**/*.node', { cwd: target })
+  for (const addon of addons.map((file) => path.join(target, file))) {
+    if (needsCppRuntime(addon)) addCppRuntime(path.dirname(addon))
+  }
+}
+
+function addTunnelTool(folder) {
+  const found = findOnPath(TUNNEL_TOOL)
+  if (found) fs.copyFileSync(found, path.join(folder, TUNNEL_TOOL))
+  return found !== undefined
 }
 
 function findOnPath(program) {
@@ -65,4 +75,4 @@ function pnpm(...args) {
   execFileSync(`pnpm ${quoted}`, { cwd: repository, stdio: 'inherit', shell: true })
 }
 
-main()
+await main()
