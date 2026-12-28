@@ -275,6 +275,16 @@ describe("an own artist whom a linked add-on knows too", () => {
     expect(askedPaths().filter((p) => p.startsWith('/v1/search'))).toHaveLength(1)
   })
 
+  it('is not looked up at an add-on that cannot be searched, which says nothing about them', async () => {
+    const { s, read, askedPaths } = await setup({ [`/${KEY}/manifest.json`]: () => Response.json({ ...MANIFEST, capabilities: ['lyrics'] }) })
+    await ownArtist(read)
+    const pictures = new ArtistPictures(s.deps.db, s.deps.linkedMusic, () => new Date(), 0)
+    pictures.photoOf('Harbour Lights')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(askedPaths()).toEqual([`/${KEY}/manifest.json`])
+    expect(s.deps.db.select().from(artistPictures).all()).toEqual([])
+  })
+
   it('is not looked up again for a while when the add-on has no answer', async () => {
     let time = Date.now()
     const { s, askedPaths, answers: current } = await setup({ '/v1/search': () => new Response('busy', { status: 503 }) })
