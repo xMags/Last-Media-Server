@@ -6,9 +6,9 @@
 }
 
 /*
- * A page that doesn't need the whole width lies in the middle of the window, or as near to it as
- * the list lets it. The list and the gap take 244px at the left and the padding 32px at the right,
- * so the middle of the window is 106px left of the middle of this cell.
+ * Every page lies in the middle of the window, or as near to it as the list lets it. The list and
+ * the gap take 244px at the left and the padding 32px at the right, so the middle of the window is
+ * 106px left of the middle of this cell.
  */
 .middle-column {
   max-width: var(--column);
@@ -196,11 +196,6 @@
   padding: 28px var(--side) 48px;
 }
 
-/* As wide as the table of apps above them. */
-.account .box.settings {
-  max-width: none;
-}
-
 .account h1 {
   margin-bottom: 28px;
   font-size: 26px;
@@ -331,14 +326,8 @@
 }
 
 /* Add-ons. */
-.addon-group + .addon-group {
-  margin-top: 24px;
-}
-
 .addon-group h2 {
-  font: 600 14px/20px var(--font);
-  margin-bottom: 8px;
-  color: var(--ink2);
+  margin: 36px 0 14px;
 }
 
 .grip {
@@ -350,10 +339,15 @@
   background: var(--up2);
 }
 
-.addon-name {
-  display: flex;
-  align-items: center;
-  height: 44px;
+/* What it brings stands below the name, and belongs to the link too. */
+.addon-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.box-table th:has(> .addon-name) {
+  position: relative;
 }
 
 .addon-name:hover {
@@ -391,7 +385,6 @@
 }
 
 .facts {
-  max-width: var(--column);
   margin: 0;
 }
 
@@ -469,7 +462,6 @@
 .steps {
   display: grid;
   gap: 28px;
-  max-width: var(--column);
   margin-top: 20px;
   padding-left: 24px;
 }
@@ -619,6 +611,7 @@
   }
 
   .middle-column {
+    width: 100%;
     margin: 0 auto;
   }
 

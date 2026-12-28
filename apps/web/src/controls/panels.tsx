@@ -34,14 +34,16 @@ export function Section({ title, tally, about, actions, isPage, children }: Sect
 interface BoxTableProps {
   /** Names of the columns. An empty one is for buttons. */
   columns: string[]
+  /** Whether its rows have a quieter line below the first. */
+  isTall?: boolean
   children: ReactNode
 }
 
 /** A table with lines between its cells. It scrolls sideways by itself where it doesn't fit. */
-export function BoxTable({ columns, children }: BoxTableProps) {
+export function BoxTable({ columns, isTall, children }: BoxTableProps) {
   return (
     <div className="box">
-      <table className="box-table">
+      <table className={isTall ? 'box-table tall' : 'box-table'}>
         <thead>
           <tr>
             {columns.map((name, index) => (

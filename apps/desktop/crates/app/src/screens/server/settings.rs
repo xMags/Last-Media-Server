@@ -1,7 +1,7 @@
 use super::{
     DialogSlot, PasswordDialog,
     dialogs::ConfirmDialog,
-    failed_load, middle_column, page_heading, section_heading,
+    failed_load, page_heading, section_heading,
     text_setting::{Entered, TextSetting},
     this_pc::ThisPc,
     tmdb_key::{AskToRemoveKey, TmdbKeySetting},
@@ -312,7 +312,7 @@ impl Render for SettingsPage {
                 .child(section_heading("The server on this PC"))
                 .child(this_pc)
         });
-        middle_column(window)
+        div()
             .track_focus(&self.focus)
             .child(page_heading("Settings", None::<Div>).mb(px(14.)))
             .children(server)

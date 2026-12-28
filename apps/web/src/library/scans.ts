@@ -7,11 +7,17 @@ export function scanLine({ name, scan }: Pick<Library, 'name' | 'scan'>): string
   return `${scan.phase === 'files' ? 'Scanning' : 'Fetching details for'} ${name}, ${progressOf(scan)}`
 }
 
+/** What a scan is doing: `Scanning`, and below it `48 of 132 files`. */
+interface ScanState {
+  doing: string
+  soFar: string | null
+}
+
 /** The same in the row of its library, where the name is already said. */
-export function scanState({ scan }: Pick<Library, 'scan'>): string | null {
+export function scanState({ scan }: Pick<Library, 'scan'>): ScanState | null {
   if (!scan) return null
-  if (scan === 'queued') return 'Waiting'
-  return `${scan.phase === 'files' ? 'Scanning' : 'Fetching details'}, ${progressOf(scan)}`
+  if (scan === 'queued') return { doing: 'Waiting', soFar: null }
+  return { doing: scan.phase === 'files' ? 'Scanning' : 'Fetching details', soFar: progressOf(scan) }
 }
 
 function progressOf(scan: Exclude<Library['scan'], 'queued' | null>): string {

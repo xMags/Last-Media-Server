@@ -4,24 +4,24 @@ use super::{
 };
 use crate::{
     controls::{
-        BoxTable, Column, box_cell, box_control, checkbox, link, main_button, remove_button,
-        row_button, said,
+        BoxTable, Column, TALL_ROW, box_cell, box_control, checkbox, link, main_button,
+        remove_button, row_button, said,
     },
     icons::Icon,
     screens::{ScreenEvent, Sources},
     state::{Remote, save},
-    theme::{Palette, TypeScale},
+    theme::Palette,
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, FontWeight,
-    IntoElement, Render, Stateful, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, IntoElement,
+    Render, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use lms_api::{Access, Client, LibraryDetails, Person, Role};
 use lms_library::{dates, words};
 
 /// With more libraries than this, a column for each would leave no room.
 const MOST_COLUMNS: usize = 4;
-const LIBRARY_COLUMN: f32 = 88.0;
+const LIBRARY_COLUMN: f32 = 76.0;
 const SEES_COLUMN: f32 = 110.0;
 
 /// The people who may use the server, what each of them sees, and the apps they connected.
@@ -122,7 +122,7 @@ impl PeoplePage {
             columns: [
                 Column::Share(1.0),
                 Column::Fixed(access_width),
-                Column::Fixed(120.),
+                Column::Fixed(112.),
                 Column::Fixed(124.),
             ],
             palette,
@@ -152,12 +152,14 @@ impl PeoplePage {
                 self.sees(person, libraries.len(), cx)
             };
             let cells = [
-                name_cell(person, &table),
+                table.name_with_note(person.name.clone(), sign_in_state(person)),
                 access,
                 box_cell().child(said(dates::when(person.last_active_at.as_deref()))),
                 self.actions(person, cx),
             ];
-            let row = table.row(person.id.clone().into(), cells, index == last);
+            let row = table
+                .row(person.id.clone().into(), cells, index == last)
+                .h(px(TALL_ROW));
             rows.push(row.into_any_element());
         }
         table.body("People", rows)
@@ -272,26 +274,6 @@ pub fn is_owner(person: &Person) -> bool {
 
 pub fn sees(person: &Person, library_id: &str) -> bool {
     is_owner(person) || person.all_libraries || person.library_ids.iter().any(|id| id == library_id)
-}
-
-fn name_cell(person: &Person, table: &BoxTable<4>) -> Div {
-    let state = sign_in_state(person).map(|state| {
-        div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .text_small()
-            .font_weight(FontWeight::NORMAL)
-            .text_color(table.palette.ink3)
-            .child(said(state))
-    });
-    table
-        .name_cell()
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .child(div().truncate().child(said(person.name.clone())))
-        .children(state)
 }
 
 /// A column for each library inside the one that says what a person sees.

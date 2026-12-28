@@ -18,6 +18,16 @@ pub fn box_cell() -> Div {
     div().px(px(CELL_SIDE)).min_w_0().truncate()
 }
 
+/// The quieter line below what a cell says first, for a tall row.
+pub fn cell_note(text: impl Into<SharedString>, palette: Palette) -> Div {
+    div()
+        .truncate()
+        .text_small()
+        .font_weight(FontWeight::NORMAL)
+        .text_color(palette.ink3)
+        .child(said(text))
+}
+
 /// A cell with a path, which is quieter than the rest. The name at its end says more than the
 /// folders before it.
 pub fn path_cell(path: String, palette: Palette) -> Div {
@@ -97,6 +107,13 @@ impl<const N: usize> BoxTable<N> {
     /// The cell that says what its row is about.
     pub fn name_cell(&self) -> Div {
         self.as_name(box_cell())
+    }
+
+    /// The same with a line below the name, where there is something to say.
+    pub fn name_with_note(&self, name: impl Into<SharedString>, note: Option<String>) -> Div {
+        let name = div().truncate().child(said(name));
+        let note = note.map(|note| cell_note(note, self.palette));
+        self.name_cell().child(name).children(note)
     }
 
     pub fn as_name(&self, cell: Div) -> Div {

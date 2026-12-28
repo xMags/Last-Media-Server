@@ -1,6 +1,6 @@
 use super::{
-    DialogSlot, dialogs::ConfirmDialog, failed_load, hint, middle_column, outside_steps::Steps,
-    page_heading, section_heading,
+    DialogSlot, dialogs::ConfirmDialog, failed_load, hint, outside_steps::Steps, page_heading,
+    section_heading,
 };
 use crate::{
     controls::{
@@ -383,11 +383,11 @@ impl OutsidePage {
 }
 
 impl Render for OutsidePage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let source = self.sources.owned.outside.clone();
         let outside = source.read(cx).value().cloned();
-        let page = middle_column(window)
+        let page = div()
             .track_focus(&self.focus)
             .child(page_heading("Outside access", None::<Div>))
             .child(

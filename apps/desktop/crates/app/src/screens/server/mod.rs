@@ -55,7 +55,7 @@ const ROW_RADIUS: f32 = 6.0;
 /// Lower windows have no room for both boxes below the list, or for any.
 const ONE_BOX_HEIGHT: f32 = 520.0;
 const BOTH_BOXES_HEIGHT: f32 = 660.0;
-/// How wide a page without tables gets.
+/// How wide a page gets.
 const COLUMN_WIDTH: f32 = 760.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -342,7 +342,7 @@ impl Render for ServerScreen {
         let page = div()
             .px(px(layout.side))
             .pb(px(48.))
-            .child(self.page.clone());
+            .child(middle_column(window).child(self.page.clone()));
 
         div()
             .size_full()
@@ -374,8 +374,8 @@ fn status_line(status: ServerStatus, palette: Palette) -> Div {
         .child(status.text)
 }
 
-/// Holds a page that doesn't need the whole width. It lies in the middle of the window, or as
-/// near to it as the list of sections lets it.
+/// Holds the open page. It lies in the middle of the window, or as near to it as the list of
+/// sections lets it.
 fn middle_column(window: &Window) -> Div {
     let window_width = window.viewport_size().width;
     let layout = Layout::new(window_width);

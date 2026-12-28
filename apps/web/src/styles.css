@@ -49,7 +49,7 @@
   --code: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
 
   --side: 32px;
-  /* How wide a page without tables gets. */
+  /* How wide a Server page gets. */
   --column: 760px;
   --bar: 48px;
 }

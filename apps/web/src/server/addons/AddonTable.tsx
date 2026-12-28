@@ -42,7 +42,7 @@ export function AddonTable({ addons, saving, isLocked, onTurn, onOrder }: AddonT
   }
 
   return (
-    <BoxTable columns={['Order', 'Name', 'Brings', 'Status', 'On']}>
+    <BoxTable isTall columns={['Order', 'Name', 'Status', 'On']}>
       {addons.map((addon, index) => (
         <tr
           key={addon.id}
@@ -72,12 +72,12 @@ export function AddonTable({ addons, saving, isLocked, onTurn, onOrder }: AddonT
               <GripIcon />
             </button>
           </td>
-          <th scope="row">
+          <th scope="row" className="long">
             <PageLink className="addon-name" to={pathOf({ page: 'addon', id: addon.id })}>
               {addon.name}
             </PageLink>
+            <div className="hint">{brings(addon)}</div>
           </th>
-          <td className="long">{brings(addon)}</td>
           <td className={addon.status === 'error' ? 'problem' : undefined}>{statusOf(addon)}</td>
           <td className="narrow">
             <Switch

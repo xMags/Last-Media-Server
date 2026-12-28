@@ -1,23 +1,23 @@
 use super::{
-    DialogSlot, dialogs::ConfirmDialog, failed_load, heading_with_tally, hint,
-    library_dialog::LibraryDialog, section_heading,
+    DialogSlot, dialogs::ConfirmDialog, failed_load, hint, library_dialog::LibraryDialog,
+    page_heading, section_heading,
 };
 use crate::{
     controls::{
-        BoxTable, Column, KeyStop, TALL_ROW, box_cell, box_control, button, link, main_button,
-        path_cell, remove_button, row_button, said,
+        BoxTable, Column, KeyStop, TALL_ROW, box_cell, box_control, button, cell_note, link,
+        main_button, path_cell, remove_button, row_button, said,
     },
     icons::Icon,
     screens::{NamingRequest, ScreenEvent, Sources},
     state::{Remote, save},
-    theme::{Palette, TypeScale},
+    theme::Palette,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, IntoElement,
-    Render, Stateful, Subscription, Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, Div, EventEmitter, FocusHandle, IntoElement, Render, Stateful,
+    Subscription, Window, div, prelude::*, px,
 };
 use lms_api::{Client, Error, LibraryDetails, UnnamedFile};
-use lms_library::{FileToName, Shelf, dates, scan_state, words};
+use lms_library::{FileToName, ScanState, Shelf, dates, scan_state, words};
 
 /// The libraries, how their scans went, and the files that aren't in any.
 pub struct LibrariesPage {
@@ -115,20 +115,21 @@ impl LibrariesPage {
         let table = BoxTable {
             columns: [
                 Column::Share(1.0),
-                Column::Share(4.0),
                 Column::Fixed(84.),
                 Column::Fixed(100.),
-                Column::Fixed(176.),
+                Column::Fixed(152.),
                 Column::Fixed(124.),
             ],
             palette: Palette::of(cx),
         };
-        let header = table.header(["Library", "Folder", "Files", "Size", "Last scan", ""]);
+        let header = table.header(["Library", "Files", "Size", "Last scan", ""]);
         let last = libraries.len().saturating_sub(1);
         let mut rows = vec![header.into_any_element()];
         for (index, library) in libraries.iter().enumerate() {
             let cells = self.library_cells(library, &table, cx);
-            let row = table.row(library.id.clone().into(), cells, index == last);
+            let row = table
+                .row(library.id.clone().into(), cells, index == last)
+                .h(px(TALL_ROW));
             rows.push(row.into_any_element());
         }
         table.body("Libraries", rows)
@@ -137,13 +138,15 @@ impl LibrariesPage {
     fn library_cells(
         &self,
         library: &LibraryDetails,
-        table: &BoxTable<6>,
+        table: &BoxTable<5>,
         cx: &mut Context<Self>,
-    ) -> [Div; 6] {
+    ) -> [Div; 5] {
         let palette = Palette::of(cx);
         [
-            table.name_cell().child(said(library.name.clone())),
-            path_cell(folders_line(&library.folders), palette),
+            table
+                .name_cell()
+                .child(div().truncate().child(said(library.name.clone())))
+                .child(cell_note(folders_line(&library.folders), palette).text_ellipsis_start()),
             box_cell().child(said(words::count(library.files))),
             box_cell().child(said(words::size(library.bytes))),
             box_cell().child(last_scan(library, palette)),
@@ -218,7 +221,9 @@ impl LibrariesPage {
             .child(main_button("Add folder", palette, add));
         let overview = self.sources.owned.overview.read(cx).value();
         let tally = overview.map(|overview| words::holdings(overview.totals));
-        heading_with_tally("Libraries", tally, palette, Some(actions))
+        div()
+            .child(page_heading("Libraries", Some(actions)))
+            .children(tally.map(|tally| hint(tally, palette)))
     }
 
     /// Files the server found no title for.
@@ -266,7 +271,7 @@ impl LibrariesPage {
         let table = BoxTable {
             columns: [
                 Column::Share(1.0),
-                Column::Share(2.2),
+                Column::Share(1.4),
                 Column::Fixed(100.),
                 Column::Fixed(112.),
             ],
@@ -277,7 +282,7 @@ impl LibrariesPage {
         for (index, file) in files.iter().enumerate() {
             let (folder, file_name) = folder_and_name(&file.path);
             let cells = [
-                file_cell(file_name, file.problem.clone(), &table),
+                table.name_with_note(file_name.to_owned(), file.problem.clone()),
                 path_cell(folder.to_owned(), palette),
                 box_cell().child(said(words::size(file.size_bytes))),
                 box_control().justify_end().child(action(file, cx)),
@@ -320,22 +325,6 @@ impl Render for LibrariesPage {
     }
 }
 
-/// The name of a file, and below it why it has no title.
-fn file_cell(name: &str, problem: Option<String>, table: &BoxTable<4>) -> Div {
-    let problem = problem.map(|problem| {
-        div()
-            .truncate()
-            .text_small()
-            .font_weight(FontWeight::NORMAL)
-            .text_color(table.palette.ink3)
-            .child(said(problem))
-    });
-    table
-        .name_cell()
-        .child(div().truncate().child(said(name.to_owned())))
-        .children(problem)
-}
-
 /// The first folder, and how many more there are.
 fn folders_line(folders: &[String]) -> String {
     match folders {
@@ -348,7 +337,11 @@ fn folders_line(folders: &[String]) -> String {
 fn last_scan(library: &LibraryDetails, palette: Palette) -> Div {
     let text = div();
     if let Some(scan) = &library.scan {
-        return text.text_color(palette.ink).child(said(scan_state(scan)));
+        let ScanState { doing, so_far } = scan_state(scan);
+        return text
+            .text_color(palette.ink)
+            .child(said(doing))
+            .children(so_far.map(|so_far| cell_note(so_far, palette)));
     }
     if library.last_scan_error.is_some() {
         return text

@@ -27,7 +27,7 @@ pub use glide::Glide;
 pub use grid::{Direction, FilledRow, Fit, Row, Spot, fill_rows, step};
 pub use links::{album_link, episode_link, film_link};
 pub use naming::{FileToName, KnownTitle, TitleSearch, episode_number};
-pub use scans::{scan_line, scan_state};
+pub use scans::{ScanState, scan_line, scan_state};
 pub use search::SearchText;
 pub use server_status::{
     ServerStatus, Tone, add_ons_status, libraries_status, outside_status, people_status,

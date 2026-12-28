@@ -87,9 +87,13 @@ describe('scans', () => {
 
   it('says how far a scan is', () => {
     expect(scanLine({ name: 'Films', scan: scan({}) })).toBe('Scanning Films, 48 of 132 files')
-    expect(scanState({ scan: scan({ total: null }) })).toBe('Scanning, 48 files')
-    expect(scanState({ scan: scan({ phase: 'metadata' }) })).toBe('Fetching details, 48 of 132')
-    expect([scanState({ scan: 'queued' }), scanLine({ name: 'Films', scan: 'queued' })]).toEqual(['Waiting', null])
+    expect(scanState({ scan: scan({ total: null }) })).toEqual({ doing: 'Scanning', soFar: '48 files' })
+    expect(scanState({ scan: scan({ phase: 'metadata' }) })).toEqual({
+      doing: 'Fetching details',
+      soFar: '48 of 132',
+    })
+    expect(scanState({ scan: 'queued' })).toEqual({ doing: 'Waiting', soFar: null })
+    expect(scanLine({ name: 'Films', scan: 'queued' })).toBeNull()
   })
 
   it('leaves out what there is none of', () => {

@@ -43,10 +43,6 @@
   scrollbar-width: thin;
 }
 
-.box.settings {
-  max-width: var(--column);
-}
-
 .box-empty {
   padding: 24px 16px;
   color: var(--ink2);
@@ -83,6 +79,10 @@
   font-size: 12px;
 }
 
+.box-table.tall tbody tr > * {
+  height: 54px;
+}
+
 .box-table tbody th {
   min-width: 140px;
   color: var(--ink);
@@ -105,7 +105,7 @@
 }
 
 .box-table .narrow {
-  width: 88px;
+  width: 76px;
 }
 
 .box-table .actions {
@@ -117,13 +117,16 @@
   padding: 0 8px;
 }
 
-.box-table .aside {
-  margin-left: 8px;
-  color: var(--ink3);
+.box-table .hint {
   font-weight: 400;
 }
 
+.box-table .hint.warn {
+  color: var(--warn);
+}
+
 .box-table .problem {
+  color: var(--red);
   white-space: normal;
 }
 

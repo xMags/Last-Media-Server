@@ -59,7 +59,7 @@ function People({ people, libraries, onRemoved }: PeopleProps) {
     >
       <Problem text={problem} />
       {users && (
-        <BoxTable columns={['Name', ...access, 'Last here', '']}>
+        <BoxTable isTall columns={['Name', ...access, 'Last here', '']}>
           {users.map((user) => (
             <PersonRow
               key={user.id}

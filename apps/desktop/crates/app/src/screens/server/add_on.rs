@@ -3,7 +3,7 @@ use super::{
     add_on_dialog::AddOnDialog,
     add_ons::{offers, status},
     dialogs::ConfirmDialog,
-    hint, middle_column, section_heading,
+    hint, section_heading,
     text_setting::{Entered, TextSetting},
 };
 use crate::{
@@ -294,10 +294,10 @@ impl AddOnPage {
 }
 
 impl Render for AddOnPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
         let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
-        let page = middle_column(window)
+        let page = div()
             .track_focus(&self.focus)
             .child(back_link("Add-ons", palette, back))
             .children(self.dialog.view());

@@ -6,7 +6,10 @@ use super::{
     failed_load, hint, page_heading, section_heading,
 };
 use crate::{
-    controls::{BoxTable, Column, box_cell, box_control, link, main_button, said, switch},
+    controls::{
+        BoxTable, Column, TALL_ROW, box_cell, box_control, cell_note, link, main_button, said,
+        switch,
+    },
     screens::{ScreenEvent, Sources},
     state::{Remote, save},
     theme::Palette,
@@ -134,13 +137,12 @@ impl AddOnsPage {
             columns: [
                 Column::Fixed(68.),
                 Column::Share(1.0),
-                Column::Share(1.6),
                 Column::Fixed(140.),
                 Column::Fixed(72.),
             ],
             palette,
         };
-        let header = table.header(["Order", "Name", "Brings", "Status", "On"]);
+        let header = table.header(["Order", "Name", "Status", "On"]);
         let last = services.len().saturating_sub(1);
         let mut rows: Vec<AnyElement> = vec![header.into_any_element()];
         for (index, service) in services.iter().enumerate() {
@@ -153,6 +155,7 @@ impl AddOnsPage {
             });
             let row = table
                 .row(service.id.clone().into(), cells, index == last)
+                .h(px(TALL_ROW))
                 .drag_over::<DraggedAddOn>(move |row, dragged, _, _| {
                     if dragged.kind == kind {
                         row.bg(palette.up2)
@@ -171,9 +174,9 @@ impl AddOnsPage {
         service: &Service,
         place: usize,
         count: usize,
-        table: &BoxTable<5>,
+        table: &BoxTable<4>,
         cx: &mut Context<Self>,
-    ) -> [Div; 5] {
+    ) -> [Div; 4] {
         let palette = Palette::of(cx);
         let opened = service.id.clone();
         let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -193,8 +196,10 @@ impl AddOnsPage {
             box_control().children(grip),
             table
                 .as_name(box_control())
-                .child(link("open", service.name.clone(), palette, open)),
-            box_cell().child(said(brings(service))),
+                .flex_col()
+                .items_start()
+                .child(link("open", service.name.clone(), palette, open))
+                .child(cell_note(brings(service), palette).max_w_full()),
             box_cell().child(status(service, palette)),
             box_control().child(switch(label, service.enabled, palette, turn).disabled(is_saving)),
         ]

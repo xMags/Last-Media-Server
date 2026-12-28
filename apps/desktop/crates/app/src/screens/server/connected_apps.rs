@@ -3,7 +3,10 @@ use super::{
     page_heading,
 };
 use crate::{
-    controls::{BoxTable, Column, box_cell, box_control, button, main_button, remove_button, said},
+    controls::{
+        BoxTable, Column, TALL_ROW, box_cell, box_control, button, cell_note, main_button,
+        remove_button, said,
+    },
     screens::{ScreenEvent, Sources},
     state::Remote,
     theme::Palette,
@@ -103,18 +106,17 @@ impl ConnectedApps {
         };
         let table = BoxTable {
             columns: [
-                Column::Share(1.8),
-                Column::Share(1.2),
+                Column::Share(1.5),
+                Column::Share(1.25),
                 person_column,
-                Column::Fixed(120.),
-                Column::Fixed(120.),
-                Column::Fixed(120.),
+                Column::Fixed(112.),
+                Column::Fixed(112.),
                 Column::Fixed(52.),
             ],
             palette: Palette::of(cx),
         };
         let person = if self.is_everyone { "Person" } else { "" };
-        let header = table.header(["Device", "App", person, "Key", "Added", "Last used", ""]);
+        let header = table.header(["Device", "App", person, "Added", "Last used", ""]);
         let last = apps.len().saturating_sub(1);
         let mut rows = vec![header.into_any_element()];
         for (index, app) in apps.iter().enumerate() {
@@ -123,12 +125,13 @@ impl ConnectedApps {
                 self.cells(app, &table, cx),
                 index == last,
             );
+            let row = row.h(px(TALL_ROW));
             rows.push(row.into_any_element());
         }
         table.body("Connected apps", rows)
     }
 
-    fn cells(&self, app: &ConnectedApp, table: &BoxTable<7>, cx: &mut Context<Self>) -> [Div; 7] {
+    fn cells(&self, app: &ConnectedApp, table: &BoxTable<6>, cx: &mut Context<Self>) -> [Div; 6] {
         let palette = Palette::of(cx);
         let removed = app.clone();
         let remove = cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -137,9 +140,10 @@ impl ConnectedApps {
         let remove = remove_button(format!("Disconnect {}", app.label), palette, remove);
         [
             table.name_cell().child(said(app.label.clone())),
-            box_cell().child(said(app_name(app.app))),
+            box_cell()
+                .child(div().truncate().child(said(app_name(app.app))))
+                .child(cell_note(key_hint(&app.last4), palette)),
             box_cell().child(said(app.user.name.clone())),
-            box_cell().child(said(key_hint(&app.last4))),
             box_cell().child(said(dates::when(app.created_at.as_deref()))),
             box_cell().child(said(dates::when(app.last_used_at.as_deref()))),
             box_control().px(px(8.)).justify_end().child(remove),

@@ -27,13 +27,15 @@ export function AppsTable({ apps, showsPerson, path, onChanged }: AppsTableProps
   const person = showsPerson ? ['Person'] : []
   return (
     <>
-      <BoxTable columns={['Device', 'App', ...person, 'Key', 'Added', 'Last used', '']}>
+      <BoxTable isTall columns={['Device', 'App', ...person, 'Added', 'Last used', '']}>
         {apps.map((app) => (
           <tr key={app.id}>
             <th scope="row">{app.label}</th>
-            <td>{APP_NAMES[app.app]}</td>
+            <td>
+              {APP_NAMES[app.app]}
+              <div className="hint">{keyHint(app.last4)}</div>
+            </td>
             {showsPerson && <td>{app.user.name}</td>}
-            <td>{keyHint(app.last4)}</td>
             <td>{when(app.createdAt)}</td>
             <td>{when(app.lastUsedAt)}</td>
             <td className="actions">

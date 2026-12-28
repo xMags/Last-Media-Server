@@ -19,16 +19,29 @@ pub fn scan_line<'a>(libraries: impl IntoIterator<Item = &'a LibraryDetails>) ->
         })
 }
 
+/// What a scan is doing: `Scanning`, and below it `48 of 132 files`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScanState {
+    pub doing: &'static str,
+    pub so_far: Option<String>,
+}
+
 /// The same in the row of its library, where the name is already said.
-pub fn scan_state(scan: &Scan) -> String {
+pub fn scan_state(scan: &Scan) -> ScanState {
     match scan {
-        Scan::Waiting(_) => "Waiting".into(),
+        Scan::Waiting(_) => ScanState {
+            doing: "Waiting",
+            so_far: None,
+        },
         Scan::Running(progress) => {
             let doing = match progress.phase {
                 ScanPhase::Files => "Scanning",
                 ScanPhase::Metadata => "Fetching details",
             };
-            format!("{doing}, {}", so_far(progress))
+            ScanState {
+                doing,
+                so_far: Some(so_far(progress)),
+            }
         }
     }
 }
@@ -54,19 +67,26 @@ mod tests {
     fn says_how_far_a_scan_is() {
         let scan = |phase, done, total| Scan::Running(ScanProgress { phase, done, total });
         let cases = [
-            (Scan::Waiting(ScanWaiting::Queued), "Waiting"),
-            (scan(ScanPhase::Files, 1300, None), "Scanning, 1,300 files"),
+            (Scan::Waiting(ScanWaiting::Queued), "Waiting", None),
+            (
+                scan(ScanPhase::Files, 1300, None),
+                "Scanning",
+                Some("1,300 files"),
+            ),
             (
                 scan(ScanPhase::Files, 48, Some(132)),
-                "Scanning, 48 of 132 files",
+                "Scanning",
+                Some("48 of 132 files"),
             ),
             (
                 scan(ScanPhase::Metadata, 4, Some(9)),
-                "Fetching details, 4 of 9",
+                "Fetching details",
+                Some("4 of 9"),
             ),
         ];
-        for (scan, words) in cases {
-            assert_eq!(scan_state(&scan), words);
+        for (scan, doing, so_far) in cases {
+            let so_far = so_far.map(str::to_owned);
+            assert_eq!(scan_state(&scan), ScanState { doing, so_far });
         }
     }
 }

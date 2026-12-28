@@ -18,7 +18,7 @@ mod tile;
 mod toggle;
 
 pub use artwork::{Artwork, Shape};
-pub use box_table::{BoxTable, TALL_ROW, box_cell, box_control, path_cell};
+pub use box_table::{BoxTable, TALL_ROW, box_cell, box_control, cell_note, path_cell};
 pub use button::{back_link, button, icon_button, link, main_button, remove_button, row_button};
 pub use choice_bar::ChoiceBar;
 pub use copy::{copy_field, labelled_copy};

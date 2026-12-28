@@ -23,7 +23,7 @@ export function PersonRow({ user, libraries, hasColumns, isLocked, onAccess, onO
     <tr>
       <th scope="row">
         {name}
-        {state && <span className="aside">{state}</span>}
+        {state && <div className="hint">{state}</div>}
       </th>
       {hasColumns &&
         libraries.map((library) => (

@@ -17,23 +17,20 @@ interface PageFacts {
   name: string
   Icon: ComponentType
   Page: ComponentType
-  /** Whether it goes without the whole width of the window. */
-  isColumn?: boolean
 }
 
 const PAGES: Record<ServerPage, PageFacts> = {
   libraries: { name: 'Libraries', Icon: LibrariesIcon, Page: LibrariesPage },
   people: { name: 'People and apps', Icon: PeopleIcon, Page: PeoplePage },
   addons: { name: 'Add-ons', Icon: AddonsIcon, Page: AddonsPage },
-  outside: { name: 'Outside access', Icon: GlobeIcon, Page: OutsidePage, isColumn: true },
-  settings: { name: 'Settings', Icon: SettingsIcon, Page: SettingsPage, isColumn: true },
+  outside: { name: 'Outside access', Icon: GlobeIcon, Page: OutsidePage },
+  settings: { name: 'Settings', Icon: SettingsIcon, Page: SettingsPage },
 }
 
 /** The owner's pages about the server, with a list of them and how each one stands at the side. */
 export function ServerArea({ route }: { route: Extract<Route, { page: 'server' | 'addon' }> }) {
   const section = route.page === 'server' ? route.section : 'addons'
   const status = useServerStatus()
-  const isColumn = route.page === 'addon' || PAGES[section].isColumn
   return (
     <div className="server">
       <div className="server-side">
@@ -50,7 +47,7 @@ export function ServerArea({ route }: { route: Extract<Route, { page: 'server' |
         </nav>
         <GlanceBoxes section={section} />
       </div>
-      <div className={isColumn ? 'middle-column' : undefined}>
+      <div className="middle-column">
         {route.page === 'addon' ? (
           <AddonPage key={route.id} id={route.id} />
         ) : (

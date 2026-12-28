@@ -47,7 +47,7 @@ export function LibrariesPage() {
       <Section
         isPage
         title="Libraries"
-        tally={overview && holdings(overview.totals)}
+        about={overview ? holdings(overview.totals) : undefined}
         actions={actions}
       >
         <Problem text={scanning.problem ?? (list ? null : problem)} />
@@ -55,7 +55,7 @@ export function LibrariesPage() {
           <p className="box box-empty">No libraries yet. Add a folder with films, shows, videos or music.</p>
         )}
         {list && list.length > 0 && (
-          <BoxTable columns={['Library', 'Folder', 'Files', 'Size', 'Last scan', '']}>
+          <BoxTable isTall columns={['Library', 'Files', 'Size', 'Last scan', '']}>
             {list.map((library) => (
               <LibraryRow
                 key={library.id}
@@ -89,15 +89,19 @@ function LibraryRow({ library, isLocked, run, onOpen }: LibraryRowProps) {
   const { name, folders, files, bytes, overlaps, scan } = library
   return (
     <tr>
-      <th scope="row">{name}</th>
-      <td className="long path">
+      <th scope="row" className="long">
+        {name}
         {folders.map((folder) => (
-          <div key={folder}>{folder}</div>
+          <div key={folder} className="hint">
+            {folder}
+          </div>
         ))}
         {overlaps.length > 0 && (
-          <div className="warn">Shares a folder with {overlaps.join(', ')}, so its files are scanned twice</div>
+          <div className="hint warn">
+            Shares a folder with {overlaps.join(', ')}, so its files are scanned twice
+          </div>
         )}
-      </td>
+      </th>
       <td title={counted(library.titles, 'title')}>{count(files)}</td>
       <td>{size(bytes)}</td>
       <td>
@@ -143,7 +147,14 @@ function LibraryRow({ library, isLocked, run, onOpen }: LibraryRowProps) {
 
 function LastScan({ library }: { library: Library }) {
   const progress = scanState(library)
-  if (progress) return progress
+  if (progress) {
+    return (
+      <>
+        {progress.doing}
+        {progress.soFar && <div className="hint">{progress.soFar}</div>}
+      </>
+    )
+  }
   if (library.lastScanError) return <span className="problem">{library.lastScanError}</span>
   return when(library.lastScanAt)
 }
