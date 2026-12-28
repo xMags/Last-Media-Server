@@ -299,6 +299,9 @@ fn play_episode(
     episode: &Episode,
     cx: &Context<ShowScreen>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
-    let play_id = episode.play_id.clone();
-    ask(ScreenEvent::Play(PlayRequest::Episode { play_id }), cx)
+    let request = PlayRequest::Episode {
+        play_id: episode.play_id.clone(),
+        file_id: episode.file_id.clone(),
+    };
+    ask(ScreenEvent::Play(request), cx)
 }

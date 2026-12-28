@@ -4,6 +4,7 @@
 
 mod controls;
 mod icons;
+mod players;
 mod preferences;
 mod screens;
 mod shell;

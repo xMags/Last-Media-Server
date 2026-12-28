@@ -119,7 +119,9 @@ impl FilmScreen {
             } else {
                 "Play in Halo"
             };
-            let play = play_film(film.play_id.clone(), None, cx);
+            // The first file is the largest.
+            let file_id = film.files.first().map(|file| file.id.clone());
+            let play = play_film(film.play_id.clone(), file_id, cx);
             let play = main_button(label, palette, play).icon(Icon::Play).large();
             actions.push(play.into_any_element());
             actions.extend(left.map(|left| {

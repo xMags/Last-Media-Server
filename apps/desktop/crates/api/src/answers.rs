@@ -189,6 +189,8 @@ pub struct Episode {
     pub duration_sec: Option<u32>,
     pub picture: Option<String>,
     pub held: bool,
+    /// The file to play. Missing on servers from before the players could be started.
+    pub file_id: Option<String>,
     pub progress: Option<Progress>,
 }
 
@@ -235,6 +237,8 @@ pub struct WatchingItem {
     pub kind: TitleKind,
     pub title_id: String,
     pub play_id: String,
+    /// As on an episode.
+    pub file_id: Option<String>,
     pub name: String,
     pub episode: Option<WatchingEpisode>,
     pub progress: Option<Progress>,

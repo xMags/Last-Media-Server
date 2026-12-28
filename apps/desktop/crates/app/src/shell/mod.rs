@@ -2,10 +2,11 @@ mod frame;
 mod page;
 
 use crate::{
+    players::PlayRequest,
     preferences::Preferences,
     screens::{
-        AccountScreen, AlbumScreen, Browse, FilmScreen, PlayRequest, ScreenEvent, ShowScreen,
-        SignInScreen, Sources,
+        AccountScreen, AlbumScreen, Browse, FilmScreen, ScreenEvent, ShowScreen, SignInScreen,
+        Sources,
     },
     state::{Catalogue, Pictures, Session, SessionEvent},
     theme::{Palette, TypeScale},
@@ -58,6 +59,8 @@ pub struct Shell {
     /// A page that is waiting for its details, so that it appears complete.
     opening: Option<(Page, Task<()>)>,
     message: Option<(SharedString, Task<()>)>,
+    /// The player asked last, until Windows has started it.
+    starting: Task<()>,
     focus: FocusHandle,
     _refreshing: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -129,6 +132,7 @@ impl Shell {
             pages: Vec::new(),
             opening: None,
             message: None,
+            starting: Task::ready(()),
             focus: cx.focus_handle(),
             _refreshing: Self::keep_refreshing(window, cx),
             _subscriptions: subscriptions,
@@ -377,11 +381,19 @@ impl Shell {
     }
 
     fn play(&mut self, request: &PlayRequest, cx: &mut Context<Self>) {
-        let player = match request {
-            PlayRequest::Film { .. } | PlayRequest::Episode { .. } => "Halo",
-            PlayRequest::Album { .. } => "Last Music Player",
-        };
-        self.say(format!("{player} can't be started from here yet."), cx);
+        let player = request.player().name();
+        self.say(format!("Opening {player}"), cx);
+
+        let request = request.clone();
+        let started = cx.background_spawn(async move { request.start() });
+        self.starting = cx.spawn(async move |this, cx| {
+            let Err(error) = started.await else {
+                return;
+            };
+            eprintln!("Could not start a player: {error}");
+            let advice = format!("To play from here, install or update {player}.");
+            this.update(cx, |this, cx| this.say(advice, cx)).ok();
+        });
     }
 
     fn say(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {

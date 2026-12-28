@@ -46,6 +46,7 @@ fn reads_what_is_being_watched() {
     assert_eq!(watching[0].kind, TitleKind::Film);
     assert_eq!(watching[0].progress.unwrap().position_sec, 600.0);
     assert_eq!(watching[1].episode.as_ref().unwrap().number, 4);
+    assert!(watching.iter().all(|item| item.file_id.is_some()));
 }
 
 #[test]
@@ -60,7 +61,11 @@ fn reads_the_pages() {
             episode: 4
         })
     );
-    assert!(!show.seasons[0].episodes[1].held);
+    let [held, missing, ..] = &show.seasons[0].episodes[..] else {
+        panic!("the season has too few episodes");
+    };
+    assert!(held.held && held.file_id.is_some());
+    assert!(!missing.held && missing.file_id.is_none());
     let album: AlbumPage = example("album");
     assert_eq!(
         album.discs[1].tracks[0].artist.as_deref(),

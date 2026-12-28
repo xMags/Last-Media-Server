@@ -9,6 +9,7 @@ mod page_frame;
 mod show;
 mod sign_in;
 
+use crate::players::PlayRequest;
 use gpui_kit::{App, ClickEvent, Context, Div, EventEmitter, ParentElement, Window, div};
 use lms_api::Error;
 use lms_library::Shelf;
@@ -31,22 +32,6 @@ pub enum ScreenEvent {
     },
     Play(PlayRequest),
     Back,
-}
-
-/// Something to be started in one of the players.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlayRequest {
-    Film {
-        play_id: String,
-        file_id: Option<String>,
-    },
-    Episode {
-        play_id: String,
-    },
-    Album {
-        id: String,
-        track_id: Option<String>,
-    },
 }
 
 /// A click that passes `event` on to the window.

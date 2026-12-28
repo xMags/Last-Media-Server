@@ -187,6 +187,7 @@ mod tests {
             kind: TitleKind::Show,
             title_id: "a".into(),
             play_id: "b".into(),
+            file_id: None,
             name: "Northbound".into(),
             episode: Some(WatchingEpisode {
                 season: 2,

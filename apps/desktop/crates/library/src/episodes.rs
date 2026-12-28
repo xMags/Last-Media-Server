@@ -115,6 +115,7 @@ mod tests {
         Episode {
             number,
             play_id: format!("tt1:1:{number}"),
+            file_id: None,
             name: None,
             overview: None,
             duration_sec: Some(1800),

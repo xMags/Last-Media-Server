@@ -324,13 +324,10 @@ impl Browse {
 
     fn resume(&mut self, item: &WatchingItem, cx: &mut Context<Self>) {
         self.at = Some(At::Watching(item.title_id.clone()));
-        let play_id = item.play_id.clone();
+        let (play_id, file_id) = (item.play_id.clone(), item.file_id.clone());
         cx.emit(ScreenEvent::Play(match item.kind {
-            TitleKind::Film => PlayRequest::Film {
-                play_id,
-                file_id: None,
-            },
-            TitleKind::Show => PlayRequest::Episode { play_id },
+            TitleKind::Film => PlayRequest::Film { play_id, file_id },
+            TitleKind::Show => PlayRequest::Episode { play_id, file_id },
         }));
         cx.notify();
     }
