@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import { visibleLibraryIds } from '../auth/access.js'
-import { SUBSONIC_KEY_PURPOSE, openText } from '../auth/crypto.js'
 import { resolveKey } from '../auth/keys.js'
-import { safeEqual } from '../auth/tokens.js'
-import type { AppDeps } from '../context.js'
-import { accessKeys, libraries, users } from '../db/schema.js'
+import { SubsonicSignIn } from '../auth/subsonic.js'
+import { type AppDeps, clientIp } from '../context.js'
+import { libraries, users } from '../db/schema.js'
 import { libraryArea } from '../media/libraryFile.js'
 import { contentTypeFor, serveFile } from '../media/range.js'
 import {
@@ -35,14 +34,22 @@ import {
 import { VERSION } from '../version.js'
 
 /**
- * The Subsonic API with the OpenSubsonic additions, at /rest. Users sign in
- * with their name and a Subsonic key as the password (plain, `enc:` hex, or
- * md5 token + salt), or with the key alone through `apiKey`.
+ * The Subsonic API with the OpenSubsonic additions, at /rest. Legacy clients
+ * can send an account password. Salted tokens require a dedicated Subsonic
+ * key. Clients can also send a key alone through `apiKey`.
  * Files are served as they are: no transcoding.
  */
 
 const API_VERSION = '1.16.1'
 const IGNORED_ARTICLES = 'The El La Los Las Le Les'
+const MAX_USERNAME_LENGTH = 64
+const EXTENSIONS = {
+  openSubsonicExtensions: [
+    { name: 'apiKeyAuthentication', versions: [1] },
+    { name: 'formPost', versions: [1] },
+    { name: 'songLyrics', versions: [1] },
+  ],
+}
 
 type Json = string | number | boolean | null | undefined | Json[] | { [k: string]: Json }
 type Obj = { [k: string]: Json }
@@ -59,7 +66,7 @@ class SubsonicError extends Error {
 const ERR = {
   missing: (p: string) => new SubsonicError(10, `Required parameter is missing: ${p}`),
   auth: () => new SubsonicError(40, 'Wrong username or password.'),
-  conflict: () => new SubsonicError(43, 'Send either a username and password, or an API key, not both.'),
+  conflict: () => new SubsonicError(43, 'Use only one sign-in method.'),
   apiKey: () => new SubsonicError(44, 'Invalid API key.'),
   denied: () => new SubsonicError(50, 'This user may not do that.'),
   notFound: (what = 'That item') => new SubsonicError(70, `${what} was not found.`),
@@ -198,6 +205,7 @@ export function folderNumber(publicId: string): number {
 export function subsonicRoutes(deps: AppDeps) {
   const { db } = deps
   const app = new Hono()
+  const signIn = new SubsonicSignIn(deps)
 
   /** Query and (for the formPost extension) form fields, query first. */
   const readParams = async (c: Context): Promise<URLSearchParams> => {
@@ -211,38 +219,36 @@ export function subsonicRoutes(deps: AppDeps) {
 
   type UserRow = typeof users.$inferSelect
 
-  const authenticate = (p: URLSearchParams): UserRow => {
+  const authenticate = async (c: Context, p: URLSearchParams, method: string): Promise<UserRow> => {
     const apiKey = p.get('apiKey')
-    const name = p.get('u')
-    if (apiKey) {
-      if (name) throw ERR.conflict()
+    if (apiKey !== null) {
+      if (['u', 'p', 't', 's'].some((field) => p.has(field))) throw ERR.conflict()
       const found = resolveKey(db, apiKey, 'subsonic', deps.now())
       if (!found) throw ERR.apiKey()
       return found.user
     }
+    if (method === 'tokenInfo') throw ERR.apiKey()
+
+    const name = p.get('u')?.trim()
     if (!name) throw ERR.missing('u')
-    const user = db.select().from(users).where(sql`lower(${users.name}) = lower(${name})`).get()
-    const keys = user
-      ? db.select({ id: accessKeys.id, secretEnc: accessKeys.secretEnc }).from(accessKeys).where(and(eq(accessKeys.userId, user.id), isNotNull(accessKeys.secretEnc))).all()
-      : []
-    const plains = keys.map((k) => openText(deps.secret, SUBSONIC_KEY_PURPOSE, k.secretEnc!)).filter((k): k is string => k !== null)
+    if (name.length > MAX_USERNAME_LENGTH) throw ERR.auth()
     const token = p.get('t')
     const salt = p.get('s')
-    let password = p.get('p')
-    let matched: string | undefined
-    if (token && salt) {
-      const t = token.toLowerCase()
-      matched = plains.find((k) => safeEqual(createHash('md5').update(k + salt).digest('hex'), t))
-    } else if (password) {
-      if (password.startsWith('enc:')) password = Buffer.from(password.slice(4), 'hex').toString('utf8')
-      matched = plains.find((k) => safeEqual(k, password!))
-    } else {
-      throw ERR.missing('p')
+    if (token !== null || salt !== null) {
+      if (p.has('p')) throw ERR.conflict()
+      if (!token) throw ERR.missing('t')
+      if (!salt) throw ERR.missing('s')
+      const user = signIn.checkToken(name, token, salt)
+      if (!user) throw ERR.auth()
+      return user
     }
-    if (!matched || !user) throw ERR.auth()
-    // Resolving the matched key marks it and its user active, as the other surfaces do.
-    resolveKey(db, matched, 'subsonic', deps.now())
-    return user
+
+    const password = p.get('p')
+    if (!password) throw ERR.missing('p')
+    const checked = await signIn.checkPassword(name, password, clientIp(c, deps))
+    if (checked.ok) return checked.user
+    if (checked.retryAfter > 0) c.header('retry-after', String(checked.retryAfter))
+    throw ERR.auth()
   }
 
   /** Where a song's files may really be: in its own library's folders. */
@@ -274,13 +280,7 @@ export function subsonicRoutes(deps: AppDeps) {
   const handlers: Record<string, Handler> = {
     ping: () => ({}),
     getLicense: () => ({ license: { valid: true } }),
-    getOpenSubsonicExtensions: () => ({
-      openSubsonicExtensions: [
-        { name: 'apiKeyAuthentication', versions: [1] },
-        { name: 'formPost', versions: [1] },
-        { name: 'songLyrics', versions: [1] },
-      ],
-    }),
+    tokenInfo: ({ user }) => ({ tokenInfo: { username: user.name } }),
     getMusicFolders: ({ user }) => ({ musicFolders: { musicFolder: musicLibs(user).libs.map((l) => ({ id: folderNumber(l.publicId), name: l.name })) } }),
     getIndexes: ({ p, user }) => ({ indexes: { lastModified: Date.now(), ignoredArticles: IGNORED_ARTICLES, index: indexOf(listArtists(db, musicLibs(user, p.get('musicFolderId')).ids)) } }),
     getArtists: ({ p, user }) => ({ artists: { ignoredArticles: IGNORED_ARTICLES, index: indexOf(listArtists(db, musicLibs(user, p.get('musicFolderId')).ids)) } }),
@@ -466,14 +466,20 @@ export function subsonicRoutes(deps: AppDeps) {
       p = new URLSearchParams()
     }
     const format = p.get('f') ?? 'xml'
+    // Legacy requests can carry the account password in the URL used as the cache key.
+    if (p.has('p') || method === 'tokenInfo') c.header('cache-control', 'no-store')
     try {
+      // Clients need to discover authentication methods before they can ask for credentials.
+      if (method === 'getOpenSubsonicExtensions') return respond(c, format, EXTENSIONS)
       const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined
-      const user = authenticate(p)
+      const user = await authenticate(c, p, method)
       if (!handler) throw new SubsonicError(0, `Unknown method: ${method}`)
       const out = await handler({ c, p, user })
       if (out instanceof Response) {
         // Media errors (a vanished file) still answer in the API's own shape.
         if (out.status === 404 && out.headers.get('content-type')?.includes('application/json')) throw ERR.notFound('File')
+        // Media responses carry their own cache policy, overriding the context header.
+        if (p.has('p')) out.headers.set('cache-control', 'no-store')
         return out
       }
       return respond(c, format, out)

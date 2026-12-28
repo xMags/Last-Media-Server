@@ -87,7 +87,7 @@ is needed.
 |---|---|---|
 | [Halo](https://github.com/xMags/Halo) | Films, shows and videos | Your account, or a key |
 | Last Music Player | Music | Your account, or a key |
-| Subsonic and OpenSubsonic apps | Music | A key |
+| Subsonic and OpenSubsonic apps | Music | A Subsonic key, or your account in legacy password mode |
 
 <details>
 <summary><b>Halo</b></summary>
@@ -126,6 +126,25 @@ converted, so AIFF, APE, WavPack, `.alac` and `.oga` files are left out.
 
 </details>
 
+<details>
+<summary><b>Subsonic and OpenSubsonic apps</b></summary>
+
+<br>
+
+In the music app, choose **Subsonic** or **Navidrome** and enter the server
+address as shown in Last Media Server. Leave off `/rest` and `/music`.
+
+- **Username and password**. Under **Connect an app**, choose **Subsonic**.
+  Leave **This key also works in other apps** unchecked and choose **Create key**.
+  Use the displayed username and paste the key into **Password**. This works
+  with apps that send a salted token.
+- **API key**. Enter a Subsonic key or an any-app key on its own.
+- **Legacy password mode**. If your app offers this mode, use your regular
+  account name and password over HTTPS. Some apps put the password in every
+  request URL, which a proxy may log. A separate key is easier to revoke.
+
+</details>
+
 ## Outside your home
 
 Open **Server**, **Outside access** and choose one:
@@ -149,13 +168,14 @@ it.
 ## Security
 
 - **Your files:** media folders are only read, never changed.
-- **Passwords and keys:** passwords are stored with Argon2id, app keys and sign-in
-  tokens only as hashes. Your tunnel token and TMDB key are encrypted and never
-  sent back to the browser.
+- **Passwords and keys:** account passwords are hashed with Argon2id. The server
+  looks up app keys and sessions by hash. It also keeps an encrypted copy of
+  dedicated Subsonic keys to verify salted tokens. Your tunnel token and TMDB
+  key are encrypted and never sent back to the browser.
 - **Taking access back:** each key can be withdrawn on its own, which also ends its
   media links. Changing a password or removing a person ends their app sign-ins.
-- **Signing in from apps:** uses OpenID Connect with PKCE through the
-  `oidc-provider` library.
+- **Signing in from apps:** Halo and Last Music Player support OpenID Connect
+  with PKCE. Subsonic apps authenticate each request.
 - **First start:** a new server can only be claimed with a code from its own log.
 
 Found a security problem? See [SECURITY.md](SECURITY.md).

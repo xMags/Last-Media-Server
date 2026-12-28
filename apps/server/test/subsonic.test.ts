@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SUBSONIC_KEY_PURPOSE, openText, sealText } from '../src/auth/crypto.js'
 import type { TagReader } from '../src/library/music.js'
 import { toXml } from '../src/surfaces/subsonic.js'
@@ -76,6 +76,53 @@ describe('Subsonic sign-in', () => {
 })
 
 describe('Subsonic browsing and playback', () => {
+  it('uses current member permissions for password login, browsing and streaming over HTTP', async () => {
+    const { s, cookie, call, key } = await setup()
+    const member = await (await s.request('/api/users', { cookie, body: { name: 'Guest' } })).json()
+    const path = `/api/users/${member.id}`
+    const invite = await s.request(`${path}/invite`, { body: {}, cookie })
+    expect(invite.status).toBe(201)
+    const { token } = await invite.json()
+    const password = 'guest password'
+    const accepted = await s.request(`/api/invite/${token}`, { body: { password } })
+    expect(accepted.status).toBe(200)
+
+    const server = await s.listen()
+    const auth = new URLSearchParams({ u: 'Guest', p: password, f: 'json', c: 'test', v: '1.16.1' })
+    const folders = await fetch(`${server}/rest/getMusicFolders.view?${auth}`)
+    expect(await folders.json()).toMatchObject({
+      'subsonic-response': { musicFolders: { musicFolder: [{ name: 'Music' }] } },
+    })
+    const [song] = (await call('search3', 'query=first')).searchResult3.song
+    const stream = () =>
+      fetch(`${server}/rest/stream.view?${auth}&id=${song.id}`, {
+        headers: { range: 'bytes=100-199' },
+      })
+    const audio = await stream()
+    expect(audio.status).toBe(206)
+    expect((await audio.arrayBuffer()).byteLength).toBe(100)
+    expect(audio.headers.get('cache-control')).toBe('no-store')
+
+    const check = s.deps.passwordSignIn.check.bind(s.deps.passwordSignIn)
+    vi.spyOn(s.deps.passwordSignIn, 'check').mockImplementationOnce(async (...args) => {
+      const result = await check(...args)
+      const changed = await s.request(path, {
+        method: 'PATCH',
+        cookie,
+        body: { allLibraries: false, libraryIds: [] },
+      })
+      expect(changed.status).toBe(200)
+      return result
+    })
+    expect(await (await stream()).json()).toMatchObject({
+      'subsonic-response': { status: 'failed', error: { code: 70 } },
+    })
+    const otherKey = await fetch(`${server}/rest/ping.view?u=Guest&p=${key}&f=json`)
+    expect(await otherKey.json()).toMatchObject({
+      'subsonic-response': { status: 'failed', error: { code: 40 } },
+    })
+  })
+
   it('lists folders, artists by index letter, and albums', async () => {
     const { call } = await setup()
     const folders = (await call('getMusicFolders')).musicFolders.musicFolder
