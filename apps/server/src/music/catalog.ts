@@ -361,9 +361,9 @@ export async function albumCover(db: Db, libIds: number[], albumPublicId: string
     const opened = await openLibraryFile(file.path, area)
     if (!opened) return null
     await opened.handle.close()
-    const { parseFile } = await import('music-metadata')
+    const { parseFile, selectCover } = await import('music-metadata')
     const meta = await parseFile(opened.realPath, { skipCovers: false, duration: false }).catch(() => null)
-    const p = meta?.common.picture?.[0]
+    const p = selectCover(meta?.common.picture)
     if (!p || p.data.byteLength > PICTURE_MAX_BYTES) return null
     // The type comes from the picture's bytes, never from the tag: a tag can claim anything,
     // text/html included, which would turn a cover address into a page on this server's origin.

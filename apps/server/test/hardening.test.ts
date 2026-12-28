@@ -4,7 +4,7 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { PasswordSignIn, limitKey } from '../src/auth/passwordSignIn.js'
-import { albums, mediaFiles, titles, users } from '../src/db/schema.js'
+import { albums, mediaFiles, titles, tracks, users } from '../src/db/schema.js'
 import { redactPath } from '../src/http/errors.js'
 import { isBrowsable } from '../src/library/folders.js'
 import type { TagReader } from '../src/library/music.js'
@@ -229,6 +229,45 @@ describe('music covers', () => {
     await s.deps.scanner.whenIdle()
     const album = s.deps.db.select().from(albums).get()
     expect(album?.coverPath).toBe(path.join(root, 'music/Band/Double/cover.jpg'))
+  })
+
+  /** Scans files that carry these tags, and says where each album's cover comes from. */
+  const coversOf = async (files: Record<string, { album: string; artist?: string; trackNo?: number; hasPicture?: boolean }>, images: string[]) => {
+    const reader: TagReader = async (file) => {
+      const { album, artist = 'Band', trackNo = 1, hasPicture } = files[path.basename(file)]!
+      const picture = hasPicture ? [{ format: 'image/jpeg', data: new Uint8Array(10) }] : undefined
+      return { common: { title: path.basename(file), artist, albumArtist: artist, album, trackNumber: trackNo, picture }, format: { duration: 60 } } as never
+    }
+    const s = makeServer({ tagReader: reader })
+    for (const name of [...Object.keys(files), ...images]) writeFile(s.deps.env.mediaRoot, `music/${name}`, 100)
+    const cookie = await s.claim()
+    await s.request('/api/libraries', { body: { name: 'Music', kind: 'music', folders: ['music'] }, cookie })
+    await s.deps.scanner.whenIdle()
+
+    const songs = s.deps.db.select({ id: tracks.id, path: mediaFiles.path }).from(tracks).innerJoin(mediaFiles, eq(mediaFiles.id, tracks.mediaFileId)).all()
+    const songName = (id: number | null) => songs.filter((song) => song.id === id).map((song) => path.basename(song.path))[0] ?? null
+    const rows = s.deps.db.select().from(albums).all()
+    return Object.fromEntries(rows.map((a) => [a.name, a.coverPath ? path.basename(a.coverPath) : songName(a.coverTrackId)]))
+  }
+
+  it('gives songs of several albums in one folder their own pictures, not the image beside them', async () => {
+    const files = {
+      'a.mp3': { album: 'First', hasPicture: true },
+      'b.mp3': { album: 'Second', artist: 'Someone else', hasPicture: true },
+      'c.mp3': { album: 'Third' },
+    }
+    expect(await coversOf(files, ['AlbumArtSmall.jpg'])).toEqual({ First: 'a.mp3', Second: 'b.mp3', Third: null })
+  })
+
+  it('leaves the image of a mixed folder to the album most songs are of', async () => {
+    const files = { 'a.mp3': { album: 'Record' }, 'b.mp3': { album: 'Record' }, 'c.mp3': { album: 'Record' }, 'stray.mp3': { album: 'Other' } }
+    expect(await coversOf(files, ['cover.jpg'])).toEqual({ Record: 'cover.jpg', Other: null })
+  })
+
+  it('prefers a full cover to a thumbnail, and the first song with a picture', async () => {
+    expect(await coversOf({ 'a.mp3': { album: 'Record', hasPicture: true } }, ['AlbumArtSmall.jpg', 'Folder.jpg'])).toEqual({ Record: 'Folder.jpg' })
+    const files = { 'a.mp3': { album: 'Record', trackNo: 2, hasPicture: true }, 'b.mp3': { album: 'Record', trackNo: 1, hasPicture: true } }
+    expect(await coversOf(files, [])).toEqual({ Record: 'b.mp3' })
   })
 })
 

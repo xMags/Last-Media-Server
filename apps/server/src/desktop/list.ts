@@ -106,14 +106,16 @@ function readKnownEpisodes(db: Db, libraryIds: number[]): Map<number, KnownEpiso
 function albumItems(db: Db, libraryIds: number[], libraryPublicIds: ReadonlyMap<number, string>): AlbumItem[] {
   const songs = Map.groupBy(readSongGroups(db, libraryIds), (group) => group.albumId)
   const rows = db
-    .select({ album: albums, artist: artists.name })
+    .select({ album: albums, artist: artists.name, coverSong: mediaFiles })
     .from(albums)
     .innerJoin(artists, eq(artists.id, albums.artistId))
+    .leftJoin(tracks, eq(tracks.id, albums.coverTrackId))
+    .leftJoin(mediaFiles, eq(mediaFiles.id, tracks.mediaFileId))
     .where(inArray(albums.libraryId, libraryIds))
     .orderBy(albums.id)
     .all()
 
-  return rows.flatMap(({ album, artist }) => {
+  return rows.flatMap(({ album, artist, coverSong }) => {
     const groups = songs.get(album.id)
     if (!groups) return []
     return {
@@ -128,7 +130,7 @@ function albumItems(db: Db, libraryIds: number[], libraryPublicIds: ReadonlyMap<
       durationSec: Math.round(sumOf(groups, (group) => group.durationMs) / 1000),
       trackCount: sumOf(groups, (group) => group.count),
       format: albumFormat(groups),
-      cover: coverAddress(album),
+      cover: coverAddress(album, coverSong),
     }
   })
 }

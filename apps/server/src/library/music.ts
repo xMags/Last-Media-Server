@@ -16,7 +16,8 @@ type LibraryRow = typeof libraries.$inferSelect
 type Writer = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>
 
 export const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wav', '.aiff', '.aif', '.wma', '.alac', '.ape', '.wv'])
-const COVER_NAMES = new Set(['cover', 'folder', 'front', 'album', 'albumart', 'albumartsmall'])
+/** What a cover file is called, best first: "AlbumArtSmall" is a thumbnail some players leave behind. */
+const COVER_NAMES = ['cover', 'folder', 'front', 'album', 'albumart', 'albumartsmall']
 /** Disc folders inside an album folder: CD1, Disc 2, disk_3, DVD 1. */
 const DISC_DIR = /^(cd|dis[ck]|dvd)[\s._-]*\d{1,2}\b/i
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
@@ -161,6 +162,9 @@ export const readTags: TagReader = async (file) => {
   }
 }
 
+/** The place of an image file among the cover names, or -1 when it isn't called like a cover. */
+const coverRank = (file: string) => COVER_NAMES.indexOf(path.parse(file).name.toLowerCase())
+
 interface DirState {
   cover: string | null
   lrc: Map<string, string>
@@ -199,10 +203,9 @@ export class MusicScanner implements KindScanner {
   async onFile(lib: LibraryRow, file: string, gen: number): Promise<void> {
     const ext = path.extname(file).toLowerCase()
     const parsed = path.parse(file)
-    if (IMAGE_EXTENSIONS.has(ext) && COVER_NAMES.has(parsed.name.toLowerCase())) {
+    if (IMAGE_EXTENSIONS.has(ext) && coverRank(file) >= 0) {
       const d = this.dir(lib.id, parsed.dir)
-      // cover.* wins over folder.* and the rest.
-      if (!d.cover || parsed.name.toLowerCase() === 'cover') d.cover = file
+      if (!d.cover || coverRank(file) < coverRank(d.cover)) d.cover = file
       return
     }
     if (ext === '.lrc') {
@@ -338,6 +341,54 @@ export class MusicScanner implements KindScanner {
     }
   }
 
+  /**
+   * Picks each album's cover anew. A cover file belongs to the folder's album, so where the
+   * songs beside it are of several albums it says nothing about most of them: there the
+   * pictures inside the songs come first, and the file is left to the album of most songs.
+   */
+  private chooseCovers(tx: Writer, libraryId: number, seen: ReadonlyMap<string, DirState>, dirs: Array<[string, DirState]>): void {
+    const ownCovers = new Map<number, string | null>()
+    const sharedCovers = new Map<number, string>()
+    for (const [dir, d] of dirs) {
+      const songs = tx
+        .select({ albumId: tracks.albumId, albumName: albums.nameKey })
+        .from(tracks)
+        .innerJoin(albums, eq(albums.id, tracks.albumId))
+        .where(inArray(tracks.id, [...d.tracks.values()]))
+        .all()
+      // For disc folders (Album/CD1, Album/CD2) a cover in the folder above counts too.
+      const cover = d.cover ?? (DISC_DIR.test(path.basename(dir)) ? seen.get(path.dirname(dir))?.cover ?? null : null)
+      // By name, not id: one album may be filed as several, by artist or year.
+      const byName = Map.groupBy(songs, (song) => song.albumName)
+
+      for (const sameName of byName.values()) {
+        const isOnlyAlbum = byName.size === 1
+        const isMostOfFolder = sameName.length * 2 > songs.length
+        for (const { albumId } of sameName) {
+          // A folder with a cover wins over one without, so disc folders can't clear it.
+          ownCovers.set(albumId, ownCovers.get(albumId) ?? (isOnlyAlbum ? cover : null))
+          if (cover && isMostOfFolder) sharedCovers.set(albumId, cover)
+        }
+      }
+    }
+    for (const [albumId, coverPath] of ownCovers) {
+      tx.update(albums).set({ coverPath, coverTrackId: null }).where(eq(albums.id, albumId)).run()
+    }
+
+    const withoutFile = tx.select({ id: albums.id }).from(albums).where(and(eq(albums.libraryId, libraryId), isNull(albums.coverPath))).all()
+    for (const album of withoutFile) {
+      const pictured = tx
+        .select({ id: tracks.id })
+        .from(tracks)
+        .where(and(eq(tracks.albumId, album.id), eq(tracks.hasPicture, true)))
+        .orderBy(tracks.discNo, tracks.trackNo, tracks.id)
+        .limit(1)
+        .get()
+      const coverPath = pictured ? null : sharedCovers.get(album.id) ?? null
+      tx.update(albums).set({ coverPath, coverTrackId: pictured?.id ?? null }).where(eq(albums.id, album.id)).run()
+    }
+  }
+
   async finish(lib: LibraryRow, _gen: number, okFolders: string[]): Promise<void> {
     const { db } = this
     const seen = this.dirs.get(lib.id) ?? new Map<string, DirState>()
@@ -348,31 +399,14 @@ export class MusicScanner implements KindScanner {
       this.joinAlbums(tx, lib.id)
       markCopies(tx, lib.id)
 
-      // Each album's cover, decided once per scan: a folder that has one wins over one that
-      // doesn't, so disc folders without a cover can't clear it.
-      const covers = new Map<number, string | null>()
-      for (const [dir, d] of seen) {
-        if (!under(dir) || d.tracks.size === 0) continue
-        const ids = [...d.tracks.values()]
+      const dirs = [...seen].filter(([dir, d]) => under(dir) && d.tracks.size > 0)
+      for (const [, d] of dirs) {
         // Sidecar lyrics: same base name as the audio file.
         for (const [base, trackId] of d.tracks) {
           tx.update(tracks).set({ lyricsPath: d.lrc.get(base) ?? null }).where(eq(tracks.id, trackId)).run()
         }
-        // A cover file covers the albums of the tracks beside it; for disc folders
-        // (Album/CD1, Album/CD2) one in the folder above counts too.
-        const cover = d.cover ?? (DISC_DIR.test(path.basename(dir)) ? seen.get(path.dirname(dir))?.cover ?? null : null)
-        for (const r of tx.select({ albumId: tracks.albumId }).from(tracks).where(inArray(tracks.id, ids)).all()) {
-          if (!covers.get(r.albumId)) covers.set(r.albumId, cover)
-        }
       }
-      for (const [albumId, coverPath] of covers) tx.update(albums).set({ coverPath }).where(eq(albums.id, albumId)).run()
-
-      // Embedded pictures stand in where no cover file was found.
-      const needing = tx.select({ id: albums.id }).from(albums).where(and(eq(albums.libraryId, lib.id), isNull(albums.coverPath))).all()
-      for (const a of needing) {
-        const t = tx.select({ id: tracks.id }).from(tracks).where(and(eq(tracks.albumId, a.id), eq(tracks.hasPicture, true))).limit(1).get()
-        tx.update(albums).set({ coverTrackId: t?.id ?? null }).where(eq(albums.id, a.id)).run()
-      }
+      this.chooseCovers(tx, lib.id, seen, dirs)
 
       // Albums and artists that lost their last track.
       tx.delete(albums)

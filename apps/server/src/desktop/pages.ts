@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
 import type { UserRow } from '../auth/sessions.js'
 import type { AppDeps } from '../context.js'
 import type { Db } from '../db/client.js'
-import { albums, artists, episodes, mediaFiles, subtitles, titles } from '../db/schema.js'
+import { albums, artists, episodes, mediaFiles, subtitles, titles, tracks } from '../db/schema.js'
 import { qualityLabel } from '../library/probe.js'
 import { type TrackRow, tracksOfAlbum } from '../music/catalog.js'
 import { catalogueId } from '../surfaces/common.js'
@@ -69,14 +69,16 @@ export function showPage(deps: Pick<AppDeps, 'db' | 'now'>, viewer: Viewer, show
 
 export function albumPage(db: Db, viewer: Viewer, publicId: string): AlbumPage | null {
   const found = db
-    .select({ album: albums, artist: artists.name })
+    .select({ album: albums, artist: artists.name, coverSong: mediaFiles })
     .from(albums)
     .innerJoin(artists, eq(artists.id, albums.artistId))
+    .leftJoin(tracks, eq(tracks.id, albums.coverTrackId))
+    .leftJoin(mediaFiles, eq(mediaFiles.id, tracks.mediaFileId))
     .where(and(eq(albums.publicId, publicId), inArray(albums.libraryId, viewer.libraryIds)))
     .get()
   const songs = found ? tracksOfAlbum(db, viewer.libraryIds, publicId) : []
   if (!found || !songs.length) return null
-  const { album, artist } = found
+  const { album, artist, coverSong } = found
   return {
     id: album.publicId,
     name: album.name,
@@ -85,7 +87,7 @@ export function albumPage(db: Db, viewer: Viewer, publicId: string): AlbumPage |
     genre: album.genre,
     durationSec: Math.round(songs.reduce((sum, song) => sum + (song.durationMs ?? 0), 0) / 1000),
     format: albumFormat(songs),
-    cover: coverAddress(album),
+    cover: coverAddress(album, coverSong),
     discs: discsOf(songs, artist),
   }
 }

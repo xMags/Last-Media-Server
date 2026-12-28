@@ -10,7 +10,7 @@ export const PICTURES_PATH = '/api/library/pictures'
 
 type Title = Pick<typeof titles.$inferSelect, 'publicId' | 'poster' | 'background'>
 
-/** The file a title's picture is made from when the catalogue has none. */
+/** The media file a picture comes from when there is none beside it or in the catalogue. */
 export interface FrameFile {
   publicId: string
   size: number
@@ -32,9 +32,10 @@ export function episodeAddress(title: Title, episode: Pick<typeof episodes.$infe
   return titlePicture(title.publicId, `s${episode.season}e${episode.episode}.jpg`, episode.thumbnail)
 }
 
-export function coverAddress(album: Pick<typeof albums.$inferSelect, 'publicId' | 'coverPath' | 'coverTrackId'>): string | null {
-  const source = album.coverPath ?? album.coverTrackId
-  return source === null ? null : `${PICTURES_PATH}/albums/${album.publicId}/cover?v=${version(String(source))}`
+/** `song` is the file whose own picture is the cover, for an album without a cover file. */
+export function coverAddress(album: Pick<typeof albums.$inferSelect, 'publicId' | 'coverPath'>, song: FrameFile | null): string | null {
+  const source = album.coverPath ?? (song && frameVersion(song))
+  return source && `${PICTURES_PATH}/albums/${album.publicId}/cover?v=${version(source)}`
 }
 
 const titlePicture = (titleId: string, file: string, source: string) => `${PICTURES_PATH}/titles/${titleId}/${file}?v=${version(source)}`
