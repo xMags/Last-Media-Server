@@ -139,12 +139,15 @@ export interface LinkedService {
 /** One service on its own page: an add-on with a settings page also gets that page's address. */
 export interface LinkedServiceDetail extends LinkedService { configureUrl: string | null }
 
+/** The apps a key can be made for. */
 export type KeyApp = 'halo' | 'lmp' | 'subsonic' | 'any'
+/** What is listed as connected: keys, and sign-ins of the desktop app, which has none. */
+export type ConnectedApp = KeyApp | 'desktop'
 
 export interface AccessKey {
   id: string
   label: string
-  app: KeyApp
+  app: ConnectedApp
   user: { id: string; name: string }
   last4: string
   createdAt: string

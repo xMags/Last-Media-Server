@@ -1,12 +1,13 @@
-import { and, count, eq } from 'drizzle-orm'
+import { count, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { getSetting } from '../config/settings.js'
 import type { AppDeps, AppEnv } from '../context.js'
 import { KEY_APPS, accessKeys, users } from '../db/schema.js'
+import { desktopSignIns } from '../desktop/signIns.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
-import { KeyLabel, insertKey, toDto } from './keys.js'
+import { KeyLabel, disconnectApp, insertKey, toDto } from './keys.js'
 import { requireSession } from './middleware.js'
 
 /** Enough for every device a person owns; stops a member filling the database. */
@@ -32,7 +33,7 @@ export function meRoutes(deps: AppDeps) {
       role: user.role,
       serverName: getSetting(db, 'serverName'),
       outsideUrl: getSetting(db, 'outsideUrl'),
-      keys: keys.map((k) => toDto(k, user)),
+      keys: [...keys.map((k) => toDto(k, user)), ...desktopSignIns(db, deps.now(), user.id)],
       keyLimit: MEMBER_KEY_LIMIT,
     })
   })
@@ -54,12 +55,7 @@ export function meRoutes(deps: AppDeps) {
   })
 
   app.delete('/keys/:id', (c) => {
-    const user = c.get('user')
-    const res = db
-      .delete(accessKeys)
-      .where(and(eq(accessKeys.publicId, c.req.param('id')), eq(accessKeys.userId, user.id)))
-      .run()
-    if (res.changes === 0) throw new ApiError(404, 'not_found', "That key doesn't exist.")
+    if (!disconnectApp(deps, c.req.param('id'), c.get('user').id)) throw new ApiError(404, 'not_found', "That key doesn't exist.")
     return c.body(null, 204)
   })
 

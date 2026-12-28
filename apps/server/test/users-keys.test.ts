@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveKey } from '../src/auth/keys.js'
-import { libraries } from '../src/db/schema.js'
-import { makeServer } from './helpers.js'
+import { libraries, sessions } from '../src/db/schema.js'
+import { makeServer, sessionCookie } from './helpers.js'
 
 describe('users', () => {
   it('needs the owner signed in', async () => {
@@ -118,11 +118,48 @@ describe('access keys', () => {
   })
 })
 
+describe('sign-ins of the desktop app', () => {
+  const userAgent = (pc: string) => ({ 'user-agent': `LastMediaServerDesktop/0.1.0 (${encodeURIComponent(pc)})` })
+  const signIn = async (s: ReturnType<typeof makeServer>, pc: string) =>
+    sessionCookie(await s.request('/api/auth/login', { body: { name: 'Dev', password: 'correct horse' }, headers: userAgent(pc) }))
+
+  it('are listed with the connected apps, and end when removed there', async () => {
+    const s = makeServer()
+    const cookie = await s.claim()
+    const desk = await signIn(s, 'Büro PC')
+    const laptop = await signIn(s, 'Laptop')
+
+    const list = await (await s.request('/api/keys', { cookie })).json()
+    expect(list.map((k: { label: string; app: string }) => [k.label, k.app])).toEqual([['Desktop app on Büro PC', 'desktop'], ['Desktop app on Laptop', 'desktop']])
+    expect((await (await s.request('/api/me', { cookie })).json()).keys).toEqual(list)
+    // The console's own sign-in isn't an app, and what a session is looked up by never leaves the server.
+    expect(JSON.stringify(list)).not.toContain(s.deps.db.select().from(sessions).all()[1]!.id)
+
+    expect((await s.request(`/api/keys/${list[0].id}`, { method: 'DELETE', cookie })).status).toBe(204)
+    expect((await s.request('/api/auth/me', { cookie: desk })).status).toBe(401)
+    expect((await s.request('/api/auth/me', { cookie: laptop })).status).toBe(200)
+    expect((await s.request(`/api/keys/${list[0].id}`, { method: 'DELETE', cookie })).status).toBe(404)
+  })
+
+  it('can be ended only by their own person or the owner', async () => {
+    const s = makeServer()
+    const owner = await s.claim()
+    await signIn(s, 'Desk')
+    const [desk] = await (await s.request('/api/keys', { cookie: owner })).json()
+    const { id } = await (await s.request('/api/users', { body: { name: 'Riya' }, cookie: owner })).json()
+    const { token } = await (await s.request(`/api/users/${id}/invite`, { body: {}, cookie: owner })).json()
+    const riya = sessionCookie(await s.request(`/api/invite/${token}`, { body: { password: 'battery staple' } }))
+    expect((await (await s.request('/api/me', { cookie: riya })).json()).keys).toEqual([])
+    expect((await s.request(`/api/me/keys/${desk.id}`, { method: 'DELETE', cookie: riya })).status).toBe(404)
+    expect((await s.request(`/api/me/keys/${desk.id}`, { method: 'DELETE', cookie: owner })).status).toBe(204)
+  })
+})
+
 describe('health', () => {
   it('answers without signing in', async () => {
     const s = makeServer()
     const res = await s.request('/health')
-    expect(await res.json()).toMatchObject({ ok: true })
+    expect(await res.json()).toMatchObject({ ok: true, version: expect.any(String), oldestDesktopApp: expect.any(String) })
     expect(res.headers.get('referrer-policy')).toBe('no-referrer')
   })
 })

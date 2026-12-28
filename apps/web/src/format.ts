@@ -36,6 +36,10 @@ export function formatWhen(iso: string | null, now = new Date()): string {
 
 export const KIND_LABEL = { movies: 'Films', shows: 'TV', music: 'Music' } as const
 export const APP_LABEL = { halo: 'Halo', lmp: 'Last Music Player', subsonic: 'Subsonic apps', any: 'Any app' } as const
+export const CONNECTED_LABEL = { ...APP_LABEL, desktop: 'Desktop app' } as const
+
+/** The key as lists show it. The desktop app is signed in with a password and has none. */
+export const keyHint = (last4: string) => (last4 ? `lms_••••${last4}` : 'Signed in')
 
 /** Last part of a path, either separator. */
 export const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p

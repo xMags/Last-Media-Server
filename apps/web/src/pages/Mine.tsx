@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { type AccessKey, type KeyApp, type MyPage, api, errorText } from '../api'
-import { APP_LABEL, formatDay, formatWhen } from '../format'
+import { APP_LABEL, CONNECTED_LABEL, formatDay, formatWhen, keyHint } from '../format'
 import * as I from '../icons'
 import { KeyDetails, Secret } from '../keyDetails'
 import { Confirm, Dialog, Field, useData } from '../ui'
@@ -70,7 +70,7 @@ export function MinePage({ onSignOut }: { onSignOut: () => void }) {
     onSignOut()
   }
 
-  const atLimit = !!data && data.keys.length >= data.keyLimit
+  const atLimit = !!data && data.keys.filter((k) => k.app !== 'desktop').length >= data.keyLimit
 
   return (
     <div className="member">
@@ -113,8 +113,8 @@ export function MinePage({ onSignOut }: { onSignOut: () => void }) {
                       {data.keys.map((k) => (
                         <tr key={k.id}>
                           <th scope="row">{k.label}</th>
-                          <td>{APP_LABEL[k.app]}</td>
-                          <td className="num">lms_••••{k.last4}</td>
+                          <td>{CONNECTED_LABEL[k.app]}</td>
+                          <td className="num">{keyHint(k.last4)}</td>
                           <td>{formatDay(k.createdAt)}</td>
                           <td>{formatWhen(k.lastUsedAt)}</td>
                           <td className="actions"><button type="button" className="link-btn danger" onClick={() => setRevoking(k)}>Revoke</button></td>

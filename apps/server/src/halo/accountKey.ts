@@ -9,8 +9,9 @@ import { accessKeys } from '../db/schema.js'
  * The access key behind a member's Halo sign-in. The server's own files reach
  * Halo through the same add-on as always, and that add-on's links are tied to
  * a key, so each member signed in to Halo gets one, made on first use and
- * listed with their other keys as "Halo sign-in". Removing it, or changing the
- * password, ends the links it signed; the next request from Halo makes a new one.
+ * listed with their other keys as "Halo sign-in". Removing it from the list signs
+ * the person out of Halo everywhere (admin/keys.ts), as changing the password does;
+ * their next sign-in makes a new one.
  *
  * The key itself is kept sealed with the server secret (as Subsonic keys are),
  * because the server has to build the add-on address for the member.
@@ -50,6 +51,11 @@ export function haloAccessKey(db: Db, secret: Buffer, userId: number, now: Date)
       .run()
     return { key: fresh.key, publicId }
   })
+}
+
+/** Whether this is the key behind a Halo sign-in, and not one made by hand in the console. */
+export function isHaloSignInKey(key: Pick<typeof accessKeys.$inferSelect, 'app' | 'label' | 'secretEnc'>): boolean {
+  return key.app === 'halo' && key.label === HALO_KEY_LABEL && key.secretEnc !== null
 }
 
 /** Ends the key behind a person's Halo sign-in, for a password change. Keys made by hand in the console stay. */

@@ -211,6 +211,28 @@ describe('signing in to Halo with this server', () => {
     expect((await me(ctx.origin, fresh.tokens.access_token)).status).toBe(200)
   })
 
+  it('signs Halo out when it is removed from the connected apps', async () => {
+    const ctx = await setup()
+    const { tokens } = await signIn(ctx, 'Dev', 'correct horse')
+    const library = () => fetch(`${ctx.origin}/halo/library`, { headers: { authorization: `Bearer ${tokens.access_token}` } })
+    const watchStates = () => fetch(`${ctx.origin}/halo/watch-state`, { headers: { authorization: `Bearer ${tokens.access_token}` } })
+    expect([(await library()).status, (await watchStates()).status]).toEqual([200, 200])
+    const [key] = await (await ctx.s.request('/api/keys', { cookie: ctx.owner })).json()
+    expect(key).toMatchObject({ app: 'halo', label: 'Halo sign-in' })
+
+    expect((await ctx.s.request(`/api/keys/${key.id}`, { method: 'DELETE', cookie: ctx.owner })).status).toBe(204)
+    expect((await watchStates()).status).toBe(401)
+    await expect(client.refreshTokenGrant(ctx.halo, tokens.refresh_token!)).rejects.toThrow()
+    expect(await (await ctx.s.request('/api/keys', { cookie: ctx.owner })).json()).toEqual([])
+
+    // A key made by hand is only a key: removing it signs nobody out.
+    const fresh = await signIn(ctx, 'Dev', 'correct horse')
+    const owner = (await (await ctx.s.request('/api/users', { cookie: ctx.owner })).json())[0]
+    const made = await (await ctx.s.request('/api/keys', { body: { userId: owner.id, label: 'Halo sign-in', app: 'halo' }, cookie: ctx.owner })).json()
+    await ctx.s.request(`/api/keys/${made.id}`, { method: 'DELETE', cookie: ctx.owner })
+    expect((await me(ctx.origin, fresh.tokens.access_token)).status).toBe(200)
+  })
+
   /** Gives the right password, but stops before following the server on. */
   async function halfSignIn(ctx: Awaited<ReturnType<typeof setup>>, name: string, password: string) {
     const b = browser()

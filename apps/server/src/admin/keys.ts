@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { type SQL, and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { SUBSONIC_KEY_PURPOSE, sealText } from '../auth/crypto.js'
@@ -6,6 +6,8 @@ import { generateKey } from '../auth/keys.js'
 import { newPublicId } from '../auth/tokens.js'
 import type { AppDeps, AppEnv } from '../context.js'
 import { KEY_APPS, type KeyApp, accessKeys, users } from '../db/schema.js'
+import { desktopSignIns, endDesktopSignIn } from '../desktop/signIns.js'
+import { isHaloSignInKey } from '../halo/accountKey.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
 import { requireOwner } from './middleware.js'
@@ -54,6 +56,25 @@ export function toDto(k: KeyRow, user: { publicId: string; name: string }) {
   }
 }
 
+/**
+ * Disconnects one app. Deleting a key is enough for most: its hash can never match again and
+ * its signed links stop verifying. Halo also holds a sign-in of its own, which would make a
+ * new key on the next request, so that ends too; the desktop app holds only a sign-in.
+ * `ofUserId` limits it to that person's own. False when there is no such app.
+ */
+export function disconnectApp(deps: Pick<AppDeps, 'db' | 'oidc'>, id: string, ofUserId?: number): boolean {
+  const { db } = deps
+  if (endDesktopSignIn(db, id, ofUserId)) return true
+  const own: SQL | undefined = ofUserId === undefined ? undefined : eq(accessKeys.userId, ofUserId)
+  const removed = db.delete(accessKeys).where(and(eq(accessKeys.publicId, id), own)).returning().get()
+  if (!removed) return false
+  if (isHaloSignInKey(removed)) {
+    const user = db.select({ publicId: users.publicId }).from(users).where(eq(users.id, removed.userId)).get()
+    if (user) deps.oidc.store.revokeAccount(user.publicId)
+  }
+  return true
+}
+
 export function keyRoutes(deps: AppDeps) {
   const { db } = deps
   const app = new Hono<AppEnv>()
@@ -66,7 +87,7 @@ export function keyRoutes(deps: AppDeps) {
       .innerJoin(users, eq(users.id, accessKeys.userId))
       .orderBy(accessKeys.createdAt)
       .all()
-    return c.json(rows.map((r) => toDto(r.key, r.user)))
+    return c.json([...rows.map((r) => toDto(r.key, r.user)), ...desktopSignIns(db, deps.now())])
   })
 
   /** The full key is in this response only; the server keeps just its hash. */
@@ -78,10 +99,8 @@ export function keyRoutes(deps: AppDeps) {
     return c.json({ ...toDto(row, user), key }, 201)
   })
 
-  /** Revoking deletes the key; its hash can never match again and its signed links stop verifying. */
   app.delete('/:id', (c) => {
-    const res = db.delete(accessKeys).where(eq(accessKeys.publicId, c.req.param('id'))).run()
-    if (res.changes === 0) throw new ApiError(404, 'not_found', "That key doesn't exist.")
+    if (!disconnectApp(deps, c.req.param('id'))) throw new ApiError(404, 'not_found', "That key doesn't exist.")
     return c.body(null, 204)
   })
 
