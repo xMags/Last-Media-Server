@@ -12,6 +12,7 @@ import { isVideoRow } from '../library/videos.js'
 import { catalogExtraProblem } from '../links/service.js'
 import { linkToken, verifyLinkToken } from '../media/signing.js'
 import { pictureResponse, titlePicture } from '../media/titlePictures.js'
+import { endAtWord } from '../metadata/description.js'
 import { VERSION } from '../version.js'
 import { artworkBase, catalogueId, formatBytes, likePattern, linkName, publicOrigin, serverId } from './common.js'
 import { bingeGroup, episodesIn, hasEpisodeCopies } from './nextEpisode.js'
@@ -274,7 +275,7 @@ export function addonRoutes(deps: AppDeps) {
     // describe it, in their order, and only when none does, from this server's copy.
     if (!rawId.startsWith('lms:') && !ownFilesOnly(c)) {
       const linked = await deps.links.addonMeta(type, rawId)
-      if (linked) return c.json(linked)
+      if (linked) return c.json({ ...linked, meta: withWholeWords(linked.meta) })
     }
     const id = parseId(rawId)
     if (!id || id.season !== null || (type !== 'movie' && type !== 'series')) return c.json({ meta: null }, 404)
@@ -284,7 +285,7 @@ export function addonRoutes(deps: AppDeps) {
     const meta: Record<string, unknown> = {
       ...metaPreview(t, art),
       background: art(t.background ? 'background.jpg' : 'frame-wide.jpg'),
-      description: t.overview ?? undefined,
+      description: endAtWord(t.overview) ?? undefined,
     }
     if (t.type === 'movie') {
       meta.behaviorHints = { defaultVideoId: catalogueId(t) }
@@ -335,7 +336,7 @@ export function addonRoutes(deps: AppDeps) {
           runtime: runtimeText(have.get(`${season}:${episode}`)),
           released: e?.released ?? undefined,
           thumbnail: e?.thumbnail ? art(`s${season}e${episode}.jpg`) : undefined,
-          overview: e?.overview ?? undefined,
+          overview: endAtWord(e?.overview ?? null) ?? undefined,
         }
       })
   }
@@ -461,6 +462,12 @@ const languageNames = new Intl.DisplayNames('en', { type: 'language' })
  */
 function forcedLanguage(lang: string): string {
   return lang === 'und' ? 'Forced' : `${languageNames.of(lang) ?? lang} (forced)`
+}
+
+/** An add-on's details, whose description the catalogue may have cut off inside a word. */
+function withWholeWords(meta: Record<string, unknown>): Record<string, unknown> {
+  if (typeof meta.description !== 'string') return meta
+  return { ...meta, description: endAtWord(meta.description) }
 }
 
 function metaPreview(t: TitleRow, art: (file: string) => string) {

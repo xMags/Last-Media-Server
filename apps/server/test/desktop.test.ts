@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { haloWatchStates, libraries as libraryTable, mediaFiles, titles, tracks, users } from '../src/db/schema.js'
-import { endAtWord } from '../src/desktop/format.js'
+import { endAtWord } from '../src/metadata/description.js'
 import { libraryAnswer } from '../src/desktop/list.js'
 import { countEpisodes, showEpisodes } from '../src/desktop/showEpisodes.js'
 import { NOW, setupDesktop } from './desktop.fixtures.js'

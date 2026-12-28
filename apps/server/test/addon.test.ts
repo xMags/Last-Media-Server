@@ -2,7 +2,7 @@ import { like } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { parseId } from '../src/surfaces/addon.js'
-import { mediaFiles } from '../src/db/schema.js'
+import { episodes, mediaFiles, titles } from '../src/db/schema.js'
 import { parseFfprobe } from '../src/library/probe.js'
 import { setupLibraries, writeFile } from './fixtures.js'
 
@@ -80,6 +80,15 @@ describe('Halo add-on', () => {
     const videos = z.array(MetaVideo).parse(res.meta.videos)
     expect(videos.map((v) => v.id)).toEqual(['tt2222222:2:6', 'tt2222222:2:7'])
     expect(res.meta.videos[0].title).toBe('Ep 6')
+  })
+
+  it('ends a description the catalogue cut off at a whole word', async () => {
+    const { s, get } = await withKey()
+    const sentence = 'A ship comes home. '.repeat(12)
+    s.deps.db.update(titles).set({ overview: `${sentence}A terrible fu...` }).run()
+    s.deps.db.update(episodes).set({ overview: `${sentence}The other su...` }).run()
+    expect((await (await get('/meta/movie/tt1111111.json')).json()).meta.description).toBe(`${sentence}A terrible…`)
+    expect((await (await get('/meta/series/tt2222222.json')).json()).meta.videos[0].overview).toBe(`${sentence}The other…`)
   })
 
   it('returns playable streams with subtitles for films and episodes', async () => {

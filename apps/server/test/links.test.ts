@@ -343,6 +343,8 @@ describe('requests to other services', () => {
 describe('catalogue and detail add-ons in Halo', () => {
   const META = 'http://meta.test'
   const TMDB = 'http://tmdb.test'
+  const SENTENCES = 'A ship comes home. '.repeat(12)
+  const CUT_OFF = `${SENTENCES}A terrible fu...`
   const routes = (): Routes => ({
     [`${META}/manifest.json`]: {
       id: 'com.example.meta', name: 'Meta', types: ['movie', 'series'], idPrefixes: ['tt'], resources: ['catalog', 'meta'],
@@ -350,7 +352,7 @@ describe('catalogue and detail add-ons in Halo', () => {
     },
     [`${META}/catalog/movie/top.json`]: { metas: [{ id: 'tt0000001', type: 'movie', name: 'Old Film' }, 'junk', { name: 'no id' }] },
     [`${META}/catalog/movie/top/genre=Drama&skip=50.json`]: { metas: [{ id: 'tt0000002', type: 'movie', name: 'Sad Film' }] },
-    [`${META}/meta/movie/tt0000001.json`]: { meta: { id: 'tt0000001', type: 'movie', name: 'Old Film', app_extras: { cast: [{ name: 'No Photo' }] } } },
+    [`${META}/meta/movie/tt0000001.json`]: { meta: { id: 'tt0000001', type: 'movie', name: 'Old Film', description: CUT_OFF, app_extras: { cast: [{ name: 'No Photo' }] } } },
     [`${META}/meta/movie/tt0000009.json`]: { meta: null },
     [`${TMDB}/manifest.json`]: {
       id: 'tmdb-addon', name: 'TMDB', types: ['movie', 'series'], idPrefixes: ['tmdb:'], resources: ['catalog', 'meta'],
@@ -422,6 +424,7 @@ describe('catalogue and detail add-ons in Halo', () => {
     const { get } = await linked()
     const film = (await get('/meta/movie/tt0000001.json')).meta
     expect(film.name).toBe('Old Film')
+    expect(film.description).toBe(`${SENTENCES}A terrible…`)
     expect(film.app_extras.cast).toEqual([{ name: 'Ann Actor', character: 'Lead', photo: 'https://img.test/a.jpg', tmdbId: 7 }, { name: 'Bad Photo' }])
     // The first add-on's miss is skipped; TMDB, asked by IMDb id for cast, is not asked for details.
     expect((await get('/meta/movie/tt0000009.json')).meta).toBeNull()
