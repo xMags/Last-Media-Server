@@ -3705,7 +3705,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "lms-api"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -3716,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "lms-desktop"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -3734,7 +3734,7 @@ dependencies = [
 
 [[package]]
 name = "lms-host"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "lms-updates",
@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "lms-library"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "jiff 1.1.1",
  "lms-api",
@@ -3754,7 +3754,7 @@ dependencies = [
 
 [[package]]
 name = "lms-updates"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "velopack",
 ]
