@@ -4,9 +4,11 @@ import { z } from 'zod'
 import { newPublicId } from '../auth/tokens.js'
 import type { AppDeps, AppEnv } from '../context.js'
 import { libraries, mediaFiles, titles } from '../db/schema.js'
-import { MetadataUnavailable } from '../metadata/provider.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
+import { pictureResponse } from '../media/titlePictures.js'
+import { CandidatePosters } from '../metadata/candidatePosters.js'
+import { MetadataUnavailable } from '../metadata/provider.js'
 import { requireOwner } from './middleware.js'
 
 /** A catalogue outage becomes a clear "try again" instead of a failed request. */
@@ -60,7 +62,9 @@ export function attentionRoutes(deps: AppDeps) {
         sizeBytes: r.file.size,
         library: { id: r.library.publicId, name: r.library.name, kind: r.library.kind },
         problem: r.file.problem,
-        guess: r.title ? { name: r.title.name, year: r.title.year, season: r.file.season, episode: r.file.episode } : null,
+        guess: r.title
+          ? { name: r.title.name, year: r.title.year, imdbId: r.title.imdbId, season: r.file.season, episode: r.file.episode }
+          : null,
       })),
     )
   })
@@ -148,14 +152,26 @@ export function attentionRoutes(deps: AppDeps) {
   return app
 }
 
+const POSTER_MAX_AGE_SEC = 24 * 60 * 60
+
 export function metadataRoutes(deps: AppDeps) {
   const app = new Hono<AppEnv>()
+  const posters = new CandidatePosters()
   app.use('*', requireOwner(deps))
   app.get('/search', async (c) => {
     const q = (c.req.query('q') ?? '').trim().slice(0, 200)
     const type = c.req.query('type') === 'show' ? 'show' : 'movie'
     if (!q) return c.json([])
-    return c.json(await catalogue(() => deps.metadata.search(type, q)))
+    const candidates = await catalogue(() => deps.metadata.search(type, q))
+    // `poster` is the catalogue's own address; `picture` is the same one through this server.
+    return c.json(candidates.map((candidate) => ({ ...candidate, picture: posters.address(candidate) })))
+  })
+
+  app.get('/posters/:imdbId', async (c) => {
+    const source = posters.source(c.req.param('imdbId'))
+    const poster = source && (await deps.artwork.get(source))
+    if (!poster) throw new ApiError(404, 'not_found', "That poster isn't available.")
+    return pictureResponse(c, { ...poster, maxAgeSec: POSTER_MAX_AGE_SEC })
   })
   return app
 }

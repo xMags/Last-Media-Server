@@ -1,0 +1,18 @@
+[
+  {
+    "imdbId": "tt1000001",
+    "type": "movie",
+    "name": "The Long Harbour",
+    "year": 2019,
+    "poster": "https://img.test/harbour.jpg",
+    "overview": "A ship comes home.",
+    "background": "https://img.test/harbour-wide.jpg",
+    "genres": [
+      "Drama",
+      "Mystery"
+    ],
+    "releaseInfo": "2019",
+    "episodes": [],
+    "picture": "/api/metadata/posters/tt1000001?v=0123456789"
+  }
+]

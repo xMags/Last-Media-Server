@@ -1,6 +1,8 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { setupDesktop } from './desktop.fixtures.js'
+import { writeFile } from './fixtures.js'
+import type { makeServer } from './helpers.js'
 
 /**
  * Example answers for the desktop app, kept in `desktop-examples` and read by the app's own
@@ -25,7 +27,24 @@ describe('example answers for the desktop app', () => {
     await expect(stable(await get(`/shows/${library.shows[0].id}`))).toMatchFileSnapshot(example('show'))
     await expect(stable(await get(`/albums/${library.albums[0].id}`))).toMatchFileSnapshot(example('album'))
   })
+
+  it('are what the server sends for files that need a name', async () => {
+    const { s, root, cookie } = await setupDesktop()
+    writeFile(root, 'tv/Northbound/Season 02/Northbound special.mkv', 900)
+    await scanAll(s, cookie)
+    const stable = stableText(root)
+    const console = async (address: string) => (await s.request(address, { cookie })).json()
+
+    await expect(stable(await console('/api/attention'))).toMatchFileSnapshot(example('unnamed'))
+    await expect(stable(await console('/api/metadata/search?type=movie&q=harbour'))).toMatchFileSnapshot(example('candidates'))
+  })
 })
+
+async function scanAll(s: ReturnType<typeof makeServer>, cookie: string) {
+  const libraries: Array<{ id: string }> = await (await s.request('/api/libraries', { cookie })).json()
+  for (const { id } of libraries) await s.request(`/api/libraries/${id}/scan`, { method: 'POST', body: {}, cookie })
+  await s.deps.scanner.whenIdle()
+}
 
 const example = (name: string) => path.join(import.meta.dirname, 'desktop-examples', `${name}.json`)
 

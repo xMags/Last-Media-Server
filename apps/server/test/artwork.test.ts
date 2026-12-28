@@ -164,3 +164,28 @@ describe('artwork cache', () => {
     expect(sniffImage(new TextEncoder().encode('<svg onload=x>'))).toBeNull()
   })
 })
+
+describe('posters of search results', () => {
+  const search = async (s: ReturnType<typeof makeServer>, cookie: string, type: string, q: string) =>
+    (await s.request(`/api/metadata/search?type=${type}&q=${encodeURIComponent(q)}`, { cookie })).json()
+
+  it('come through this server, for the owner only', async () => {
+    const { s, cookie } = await setup()
+    const [found] = await search(s, cookie, 'movie', 'paper')
+    expect(found.picture).toMatch(/^\/api\/metadata\/posters\/tt7000001\?v=[0-9a-f]{10}$/)
+
+    const picture = await s.request(found.picture, { cookie })
+    expect([picture.status, picture.headers.get('content-type')]).toEqual([200, 'image/png'])
+    expect((await s.request(found.picture)).status).toBe(401)
+  })
+
+  it('are missing when they were never found or are not pictures', async () => {
+    const { s, cookie, host } = await setup()
+    const before = host.calls.length
+    expect((await s.request('/api/metadata/posters/tt7000009', { cookie })).status).toBe(404)
+    expect(host.calls.length).toBe(before)
+
+    const [broken] = await search(s, cookie, 'show', 'low tide')
+    expect((await s.request(broken.picture, { cookie })).status).toBe(404)
+  })
+})

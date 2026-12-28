@@ -1,0 +1,38 @@
+[
+  {
+    "id": "Example000000001",
+    "path": "/media/home/Garden party.mp4",
+    "sizeBytes": 700,
+    "library": {
+      "id": "Example000000002",
+      "name": "Home videos",
+      "kind": "movies"
+    },
+    "problem": "No match found",
+    "guess": {
+      "name": "Garden party",
+      "year": null,
+      "imdbId": null,
+      "season": null,
+      "episode": null
+    }
+  },
+  {
+    "id": "Example000000003",
+    "path": "/media/tv/Northbound/Season 02/Northbound special.mkv",
+    "sizeBytes": 900,
+    "library": {
+      "id": "Example000000004",
+      "name": "Shows",
+      "kind": "shows"
+    },
+    "problem": "Episode number missing",
+    "guess": {
+      "name": "Northbound",
+      "year": 2021,
+      "imdbId": "tt1000002",
+      "season": null,
+      "episode": null
+    }
+  }
+]
