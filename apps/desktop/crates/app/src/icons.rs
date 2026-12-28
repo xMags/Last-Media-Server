@@ -45,6 +45,7 @@ pub enum Icon {
     Stop,
     Tag,
     Trash,
+    Tray,
 }
 
 impl Icon {
@@ -90,6 +91,7 @@ impl Icon {
             Self::Stop => "stop",
             Self::Tag => "tag",
             Self::Trash => "trash",
+            Self::Tray => "tray",
         }
     }
 }
@@ -139,6 +141,7 @@ impl AssetSource for IconFiles {
             "stop" => include_bytes!("../icons/stop.svg"),
             "tag" => include_bytes!("../icons/tag.svg"),
             "trash" => include_bytes!("../icons/trash.svg"),
+            "tray" => include_bytes!("../icons/tray.svg"),
             _ => return Ok(None),
         };
         Ok(Some(Cow::Borrowed(file)))

@@ -61,8 +61,8 @@ impl SettingsPage {
         let tmdb_key = cx.new(|cx| TmdbKeySetting::new(settings.clone(), window, cx));
         let is_server_here = sources.session.read(cx).is_server_here();
         let this_pc = is_server_here.then(|| {
-            let session = sources.session.clone();
-            cx.new(|cx| ThisPc::new(session, cx))
+            let (session, preferences) = (sources.session.clone(), sources.preferences.clone());
+            cx.new(|cx| ThisPc::new(session, preferences, cx))
         });
 
         let mut subscriptions = vec![

@@ -1,6 +1,7 @@
 use crate::{
     controls::{button, setting, setting_box, switch},
     icons::Icon,
+    preferences::Preferences,
     screens::ScreenEvent,
     state::Session,
     theme::Palette,
@@ -13,6 +14,7 @@ use lms_host::LocalServer;
 /// How the server runs on this PC. Shown only when it does.
 pub struct ThisPc {
     session: Entity<Session>,
+    preferences: Entity<Preferences>,
     server: LocalServer,
     starts_with_windows: bool,
     changing: Option<Task<()>>,
@@ -21,10 +23,11 @@ pub struct ThisPc {
 impl EventEmitter<ScreenEvent> for ThisPc {}
 
 impl ThisPc {
-    pub fn new(session: Entity<Session>, cx: &App) -> Self {
+    pub fn new(session: Entity<Session>, preferences: Entity<Preferences>, cx: &App) -> Self {
         let server = session.read(cx).local_server().clone();
         Self {
             session,
+            preferences,
             starts_with_windows: server.starts_with_windows(),
             server,
             changing: None,
@@ -52,6 +55,13 @@ impl ThisPc {
         }));
         cx.notify();
     }
+
+    fn close_to_tray(&mut self, is_wanted: bool, cx: &mut Context<Self>) {
+        self.preferences.update(cx, |preferences, cx| {
+            preferences.change(|r| r.stops_server_on_close = !is_wanted, cx);
+        });
+        cx.notify();
+    }
 }
 
 impl Render for ThisPc {
@@ -70,6 +80,14 @@ impl Render for ThisPc {
             turn,
         )
         .disabled(self.changing.is_some());
+        let page = cx.weak_entity();
+        let turn = move |is_on, _: &mut Window, cx: &mut App| {
+            let turned = page.update(cx, |page, cx| page.close_to_tray(is_on, cx));
+            // The page was closed meanwhile.
+            turned.ok();
+        };
+        let closes_to_tray = !self.preferences.read(cx).get().stops_server_on_close;
+        let close = switch("Close to the system tray", closes_to_tray, palette, turn);
         let stop = cx.listener(|this, _: &ClickEvent, _, cx| {
             this.session.update(cx, |session, cx| session.stop_here(cx));
         });
@@ -80,14 +98,21 @@ impl Render for ThisPc {
             setting(
                 Icon::Power,
                 "Start with Windows",
-                "The server is there as soon as you sign in to this PC.",
+                "The server starts in the system tray when you sign in to this PC.",
                 palette,
                 start,
             ),
             setting(
+                Icon::Tray,
+                "Close to the system tray",
+                "The server goes on when you close this window. Off, closing it stops the server.",
+                palette,
+                close,
+            ),
+            setting(
                 Icon::Server,
                 "Server is running",
-                "It goes on when this window is closed. Stopped, no app can use it.",
+                "While it is stopped, no app can use it.",
                 palette,
                 button("Stop the server", palette, stop),
             ),

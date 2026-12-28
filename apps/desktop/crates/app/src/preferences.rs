@@ -20,6 +20,8 @@ pub struct Remembered {
     pub name: Option<String>,
     pub theme: ThemeChoice,
     pub window: Option<WindowPlace>,
+    /// Closing the window also stops the server of this PC, instead of leaving it in the tray.
+    pub stops_server_on_close: bool,
     films: ShelfView,
     shows: ShelfView,
     videos: ShelfView,

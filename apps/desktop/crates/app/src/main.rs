@@ -52,9 +52,12 @@ fn open(start: Start, cx: &mut App) {
 
     let preferences = cx.new(|_| Preferences::open(&start.folder));
     let place = preferences.read(cx).get().window;
-    let last_changes = preferences.clone();
+    let (last_changes, local_server) = (preferences.clone(), start.local_server());
     cx.on_window_closed(move |cx, _| {
         last_changes.update(cx, |preferences, _| preferences.finish());
+        if last_changes.read(cx).get().stops_server_on_close {
+            local_server.stop();
+        }
         cx.quit();
     })
     .detach();
