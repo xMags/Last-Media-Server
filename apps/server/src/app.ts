@@ -20,6 +20,7 @@ import { sameOriginWrites } from './admin/middleware.js'
 import { setupRoutes } from './admin/setup.js'
 import { meRoutes } from './admin/me.js'
 import { inviteRoutes } from './admin/invites.js'
+import { desktopRoutes } from './desktop/routes.js'
 import { haloRoutes } from './halo/routes.js'
 import { accountRoutes } from './lmp/account.js'
 import { listeningRoutes } from './lmp/listening.js'
@@ -34,7 +35,7 @@ import { OIDC_PATH } from './oidc/service.js'
 import { ApiError, handleError } from './http/errors.js'
 import { CHECK_NONCE, CHECK_PATH, checkProof } from './outside/check.js'
 import { consoleHandler } from './http/static.js'
-import { VERSION } from './version.js'
+import { OLDEST_DESKTOP_APP, VERSION } from './version.js'
 
 /** Last Music Player's address on this server, beside Halo's /halo. */
 const MUSIC_PATH = '/music'
@@ -62,7 +63,7 @@ export function createApp(deps: AppDeps) {
     })
   }
 
-  app.get('/health', (c) => c.json({ ok: true, version: VERSION }))
+  app.get('/health', (c) => c.json({ ok: true, version: VERSION, oldestDesktopApp: OLDEST_DESKTOP_APP }))
 
   // Answers the outside-access check: proves to this server that an address leads back to it.
   app.get(`${CHECK_PATH}:nonce`, (c) => {
@@ -83,6 +84,7 @@ export function createApp(deps: AppDeps) {
   api.route('/users', userRoutes(deps))
   api.route('/keys', keyRoutes(deps))
   api.route('/libraries', libraryRoutes(deps))
+  api.route('/library', desktopRoutes(deps))
   api.route('/browse', browseRoutes(deps))
   api.route('/attention', attentionRoutes(deps))
   api.route('/metadata', metadataRoutes(deps))

@@ -1,0 +1,90 @@
+{
+  "serverName": "Last Media Server",
+  "libraries": [
+    {
+      "id": "Example000000001",
+      "name": "Films",
+      "kind": "movies"
+    },
+    {
+      "id": "Example000000002",
+      "name": "Home videos",
+      "kind": "movies"
+    },
+    {
+      "id": "Example000000003",
+      "name": "Shows",
+      "kind": "shows"
+    },
+    {
+      "id": "Example000000004",
+      "name": "Music",
+      "kind": "music"
+    }
+  ],
+  "films": [
+    {
+      "id": "Example000000005",
+      "libraryId": "Example000000001",
+      "name": "The Long Harbour",
+      "year": 2019,
+      "genres": [
+        "Drama",
+        "Mystery"
+      ],
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 5000,
+      "quality": "2160p HDR10",
+      "poster": "/api/library/pictures/titles/Example000000005/poster.jpg?v=0123456789",
+      "durationSec": 6120
+    },
+    {
+      "id": "Example000000006",
+      "libraryId": "Example000000002",
+      "name": "Garden party",
+      "year": null,
+      "genres": [],
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 700,
+      "quality": null,
+      "poster": "/api/library/pictures/titles/Example000000006/frame.jpg?v=0123456789",
+      "durationSec": null
+    }
+  ],
+  "shows": [
+    {
+      "id": "Example000000007",
+      "libraryId": "Example000000003",
+      "name": "Northbound",
+      "year": 2021,
+      "genres": [
+        "Drama"
+      ],
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 3300,
+      "quality": "1080p",
+      "poster": "/api/library/pictures/titles/Example000000007/poster.jpg?v=0123456789",
+      "durationSec": 9000,
+      "episodes": {
+        "held": 3,
+        "aired": 5
+      }
+    }
+  ],
+  "albums": [
+    {
+      "id": "Example000000008",
+      "libraryId": "Example000000004",
+      "name": "Dawn",
+      "artist": "The Northern Echo",
+      "year": 2018,
+      "genre": "Folk",
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 6006,
+      "durationSec": 360,
+      "trackCount": 3,
+      "format": "FLAC 24/96",
+      "cover": "/api/library/pictures/albums/Example000000008/cover?v=0123456789"
+    }
+  ]
+}

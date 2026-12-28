@@ -1,0 +1,86 @@
+{
+  "id": "Example000000007",
+  "name": "Northbound",
+  "year": 2021,
+  "genres": [
+    "Drama"
+  ],
+  "overview": "Two sisters drive north.",
+  "poster": "/api/library/pictures/titles/Example000000007/poster.jpg?v=0123456789",
+  "backdrop": "/api/library/pictures/titles/Example000000007/frame-wide.jpg?v=0123456789",
+  "playId": "tt1000002",
+  "episodes": {
+    "held": 3,
+    "aired": 5
+  },
+  "seasons": [
+    {
+      "number": 1,
+      "episodes": [
+        {
+          "number": 1,
+          "playId": "tt1000002:1:1",
+          "progress": {
+            "positionSec": 0,
+            "durationSec": 3000,
+            "watched": true
+          },
+          "name": "Chapter 1.1",
+          "overview": "What happens.",
+          "durationSec": 3000,
+          "picture": "/api/library/pictures/titles/Example000000007/s1e1.jpg?v=0123456789",
+          "held": true
+        },
+        {
+          "number": 2,
+          "playId": "tt1000002:1:2",
+          "progress": null,
+          "name": "Chapter 1.2",
+          "overview": "What happens.",
+          "durationSec": null,
+          "picture": null,
+          "held": false
+        },
+        {
+          "number": 3,
+          "playId": "tt1000002:1:3",
+          "progress": null,
+          "name": "Chapter 1.3",
+          "overview": "What happens.",
+          "durationSec": null,
+          "picture": null,
+          "held": false
+        },
+        {
+          "number": 4,
+          "playId": "tt1000002:1:4",
+          "progress": null,
+          "name": "Chapter 1.4",
+          "overview": "What happens.",
+          "durationSec": 3000,
+          "picture": null,
+          "held": true
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "episodes": [
+        {
+          "number": 1,
+          "playId": "tt1000002:2:1",
+          "progress": null,
+          "name": "Chapter 2.1",
+          "overview": "What happens.",
+          "durationSec": 3000,
+          "picture": null,
+          "held": true
+        }
+      ]
+    }
+  ],
+  "next": {
+    "season": 1,
+    "episode": 4
+  }
+}

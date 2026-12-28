@@ -1,0 +1,37 @@
+{
+  "id": "Example000000005",
+  "name": "The Long Harbour",
+  "year": 2019,
+  "genres": [
+    "Drama",
+    "Mystery"
+  ],
+  "overview": "A ship comes home.",
+  "poster": "/api/library/pictures/titles/Example000000005/poster.jpg?v=0123456789",
+  "backdrop": "/api/library/pictures/titles/Example000000005/background.jpg?v=0123456789",
+  "playId": "tt1000001",
+  "durationSec": 6120,
+  "progress": {
+    "positionSec": 600,
+    "durationSec": 3000,
+    "watched": false
+  },
+  "files": [
+    {
+      "id": "Example000000009",
+      "name": "The Long Harbour (2019).mkv",
+      "folder": "/media/films/The Long Harbour (2019)",
+      "sizeBytes": 5000,
+      "durationSec": 6120,
+      "picture": "2160p HDR10 · HEVC 10-bit",
+      "sound": [
+        "English DTS-HD MA 5.1",
+        "German DD 2.0"
+      ],
+      "subtitles": [
+        "English",
+        "German"
+      ]
+    }
+  ]
+}

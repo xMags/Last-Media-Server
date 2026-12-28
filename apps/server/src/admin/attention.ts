@@ -57,6 +57,7 @@ export function attentionRoutes(deps: AppDeps) {
       rows.map((r) => ({
         id: r.file.publicId,
         path: r.file.path,
+        sizeBytes: r.file.size,
         library: { id: r.library.publicId, name: r.library.name, kind: r.library.kind },
         problem: r.file.problem,
         guess: r.title ? { name: r.title.name, year: r.title.year, season: r.file.season, episode: r.file.episode } : null,

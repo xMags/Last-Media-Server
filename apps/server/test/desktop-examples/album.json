@@ -1,0 +1,43 @@
+{
+  "id": "Example000000008",
+  "name": "Dawn",
+  "artist": "The Northern Echo",
+  "year": 2018,
+  "genre": "Folk",
+  "durationSec": 360,
+  "format": "FLAC 24/96",
+  "cover": "/api/library/pictures/albums/Example000000008/cover?v=0123456789",
+  "discs": [
+    {
+      "number": 1,
+      "tracks": [
+        {
+          "id": "Example000000010",
+          "number": 1,
+          "name": "Song 1",
+          "artist": null,
+          "durationSec": 120
+        },
+        {
+          "id": "Example000000011",
+          "number": 2,
+          "name": "Song 2",
+          "artist": null,
+          "durationSec": 120
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "tracks": [
+        {
+          "id": "Example000000012",
+          "number": 3,
+          "name": "Song 3",
+          "artist": "Ash Grove",
+          "durationSec": 120
+        }
+      ]
+    }
+  ]
+}
