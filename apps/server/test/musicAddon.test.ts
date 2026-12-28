@@ -363,4 +363,22 @@ describe('a music add-on that only has lyrics', () => {
     await player('/v1/music/catalog/discovery')
     expect(asked.map(({ url, headers }) => [url.pathname, headers.get('authorization')])).toEqual([['/v1/lyrics', `Bearer ${KEY}`]])
   })
+
+  it('also finds them for a song whose own add-on has none', async () => {
+    const wordsHost = 'words.test'
+    const { add, player, asked } = await setup({
+      '/words-key/manifest.json': () => Response.json({ name: 'Words', contract: 1, capabilities: ['lyrics'] }),
+      '/v1/lyrics': ({ url }) => (url.host === wordsHost ? Response.json({ text: 'One\nTwo' }) : Response.json({ code: 'not_found' }, { status: 404 })),
+    })
+    await add()
+    await add(`https://${wordsHost}/words-key/manifest.json`)
+    asked.length = 0
+
+    const about = `artist=Remote%20Band&title=Far%20Song&sourceUrl=${encodeURIComponent(SONG)}`
+    expect(await (await player(`/v1/music/lyrics?${about}`)).json()).toMatchObject({ found: true, plain: 'One\nTwo' })
+    expect(asked.map(({ url }) => url.host)).toEqual(['songs.test', wordsHost])
+
+    // So are those of a song that no add-on lists.
+    expect(await (await player('/v1/music/lyrics?artist=Remote%20Band&title=Far%20Song')).json()).toMatchObject({ found: true })
+  })
 })

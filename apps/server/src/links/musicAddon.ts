@@ -6,10 +6,11 @@ import { songsOf } from './musicAddonItems.js'
 import { type ProviderTrack, Text, each, maybe } from './schemas.js'
 
 /**
- * Music add-ons: servers that speak Last Music Player's playback addon contract
- * (docs/PLAYBACK_ADDONS.md in that project) and give out one link holding their address
- * and a key, or the address alone when they need no key. Their calls differ from a music provider's, so they are translated here and
- * the rest of this server sees one kind of linked music.
+ * Music add-ons: servers that speak the addon protocol of Last Music Player
+ * (github.com/xMags/Last-Music-Addons) and give out one link holding their address and a
+ * key, or the address alone when they need no key. Their calls differ from a music
+ * provider's, so they are translated here and the rest of this server sees one kind of
+ * linked music.
  */
 
 const CONTRACT_VERSION = 1
@@ -171,7 +172,7 @@ function songResults(manifest: MusicAddonManifest, answer: unknown): SongResults
 }
 
 /**
- * A song's lyrics, for what the Player says about it; null when the add-on doesn't offer this.
+ * A song's lyrics, for what the Player says about it; null when the add-on doesn't offer this or has none.
  * `songId` is left out for a song the add-on doesn't know, which it then looks for by name.
  */
 export function lyricsCall(manifest: MusicAddonManifest, songId: string | undefined, about: URLSearchParams): MusicAddonCall<object> | null {
@@ -206,9 +207,9 @@ export function skipsCall(manifest: MusicAddonManifest, songId: string): MusicAd
 
 const Lyrics = z.object({ text: Text(200_000).min(1), source: Text(1024).optional() })
 
-function providerLyrics(answer: unknown): object {
+function providerLyrics(answer: unknown): object | null {
   const lyrics = Lyrics.safeParse(answer)
-  if (!lyrics.success) return { found: false }
+  if (!lyrics.success) return null
 
   const { text, source } = lyrics.data
   // An add-on's source has to be shown below its lyrics, and the Player shows only the text.

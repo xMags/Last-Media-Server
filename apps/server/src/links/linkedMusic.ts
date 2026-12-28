@@ -250,10 +250,11 @@ export class LinkedMusic {
     return []
   }
 
-  /** Lyrics of a song that no linked service knows, as a music provider answers. */
-  async lyrics(about: URLSearchParams): Promise<object | null> {
+  /** Lyrics of a song by its name, as a music provider answers. `asked` is the service that was asked for them already. */
+  async lyrics(about: URLSearchParams, asked: LinkRow | null = null): Promise<object | null> {
     if (!about.get('title')) return null
     for (const { link, manifest } of this.addons()) {
+      if (link.id === asked?.id) continue
       const lyrics = await this.links.askMusicAddon(link, lyricsCall(manifest, undefined, about))
       if (lyrics) return lyrics
     }

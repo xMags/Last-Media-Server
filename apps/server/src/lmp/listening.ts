@@ -52,9 +52,11 @@ export function listeningRoutes(deps: AppDeps) {
 
     const own = isForeignUrl(sid, address) ? null : await ownLyrics(libIds, about, address)
     if (own) return c.json(own)
-    const isLinked = isForeignUrl(sid, address) && deps.links.owner(address) !== null
-    const found = isLinked ? await deps.links.providerLyrics(address, about.toString()) : await linkedMusic.lyrics(about)
-    return c.json(lyricsShape((found ?? {}) as Record<string, unknown>))
+    const service = isForeignUrl(sid, address) ? deps.links.owner(address) : null
+    const fromItsService = service && address ? await deps.links.providerLyrics(address, about.toString()) : null
+    const found = lyricsShape((fromItsService ?? {}) as Record<string, unknown>)
+    if (found.found) return c.json(found)
+    return c.json(lyricsShape(((await linkedMusic.lyrics(about, service)) ?? {}) as Record<string, unknown>))
   })
 
   const ownLyrics = async (libIds: number[], about: URLSearchParams, address: string | undefined) => {
