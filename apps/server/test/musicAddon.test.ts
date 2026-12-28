@@ -276,6 +276,57 @@ describe('a music add-on without a key', () => {
     await player('/v1/search?q=far')
     expect(asked.at(-1)!.headers.get('authorization')).toBe(`Bearer ${KEY}`)
   })
+
+  it('stays linked when it needed a key before', async () => {
+    const { s, cookie, add, answers, player } = await setup({ [`/${KEY}/manifest.json`]: () => Response.json({ ...MANIFEST, id: undefined }) })
+    const { id } = await (await add()).json()
+    const songAddress = async () => (await (await player('/v1/search?q=far')).json()).results[0].sourceUrl
+    const before = await songAddress()
+
+    const open = () => Response.json({ ...MANIFEST, id: undefined, needsKey: false })
+    Object.assign(answers, { [`/${KEY}/manifest.json`]: open, '/manifest': open })
+    expect(await (await s.request(`/api/links/${id}/test`, { body: {}, cookie })).json()).toMatchObject({ status: 'online', address: `${ADDRESS}/` })
+    expect(await songAddress()).toBe(before)
+  })
+})
+
+describe('a music add-on whose link leads nowhere', () => {
+  const answersTo = (key: string, manifest: object): Answer => ({ headers }) =>
+    headers.get('authorization') === `Bearer ${key}` ? Response.json(manifest) : new Response('{}', { status: 401 })
+  const nowhere: Record<string, Answer> = {
+    'HTTP 404': () => new Response('', { status: 404 }),
+    'a web page': () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }),
+    'other JSON': () => Response.json({ hello: 'there' }),
+  }
+
+  it.each(Object.entries(nowhere))('is asked for its manifest with the key when the link gives %s', async (_, linkAnswer) => {
+    const { s, cookie, add } = await setup({ [`/${KEY}/manifest.json`]: linkAnswer, '/manifest': answersTo(KEY, MANIFEST) })
+    const res = await add()
+    expect(res.status).toBe(201)
+    const link = await res.json()
+    expect(link).toMatchObject({ name: 'Songbird', address: `${ADDRESS}/`, hasToken: true })
+    expect(await (await s.request(`/api/links/${link.id}/test`, { body: {}, cookie })).json()).toMatchObject({ status: 'online', lastError: null })
+  })
+
+  it('says that a key is wrong or missing', async () => {
+    const messageFor = async (url: string, answer: Answer) => {
+      const { add } = await setup({ [`/${KEY}/manifest.json`]: nowhere['HTTP 404']!, '/manifest': answer })
+      const res = await add(url)
+      return [res.status, (await res.json()).message]
+    }
+    expect(await messageFor(LINK, answersTo('another', MANIFEST))).toEqual([422, 'The service refused the key.'])
+    expect(await messageFor(`${ADDRESS}/manifest.json`, () => Response.json(MANIFEST))).toEqual([422, NO_KEY])
+  })
+
+  it('is found without a key too', async () => {
+    const { add } = await setup({ '/live/manifest': () => Response.json({ ...MANIFEST, needsKey: false }) })
+    expect(await (await add(`${ADDRESS}/live/manifest.json`)).json()).toMatchObject({ address: `${ADDRESS}/live`, hasToken: false })
+  })
+
+  it('is not mistaken for something that is no add-on', async () => {
+    const { add } = await setup()
+    expect((await (await add(`${ADDRESS}/some/page/manifest.json`)).json()).message).toBe('The service answered with HTTP 404.')
+  })
 })
 
 describe('a music add-on that names no id', () => {

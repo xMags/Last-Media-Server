@@ -177,7 +177,7 @@ export async function fetchJson(url: string, req: LinkRequest = {}, doFetch?: Fe
   try {
     return JSON.parse(answer.toString('utf8'))
   } catch {
-    throw new LinkError("The service's answer wasn't valid JSON.")
+    throw new LinkError("The service's answer wasn't valid JSON.", res.status)
   }
 }
 

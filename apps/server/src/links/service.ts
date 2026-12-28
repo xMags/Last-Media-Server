@@ -11,10 +11,14 @@ import {
   NO_KEY,
   type MusicAddon,
   type MusicAddonCall,
+  type MusicAddonPlace,
   importCall,
   lyricsCall,
+  musicAddonAt,
   musicAddonBehind,
   offers,
+  placeWithKey,
+  placeWithoutKey,
   radioCall,
   searchCall,
 } from './musicAddon.js'
@@ -35,6 +39,9 @@ const MEDIA_TIMEOUT_MS = 30_000
 const MUSIC_ADDON_MISSES = [400, 403, 404]
 const PREPARE_TIMEOUT_MS = 10_000
 const NO_MANIFEST = "That address doesn't serve an add-on manifest."
+const HTTP_OK = 200
+const HTTP_UNAUTHORIZED = 401
+const HTTP_NOT_FOUND = 404
 
 export type LinkRow = typeof linkedServices.$inferSelect
 
@@ -400,21 +407,64 @@ export class LinkedServices {
 
     // It changed its mind about needing a key, so its link is read the other way. It is still where it was.
     if (token === null) throw new LinkError(NO_KEY)
-    throw new LinkError('That add-on needs no key any more. Change its address to its new link.')
+    const withoutKey = await this.probeMusicAddon(link.url, known)
+    if (!withoutKey) throw new LinkError(NO_MANIFEST)
+    return withoutKey
   }
 
   /** Reads a video or a music add-on's manifest, which says which of the two it is. */
   async probeAddon(input: string, link?: LinkRow): Promise<FoundService> {
     const base = addonBase(input)
+    try {
+      return await this.probeAddonLink(base, link)
+    } catch (err) {
+      if (!isWithoutManifest(err)) throw err
+      const found = await this.probeMusicAddon(base, link)
+      if (!found) throw err
+      return found
+    }
+  }
+
+  private async probeAddonLink(base: string, link?: LinkRow): Promise<FoundService> {
     const { raw, onHomeNetwork } = await this.probe(base, '/manifest.json', {}, link)
     const music = MusicAddonAnswer.safeParse(raw)
     if (music.success) return foundMusicAddon(musicAddonBehind(base, music.data), onHomeNetwork)
 
     const parsed = AddonManifest.safeParse(raw)
-    if (!parsed.success) throw new LinkError(NO_MANIFEST)
+    if (!parsed.success) throw new LinkError(NO_MANIFEST, HTTP_OK)
     const serves = parsed.data.resources.some((r) => PASSED_ON.includes(typeof r === 'string' ? r : r.name))
     if (!serves) throw new LinkError('That add-on offers nothing this server can pass on.')
     return { kind: 'addon', base, name: parsed.data.name, token: null, manifest: parsed.data, onHomeNetwork }
+  }
+
+  /**
+   * A music add-on whose link leads nowhere: only its calls have to work, /manifest among them.
+   * Null when there is none.
+   */
+  private async probeMusicAddon(base: string, link?: LinkRow): Promise<FoundService | null> {
+    const withoutKey = placeWithoutKey(base)
+    const open = await this.askManifest(withoutKey, link)
+    if (open?.answer.needsKey === false) return foundMusicAddon(musicAddonAt(withoutKey, open.answer), open.onHomeNetwork)
+
+    const withKey = placeWithKey(base)
+    const keyed = withKey.key ? await this.askManifest(withKey, link) : null
+    if (keyed) return foundMusicAddon(musicAddonAt(withKey, keyed.answer), keyed.onHomeNetwork)
+
+    // Its bare address, without the key it needs: this says so.
+    return open && foundMusicAddon(musicAddonAt(withoutKey, open.answer), open.onHomeNetwork)
+  }
+
+  /** A music add-on's own answer about itself; null when there is none at that address. A refused key is an error. */
+  private async askManifest({ address, key }: MusicAddonPlace, link?: LinkRow): Promise<{ answer: MusicAddonAnswer; onHomeNetwork: boolean } | null> {
+    const headers: Record<string, string> = key ? { authorization: `Bearer ${key}` } : {}
+    try {
+      const { raw, onHomeNetwork } = await this.probe(address, '/manifest', headers, link)
+      const answer = MusicAddonAnswer.safeParse(raw)
+      return answer.success ? { answer: answer.data, onHomeNetwork } : null
+    } catch (err) {
+      if (key && err instanceof LinkError && err.status === HTTP_UNAUTHORIZED) throw err
+      return null
+    }
   }
 
   async probeProvider(input: string, token: string | null, link?: LinkRow): Promise<FoundService> {
@@ -755,6 +805,11 @@ export class LinkedServices {
     p.searchParams.delete('access_token')
     return `${origin}/v1/artwork/x-${link.publicId}?p=${encodeURIComponent(p.pathname + p.search)}`
   }
+}
+
+/** Whether a service answered, but with something other than an add-on's manifest. */
+function isWithoutManifest(err: unknown): boolean {
+  return err instanceof LinkError && (err.status === HTTP_OK || err.status === HTTP_NOT_FOUND)
 }
 
 function foundMusicAddon({ address, key, manifest }: MusicAddon, onHomeNetwork: boolean): FoundService {
