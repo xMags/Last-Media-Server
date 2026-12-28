@@ -9,7 +9,9 @@ use crate::{
     preferences::Preferences,
     screens::{Browse, ScreenEvent, SignInScreen, Sources},
     start::Start,
-    state::{Catalogue, Owned, Pictures, Remote, Session, SessionEvent, Unnamed, Updates},
+    state::{
+        Catalogue, Owned, Pictures, Remote, Session, SessionEvent, SessionState, Unnamed, Updates,
+    },
     theme::{Palette, TypeScale},
     window::remember_place,
 };
@@ -398,6 +400,12 @@ impl Shell {
     fn is_signed_in(&self, cx: &App) -> bool {
         self.sources.session.read(cx).account().is_some()
     }
+
+    /// Nobody is signed in, and it is known that nobody was.
+    fn is_signing_in(&self, cx: &App) -> bool {
+        let state = self.sources.session.read(cx).state();
+        !matches!(state, SessionState::Starting | SessionState::SignedIn(_))
+    }
 }
 
 impl Focusable for Shell {
@@ -412,9 +420,11 @@ impl Render for Shell {
             .pictures
             .update(cx, |pictures, cx| pictures.begin_frame(cx));
         let page = self.pages.last().cloned();
-        let palette = page
-            .as_ref()
-            .map_or_else(|| Palette::of(cx), |page| page.palette(cx));
+        let palette = match &page {
+            Some(page) => page.palette(cx),
+            None if self.is_signing_in(cx) => Palette::sign_in(),
+            None => Palette::of(cx),
+        };
         let backdrop = page.and_then(|page| page.backdrop(window, cx));
 
         div()

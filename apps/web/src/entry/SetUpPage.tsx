@@ -7,8 +7,7 @@ import { setUp } from '../state/session'
 import { EntryForm, EntryPage } from './EntryForm'
 import { NewPassword, passwordProblem } from './NewPassword'
 
-const TEXT =
-  'This server is new. Its log shows a setup code. Choose the name and password you will sign in with.'
+const TEXT = 'This server is new. Choose the name and password you will sign in with.'
 
 /** The first visit to a new server, which makes this person its owner. */
 export function SetUpPage() {
@@ -28,10 +27,10 @@ export function SetUpPage() {
     })
   }
   return (
-    <EntryPage title="Set up your server" text={TEXT}>
+    <EntryPage title="Set up your server" isTitleUnseen text={TEXT} status="Not set up" isBusy={isBusy}>
       <EntryForm action="Set up" isBusy={isBusy} problem={problem} onSubmit={submit}>
         <Field
-          label="Setup code"
+          label="Setup code from the server's log"
           placeholder="XXXX-XXXX"
           autoFocus
           value={code}
@@ -44,7 +43,9 @@ export function SetUpPage() {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <NewPassword password={password} again={again} onPassword={setPassword} onAgain={setAgain} />
+        <div className="pair">
+          <NewPassword password={password} again={again} onPassword={setPassword} onAgain={setAgain} />
+        </div>
       </EntryForm>
     </EntryPage>
   )

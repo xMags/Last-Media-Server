@@ -15,8 +15,12 @@ export function InvitePage({ token }: { token: string }) {
   if (isUsedUp) return <EntryPage title="This link can't be used" text={USED_UP} />
   if (!problem) return null
   return (
-    <EntryPage title="The link couldn't be opened" text={problem}>
-      <Button onClick={retry}>Try again</Button>
+    <EntryPage title="The link couldn't be opened" text={problem} status="No connection">
+      <div className="actions">
+        <Button look="main" onClick={retry}>
+          Try again
+        </Button>
+      </div>
     </EntryPage>
   )
 }
@@ -40,17 +44,19 @@ function ChoosePassword({ token, invite }: { token: string; invite: InviteInfo }
     })
   }
   return (
-    <EntryPage title={hasPassword ? 'Choose a new password' : "You're invited"} text={text}>
+    <EntryPage title={hasPassword ? 'Choose a new password' : "You're invited"} text={text} isBusy={isBusy}>
       <EntryForm action="Set password" isBusy={isBusy} problem={problem} onSubmit={submit}>
         {/* Tells password managers whose password this is. */}
         <input type="text" autoComplete="username" value={name} readOnly hidden />
-        <NewPassword
-          password={password}
-          again={again}
-          onPassword={setPassword}
-          onAgain={setAgain}
-          autoFocus
-        />
+        <div className="pair">
+          <NewPassword
+            password={password}
+            again={again}
+            onPassword={setPassword}
+            onAgain={setAgain}
+            autoFocus
+          />
+        </div>
       </EntryForm>
     </EntryPage>
   )

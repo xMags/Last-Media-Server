@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod controls;
+mod fonts;
 mod icons;
 mod players;
 mod preferences;
@@ -44,6 +45,10 @@ fn open(start: Start, cx: &mut App) {
     apply_system_reduce_motion(cx);
     // Colour fringes stand out on the coloured pages, and greyscale is as sharp here.
     cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+    if let Err(error) = fonts::add_fonts(cx) {
+        // Those texts are then shown in a font of Windows.
+        eprintln!("Could not load the app's own fonts: {error}");
+    }
 
     let preferences = cx.new(|_| Preferences::open(&start.folder));
     let place = preferences.read(cx).get().window;

@@ -121,6 +121,26 @@ impl Palette {
         }
     }
 
+    /// The pages before the library: always dark, with boxes that are a sleeve.
+    pub fn sign_in() -> Self {
+        Self {
+            is_dark: true,
+            ground: rgb(0x121117),
+            card: rgb(0x3a2787),
+            solid: rgb(0x26222f),
+            ink: rgb(0xf6f2ea),
+            ink2: rgb(0xdcd6f2),
+            ink3: rgb(0xc9bff0),
+            on_ink: rgb(0x121117),
+            up: rgba(0x12111759),
+            up2: rgba(0xf6f2ea1a),
+            line: rgba(0xf6f2ea47),
+            edge: rgba(0xffffff1a),
+            warn: rgb(0xff8c38),
+            red: rgb(0xffe1da),
+        }
+    }
+
     /// The same colours on a page that takes its ground from artwork.
     pub fn on(self, ground: PageColour) -> Self {
         Self {

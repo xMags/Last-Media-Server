@@ -119,7 +119,6 @@
 }
 
 .dialog .field,
-.entry .field,
 .naming .field {
   height: 36px;
 }
@@ -532,7 +531,6 @@ input[type='radio']:disabled {
   .choice-bar button,
   .field,
   .dialog .field,
-  .entry .field,
   .naming .field,
   .copy-field .button,
   .copy-field .field {

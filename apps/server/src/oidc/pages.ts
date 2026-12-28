@@ -1,12 +1,28 @@
 /**
  * The few pages the built-in sign-in service shows in a browser: sign in,
  * sign out, a TV's code, and errors. Plain server-rendered HTML with no script,
- * so the strict content policy below holds.
+ * so the strict content policy below holds. Their look, `/sign-in/sign-in.css`, is one of the web
+ * page's files (`apps/web/public/sign-in`).
  */
-import { LOGO, STYLE } from './pageLook.js'
+import { VERSION } from '../version.js'
 
-/** No script, nothing from elsewhere, never framed. Inline styles only. */
-export const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+/** No script, nothing from elsewhere, never framed. */
+export const PAGE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+/** The same drawing as `controls/Logo.tsx` in apps/web. */
+const LOGO = `<svg class="logo" viewBox="32 16 193 224" fill="currentColor" aria-hidden="true">
+<path d="M32 36A20 20 0 0 1 62.3 18.9L148.4 70.7A5 5 0 0 1 145.8 80L37 80A5 5 0 0 1 32 75Z"/>
+<path d="M32 101A5 5 0 0 1 37 96L189 96A5 5 0 0 1 191.5 96.7L215 110.9A20 20 0 0 1 215 145.1L191.5 159.3A5 5 0 0 1 189 160L37 160A5 5 0 0 1 32 155Z"/>
+<path d="M32 181A5 5 0 0 1 37 176L145.8 176A5 5 0 0 1 148.4 185.3L62.3 237.1A20 20 0 0 1 32 220Z"/>
+</svg>`
+
+/** The same parts as `entry/FilmReel.tsx` in apps/web. */
+const FILM_REEL = `<div class="film" aria-hidden="true"></div>
+<div class="reel" aria-hidden="true">
+<div class="reel-film"></div>
+<img class="reel-face" src="/sign-in/reel.svg" alt="">
+<div class="reel-light"></div>
+</div>`
 
 export const PAGE_HEADERS: Record<string, string> = {
   'content-type': 'text/html; charset=utf-8',
@@ -38,13 +54,13 @@ export function signInPage(opts: AppSignIn & { name?: string; error?: string }):
   return page(
     'Sign in',
     serverName,
-    `<h1>Sign in</h1>
+    `<h1 class="unseen">Sign in</h1>
 ${whatTheAppWants(appName, serverName)}
 <form method="post" action="${escapeHtml(opts.action)}">
 <label>Name<input name="name" value="${escapeHtml(name)}" autocomplete="username" required maxlength="64" ${autofocus('name')}></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256" ${autofocus('password')}></label>
 ${problem(error)}
-<div class="buttons">
+<div class="actions">
 <button type="submit" class="button main">Sign in</button>
 <a class="button" href="${escapeHtml(opts.abort)}">Cancel</a>
 </div>
@@ -60,7 +76,7 @@ export function confirmPage(opts: AppSignIn & { name: string }): string {
     `<h1>Continue as ${escapeHtml(name)}?</h1>
 ${whatTheAppWants(appName, serverName)}
 <form method="post" action="${escapeHtml(opts.action)}">
-<div class="buttons">
+<div class="actions">
 <button type="submit" class="button main" autofocus>Continue</button>
 <a class="button" href="${escapeHtml(opts.abort)}">Cancel</a>
 </div>
@@ -76,8 +92,8 @@ export function signOutPage(serverName: string, form: string): string {
     `<h1>Sign out?</h1>
 <p>This signs you out of <b>${escapeHtml(serverName)}</b> in this browser.</p>
 ${form}
-<div class="buttons">
-<button type="submit" class="button danger" form="op.logoutForm" name="logout" value="yes" autofocus>Sign out</button>
+<div class="actions">
+<button type="submit" class="button main danger" form="op.logoutForm" name="logout" value="yes" autofocus>Sign out</button>
 <button type="submit" class="button" form="op.logoutForm">Stay signed in</button>
 </div>`,
   )
@@ -91,11 +107,13 @@ export function deviceCodePage(serverName: string, form: string, error?: string)
   return page(
     'Sign in a TV',
     serverName,
-    `<h1>Sign in a TV</h1>
+    `<h1 class="unseen">Sign in a TV</h1>
 <p>Enter the code shown on your TV.</p>
 ${form}
 ${problem(error)}
-<button type="submit" class="button main" form="op.deviceInputForm">Continue</button>`,
+<div class="actions">
+<button type="submit" class="button main" form="op.deviceInputForm">Continue</button>
+</div>`,
   )
 }
 
@@ -110,9 +128,9 @@ export function deviceConfirmPage(opts: { serverName: string; appName: string; u
     opts.serverName,
     `<h1>Sign in ${escapeHtml(opts.appName)} on your TV?</h1>
 <p>Continue only if your TV shows this code. If you didn't start this, cancel.</p>
-<span class="code">${escapeHtml(opts.userCode)}</span>
+<div class="code">${escapeHtml(opts.userCode)}</div>
 ${opts.form}
-<div class="buttons">
+<div class="actions">
 <button type="submit" class="button main" form="op.deviceConfirmForm" autofocus>Continue</button>
 <button type="submit" class="button" form="op.deviceConfirmForm" name="abort" value="yes">Cancel</button>
 </div>`,
@@ -132,13 +150,20 @@ function page(title: string, serverName: string, body: string): string {
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title>${escapeHtml(`${title} · ${serverName}`)}</title>
-<style>${STYLE}</style>
+<link rel="stylesheet" href="/sign-in/sign-in.css">
 </head>
 <body>
-<main>
-${LOGO}
+<div class="stage">
+<div class="deck">
+${FILM_REEL}
+<main class="sleeve">
+<div class="sleeve-line">${LOGO}<span>${escapeHtml(serverName)}</span></div>
+<p class="wordmark">Last <span>Media</span></p>
 ${body}
+<div class="sleeve-line sleeve-foot"><span class="sleeve-status">Connected</span><span>Version ${VERSION}</span></div>
 </main>
+</div>
+</div>
 </body>
 </html>`
 }

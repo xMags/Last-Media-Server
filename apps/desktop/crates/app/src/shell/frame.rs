@@ -48,7 +48,7 @@ impl Shell {
             tab(name, self.place.is_some(), layout, palette, open)
         });
         let drag = |area: gpui_kit::Div| area.h_full().window_control_area(WindowControlArea::Drag);
-        // The pages before sign-in show it above their title.
+        // The pages before the library show it on their sleeve.
         let mark = is_signed_in.then(|| logo(LOGO_HEIGHT, logo_colours()));
 
         div()

@@ -16,7 +16,12 @@ export function SignInPage({ hasEnded }: { hasEnded: boolean }) {
     void run(() => signIn(name.trim(), password))
   }
   return (
-    <EntryPage title={hasEnded ? 'You were signed out' : 'Sign in'}>
+    <EntryPage
+      title={hasEnded ? 'You were signed out' : 'Sign in'}
+      isTitleUnseen={!hasEnded}
+      text={hasEnded ? 'Sign in again to go on.' : 'Films, shows and music from your own server.'}
+      isBusy={isBusy}
+    >
       <EntryForm action="Sign in" isBusy={isBusy} problem={problem} onSubmit={submit}>
         <Field
           label="Name"

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { EntryPage } from '../entry/EntryForm'
 import { InvitePage } from '../entry/InvitePage'
 import { SetUpPage } from '../entry/SetUpPage'
 import { SignInPage } from '../entry/SignInPage'
@@ -21,7 +22,7 @@ function Main() {
     case 'starting':
       return null
     case 'unreachable':
-      return <p className="empty-page">Can't reach the server. Trying again.</p>
+      return <EntryPage title="Can't reach the server" text="Trying again." status="No connection" />
     case 'setup':
       return <SetUpPage />
     case 'signedOut':

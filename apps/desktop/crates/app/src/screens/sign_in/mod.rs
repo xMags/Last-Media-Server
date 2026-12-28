@@ -1,23 +1,26 @@
+mod drawings;
+mod film_reel;
+mod sleeve;
 mod this_pc;
 
 use crate::{
-    controls::{alert, button, field, heading, link, logo, main_button, said},
+    controls::{KeyStop, said},
     preferences::Preferences,
     state::{Outdated, Session, SessionState, SetupCode},
     theme::{Palette, TypeScale},
 };
+use film_reel::FilmReel;
 use gpui_kit::{
-    App, ClickEvent, Context, Div, Entity, IntoElement, Render, SharedString, Stateful,
+    AnyElement, App, ClickEvent, Context, Div, Entity, IntoElement, Render, SharedString, Stateful,
     Subscription, Task, Window,
     base::input::{InputEvent, InputState},
     div,
     prelude::*,
-    px,
 };
 use lms_api::{APP_VERSION, Error, OLDEST_SERVER, ServerAddress};
-
-const FORM_WIDTH: f32 = 360.0;
-const LOGO_HEIGHT: f32 = 42.0;
+use sleeve::{
+    Lines, field, form, other_ways, page, quiet_button, stage, untitled_page, wide_button,
+};
 
 /// Everything before the library: choosing a server, signing in, setting one up, and what is
 /// in the way when none of that works.
@@ -33,6 +36,7 @@ pub struct SignInScreen {
     asking: Option<Task<()>>,
     /// The form whose first field was given the keyboard last.
     focused_form: Option<Form>,
+    reel: FilmReel,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -66,8 +70,12 @@ impl SignInScreen {
         let name = text(remembered.name, "", window, cx);
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
 
-        let mut subscriptions = vec![cx.observe(&session, |this, _, cx| {
+        let mut subscriptions = vec![cx.observe(&session, |this, session, cx| {
             this.problem = None;
+            if session.read(cx).account().is_some() {
+                // It slides out again after signing out.
+                this.reel = FilmReel::new();
+            }
             cx.notify();
         })];
         for input in [&address, &code, &name, &password] {
@@ -92,6 +100,7 @@ impl SignInScreen {
             wants_address: false,
             asking: None,
             focused_form: None,
+            reel: FilmReel::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -213,22 +222,25 @@ impl SignInScreen {
     }
 
     fn address_form(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
+        let palette = Palette::sign_in();
         let can_run_here = self.session.read(cx).local_server().is_installed();
         let back = cx.listener(|this, _: &ClickEvent, _, cx| {
             this.wants_address = false;
             this.problem = None;
             cx.notify();
         });
-        let back = can_run_here.then(|| button("Back", palette, back));
+        let back = can_run_here.then(|| other_ways([quiet_button("Back", palette, back)]));
+        let form = form()
+            .child(field("Address", &self.address, palette, window, cx))
+            .children(self.problem_line(palette))
+            .child(self.submit_button("Continue", cx))
+            .children(back);
         page(
             "Connect to your server",
             "The address you open its web page with.",
             palette,
         )
-        .child(field("Address", &self.address, palette, window, cx))
-        .children(self.problem_line(palette))
-        .child(self.submit_row("Continue", back, cx))
+        .child(form)
     }
 
     fn sign_in_form(
@@ -238,55 +250,66 @@ impl SignInScreen {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let palette = Palette::of(cx);
-        let title = if has_ended {
-            "You were signed out"
+        let palette = Palette::sign_in();
+        let page = if has_ended {
+            page("You were signed out", "Sign in again to go on.", palette)
         } else {
-            "Sign in"
+            let text = "Films, shows and music from your own server.";
+            untitled_page("Sign in", text, palette)
         };
-        page(title, self.place_name(address, cx), palette)
-            .children(self.unencrypted_note(address, palette, cx))
+        let web_address = address.to_string();
+        let open_web_page = quiet_button("Open its web page", palette, move |_, _, cx| {
+            cx.open_url(&web_address);
+        });
+        let form = form()
             .child(field("Name", &self.name, palette, window, cx))
             .child(field("Password", &self.password, palette, window, cx))
+            .children(self.unencrypted_note(address, palette, cx))
             .children(self.problem_line(palette))
-            .child(self.submit_row("Sign in", Some(self.other_server(cx)), cx))
+            .child(self.submit_button("Sign in", cx))
+            .child(other_ways([self.other_server(cx), open_web_page]));
+        page.child(form)
     }
 
     fn set_up_form(&self, address: &ServerAddress, window: &Window, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
-        let hint = "This server is new. Its log shows a setup code. Choose the name and \
-                    password you will sign in with.";
-        page("Set up your server", hint, palette)
-            .children(self.unencrypted_note(address, palette, cx))
-            .child(field("Setup code", &self.code, palette, window, cx))
+        let palette = Palette::sign_in();
+        let text = "This server is new. Choose the name and password you will sign in with.";
+        let code_label = "Setup code from the server's log";
+        let form = form()
+            .child(field(code_label, &self.code, palette, window, cx))
             .child(field("Your name", &self.name, palette, window, cx))
             .child(field("Password", &self.password, palette, window, cx))
+            .children(self.unencrypted_note(address, palette, cx))
             .children(self.problem_line(palette))
-            .child(self.submit_row("Set up", Some(self.other_server(cx)), cx))
+            .child(self.submit_button("Set up", cx))
+            .child(other_ways([self.other_server(cx)]));
+        untitled_page("Set up your server", text, palette).child(form)
     }
 
     fn set_up_here_form(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
-        let hint = "Choose the name and password you will sign in with, here and in your players.";
-        page("Set up your server", hint, palette)
+        let palette = Palette::sign_in();
+        let text = "Choose the name and password you will sign in with, here and in your players.";
+        let form = form()
             .child(field("Your name", &self.name, palette, window, cx))
             .child(field("Password", &self.password, palette, window, cx))
             .children(self.problem_line(palette))
-            .child(self.submit_row("Set up", Some(self.other_server(cx)), cx))
+            .child(self.submit_button("Set up", cx))
+            .child(other_ways([self.other_server(cx)]));
+        untitled_page("Set up your server", text, palette).child(form)
     }
 
-    fn unreachable(&self, address: &ServerAddress, problem: &Error, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
-        let text = if problem.is_connection() {
-            "Can't reach the server. Trying again.".to_owned()
+    fn unreachable(&self, problem: &Error, cx: &mut Context<Self>) -> Div {
+        let palette = Palette::sign_in();
+        let page = if problem.is_connection() {
+            page("Can't reach the server", "Trying again.", palette)
         } else {
-            problem.to_string()
+            page("The server can't be used", problem.to_string(), palette)
         };
-        page(text, self.place_name(address, cx), palette).child(self.other_server(cx))
+        page.child(form().child(other_ways([self.other_server(cx)])))
     }
 
     fn outdated(&self, which: &Outdated, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
+        let palette = Palette::sign_in();
         let (title, text) = match which {
             Outdated::Server { version } => (
                 "Update the server to use this app",
@@ -297,27 +320,16 @@ impl SignInScreen {
                 format!("This is version {APP_VERSION}. The server needs {needed} or later."),
             ),
         };
-        page(title, text, palette).child(self.other_server(cx))
+        page(title, text, palette).child(form().child(other_ways([self.other_server(cx)])))
     }
 
-    fn other_server(&self, cx: &mut Context<Self>) -> Div {
-        let palette = Palette::of(cx);
+    fn other_server(&self, cx: &mut Context<Self>) -> KeyStop {
         let change = cx.listener(|this, _: &ClickEvent, _, cx| {
             this.wants_address = false;
             this.session
                 .update(cx, |session, cx| session.use_another_server(cx));
         });
-        div()
-            .flex()
-            .child(button("Use another server", palette, change))
-    }
-
-    fn place_name(&self, address: &ServerAddress, cx: &App) -> String {
-        if self.session.read(cx).is_on_this_pc(address) {
-            "The server on this PC".to_owned()
-        } else {
-            address.to_string()
-        }
+        quiet_button("Use another server", Palette::sign_in(), change)
     }
 
     /// Inside the home network that is fine, but the person should know.
@@ -334,50 +346,44 @@ impl SignInScreen {
         )
     }
 
-    fn submit_row(
-        &self,
-        label: &'static str,
-        other: Option<impl IntoElement>,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let palette = Palette::of(cx);
+    fn submit_button(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let submit = cx.listener(|this, _: &ClickEvent, window, cx| this.submit(window, cx));
-        let submit = main_button(label, palette, submit).disabled(self.asking.is_some());
-        div()
-            .pt(px(4.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(submit)
-            .children(other)
+        wide_button(label, self.asking.is_some(), Palette::sign_in(), submit)
     }
 
     fn problem_line(&self, palette: Palette) -> Option<Stateful<Div>> {
         let problem = self.problem.clone()?;
-        Some(alert(problem, palette))
+        Some(sleeve::problem(problem, palette))
     }
 
-    fn sign_in_help(&self, cx: &App) -> Option<impl IntoElement + use<>> {
-        let SessionState::SignedOut {
-            client,
-            is_new: false,
-            ..
-        } = self.session.read(cx).state()
-        else {
-            return None;
+    fn lines(&self, cx: &App) -> Lines {
+        let session = self.session.read(cx);
+        let state = session.state();
+        let address = match state {
+            SessionState::SignedOut { client, .. } => Some(client.address()),
+            SessionState::Unreachable { address, .. } => Some(address),
+            _ => None,
         };
-        let palette = Palette::of(cx);
-        let address = client.address().to_string();
-        let console = link("console", "Open its web page", palette, move |_, _, cx| {
-            cx.open_url(&address);
+        let place = address.map(|address| match session.is_on_this_pc(address) {
+            true => "This PC".to_owned(),
+            false => without_scheme(&address.to_string()).to_owned(),
         });
-        Some(
-            div()
-                .pt(px(8.))
-                .flex()
-                .text_color(palette.ink3)
-                .child(console),
-        )
+        let status = match state {
+            SessionState::SignedOut { is_new: true, .. } => "Not set up",
+            SessionState::SignedOut { .. } | SessionState::SignedIn(_) => "Connected",
+            SessionState::StoppedHere | SessionState::FailedHere { .. } => "Not running",
+            SessionState::Unreachable { .. } => "No connection",
+            SessionState::Outdated(_) => "Update needed",
+            SessionState::Starting | SessionState::StartingHere | SessionState::NoServer => {
+                "No server yet"
+            }
+        };
+        let is_busy = self.asking.is_some() || matches!(state, SessionState::StartingHere);
+        Lines {
+            place,
+            status,
+            is_busy,
+        }
     }
 }
 
@@ -385,12 +391,13 @@ impl Render for SignInScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus_form(window, cx);
         let session = self.session.clone();
+        let screen = div().id("sign-in").size_full().overflow_y_scroll();
         // The form needs the context while it reads the state, so the state's parts are copied.
         let content = match session.read(cx).state() {
-            SessionState::Starting | SessionState::SignedIn(_) => div(),
+            SessionState::Starting | SessionState::SignedIn(_) => return screen,
             SessionState::NoServer if self.has_choice(cx) => self.choice(cx),
             SessionState::NoServer => self.address_form(window, cx),
-            SessionState::StartingHere => self.starting_here(cx),
+            SessionState::StartingHere => self.starting_here(),
             SessionState::FailedHere { taken_port } => {
                 let taken_port = *taken_port;
                 self.failed_here(taken_port, cx)
@@ -411,38 +418,23 @@ impl Render for SignInScreen {
                     self.sign_in_form(&address, has_ended, window, cx)
                 }
             }
-            SessionState::Unreachable { address, problem } => {
-                let (address, problem) = (address.clone(), problem.clone());
-                self.unreachable(&address, &problem, cx)
+            SessionState::Unreachable { problem, .. } => {
+                let problem = problem.clone();
+                self.unreachable(&problem, cx)
             }
             SessionState::Outdated(which) => {
                 let which = which.clone();
                 self.outdated(&which, cx)
             }
         };
-        let help = self.sign_in_help(cx);
-
-        div()
-            .id("sign-in")
-            .size_full()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .items_center()
-            .pt(window.viewport_size().height * 0.16)
-            .pb(px(48.))
-            .child(div().w(px(FORM_WIDTH)).child(content).children(help))
+        let lines = self.lines(cx);
+        let pose = self.reel.advance(lines.is_busy, window, cx);
+        screen.child(stage(content, lines, pose, Palette::sign_in(), window))
     }
 }
 
-fn page(title: impl Into<SharedString>, hint: impl Into<SharedString>, palette: Palette) -> Div {
-    let mark = logo(LOGO_HEIGHT, [palette.ink; 3]);
-    div().flex().flex_col().gap(px(16.)).child(mark).child(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(heading(title, 1).text_file_name())
-            .child(div().text_color(palette.ink3).child(said(hint))),
-    )
+fn without_scheme(address: &str) -> &str {
+    address
+        .split_once("://")
+        .map_or(address, |(_, server)| server)
 }
