@@ -1,0 +1,193 @@
+/* Boxed tables and settings, on the Server pages and the page of a person. */
+.panel-section + .panel-section {
+  margin-top: 36px;
+}
+
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 34px;
+  margin-bottom: 14px;
+}
+
+.panel-heading h2 {
+  overflow-wrap: anywhere;
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Closer to the title than what follows it. */
+.panel-about {
+  margin: -10px 0 14px;
+  color: var(--ink3);
+}
+
+.panel-section > .problem {
+  margin-bottom: 12px;
+}
+
+/* Positioned, so that nothing hidden inside it makes the page itself wider. */
+.box {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  scrollbar-width: thin;
+}
+
+.box.settings {
+  max-width: 760px;
+}
+
+.box-empty {
+  padding: 24px 16px;
+  color: var(--ink2);
+}
+
+.box-table {
+  width: 100%;
+  border-spacing: 0;
+}
+
+.box-table th,
+.box-table td {
+  height: 44px;
+  padding: 0 16px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink2);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.box-table tr > :last-child {
+  border-right: 0;
+}
+
+.box-table tbody > tr:last-child > * {
+  border-bottom: 0;
+}
+
+.box-table thead th {
+  height: 36px;
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+.box-table tbody th {
+  min-width: 140px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.box-table tbody tr:hover > * {
+  background: var(--up);
+}
+
+.box-table .long {
+  min-width: 200px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.box-table .path {
+  color: var(--ink3);
+}
+
+.box-table .narrow {
+  width: 88px;
+}
+
+.box-table .actions {
+  width: 1px;
+  padding: 0 8px;
+}
+
+.box-table .actions .text-link {
+  padding: 0 8px;
+}
+
+.box-table .aside {
+  margin-left: 8px;
+  color: var(--ink3);
+  font-weight: 400;
+}
+
+.box-table .problem {
+  white-space: normal;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: center;
+  gap: 24px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.setting:last-child {
+  border-bottom: 0;
+}
+
+.setting .hint {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.setting-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.setting-control > .choice-bar,
+.setting-control > .menu {
+  width: 100%;
+}
+
+.setting-control > .copy-field {
+  width: 100%;
+}
+
+.setting-control .copy-field .field,
+.setting-control .copy-field .button {
+  height: 32px;
+}
+
+@media (max-width: 819px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .setting-control {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  /* Nothing is written beside a switch but its name, so it can stay there. */
+  .setting:has(.switch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .setting-control .copy-field .field,
+  .setting-control .copy-field .button {
+    height: 44px;
+  }
+}

@@ -1,0 +1,234 @@
+/* Heights are worked out in library/plan.ts, which has to agree with what is set here. */
+.browse {
+  position: relative;
+}
+
+.browse-watching,
+.browse-heading,
+.browse-row,
+.browse-notice {
+  position: absolute;
+  right: var(--side);
+  left: var(--side);
+}
+
+.browse-watching h2 {
+  height: 32px;
+  margin-bottom: 8px;
+}
+
+.tiles {
+  display: flex;
+  gap: 20px;
+}
+
+.browse-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+}
+
+.browse-heading h2,
+.browse-heading .tally {
+  flex: none;
+}
+
+.browse-heading .tally {
+  color: var(--ink3);
+}
+
+.browse-heading .fill {
+  flex: 1;
+}
+
+.view-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.size-slider {
+  width: 84px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.size-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.size-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  appearance: none;
+  border-radius: 50%;
+  background: var(--ink2);
+}
+
+.size-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.size-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink2);
+}
+
+.browse-notice {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding-top: 72px;
+  color: var(--ink2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The heading of the list stays in view for as long as the list does. */
+.list-frame {
+  position: absolute;
+  right: calc(var(--side) - 12px);
+  bottom: 48px;
+  left: calc(var(--side) - 12px);
+}
+
+.list-header {
+  position: sticky;
+  z-index: 2;
+  top: var(--page-top);
+  height: 36px;
+  background: var(--ground);
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+.list-columns {
+  display: grid;
+  grid-template-columns: var(--picture) minmax(0, 3fr) minmax(0, 2fr) 72px 110px 140px 90px;
+  align-items: center;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-columns > * {
+  padding: 0 12px;
+}
+
+.list-row {
+  position: absolute;
+  height: 54px;
+  color: var(--ink2);
+}
+
+.list-row:hover {
+  background: var(--up);
+}
+
+.list-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.list-row .artwork {
+  border-radius: 3px;
+}
+
+.list-row .name {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.sort-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 3px;
+}
+
+.sort-heading:hover,
+.sort-heading[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+@media (max-width: 819px) {
+  .size-slider {
+    display: none;
+  }
+
+  .browse-heading {
+    gap: 8px;
+  }
+
+  .browse-heading .tally {
+    flex: 0 1 auto;
+  }
+
+  .view-controls {
+    gap: 0;
+  }
+
+  /* As high as the heading, but as easy to hit as the rest. */
+  .browse-heading .icon-button,
+  .browse-heading .menu-button,
+  .browse-heading .text-link {
+    margin: -6px 0;
+  }
+
+  .list-columns {
+    grid-template-columns: var(--picture) minmax(0, 1fr) 72px 90px;
+  }
+
+  .list-columns .by,
+  .list-columns .length,
+  .list-columns .format {
+    display: none;
+  }
+
+  .sort-heading {
+    height: 36px;
+  }
+}
+
+@media (max-width: 479px) {
+  .browse-heading {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 80px;
+  }
+
+  .browse-heading .fill {
+    flex: 0 0 100%;
+    height: 0;
+  }
+
+  .browse-heading .view-controls {
+    justify-content: space-between;
+    width: calc(100% + 10px);
+    margin: 0 0 0 -10px;
+  }
+
+  .list-columns {
+    grid-template-columns: var(--picture) minmax(0, 1fr) 72px;
+  }
+
+  .list-columns .size {
+    display: none;
+  }
+}

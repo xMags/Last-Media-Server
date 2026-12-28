@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Last Media Server</title>
     <script>
-      // The theme before first paint; src/theme.ts holds the same rule.
+      // The theme before first paint; src/state/theme.ts holds the same rule.
       try {
         var t = localStorage.getItem('lms-theme')
         if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'

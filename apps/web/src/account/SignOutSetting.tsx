@@ -1,0 +1,17 @@
+import { Button } from '../controls/buttons'
+import { useSaving } from '../controls/Dialog'
+import { Setting } from '../controls/panels'
+import { signOut, useIsAway, useMe } from '../state/session'
+
+export function SignOutSetting() {
+  const { name } = useMe()
+  const { isBusy, problem, run } = useSaving()
+  const isAway = useIsAway()
+  return (
+    <Setting label="Signed in" hint={name} problem={problem}>
+      <Button onClick={() => void run(signOut)} disabled={isBusy || isAway}>
+        Sign out
+      </Button>
+    </Setting>
+  )
+}

@@ -1,0 +1,38 @@
+.entry {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  width: min(360px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 16vh 0 48px;
+}
+
+.entry h1 {
+  font-size: 26px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+.entry p {
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.entry p.problem {
+  color: var(--red);
+}
+
+.entry p.hint {
+  color: var(--ink3);
+}
+
+.entry form {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  width: 100%;
+}
+
+.entry .labelled {
+  width: 100%;
+}

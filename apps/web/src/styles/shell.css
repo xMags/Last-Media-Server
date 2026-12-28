@@ -1,0 +1,262 @@
+.page-top {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  background: var(--ground);
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: var(--bar);
+  /* The first word is in line with the page below. */
+  padding: 0 calc(var(--side) - 12px);
+}
+
+.bar nav {
+  display: flex;
+  flex: none;
+}
+
+.bar-space {
+  flex: 1;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--ink2);
+  font-weight: 500;
+}
+
+.tab:hover,
+.tab[aria-current='page'] {
+  color: var(--ink);
+}
+
+.tab[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+.tab-count {
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.tab.person {
+  max-width: 200px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  flex: none;
+  gap: 8px;
+  width: 240px;
+  height: 32px;
+  margin-right: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--up2);
+  color: var(--ink2);
+}
+
+.search:focus-within {
+  outline: 2px solid var(--ink);
+}
+
+.search svg {
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+}
+
+.search input::placeholder {
+  color: var(--ink2);
+}
+
+.away {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 32px;
+  padding: 0 var(--side);
+  background: var(--up);
+  color: var(--warn);
+}
+
+.domain-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  position: relative;
+  padding: 8px var(--side);
+  background: var(--up);
+}
+
+.domain-offer p {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+}
+
+.backdrop {
+  position: fixed;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: 82%;
+  max-height: 100vh;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The bar covers what scrolls under it, so it carries its own piece of the picture. */
+.bar-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.bar-backdrop .backdrop {
+  position: absolute;
+}
+
+.backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.backdrop::after {
+  content: '';
+  position: absolute;
+  /* A hair larger, or the picture shows along the edge between two pixels. */
+  inset: 0 0 -1px -1px;
+  /* The dark top lies under the other two, or its left side would show as an edge. */
+  background:
+    linear-gradient(90deg, var(--ground) 0%, transparent 68%),
+    linear-gradient(0deg, var(--ground) 0%, transparent 52%),
+    linear-gradient(180deg, rgb(0 0 0 / 60%) 0%, transparent 22%);
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+}
+
+.message {
+  position: fixed;
+  z-index: 8;
+  bottom: 24px;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--solid);
+  box-shadow: var(--floating-shadow);
+  transform: translateX(-50%);
+}
+
+.empty-page {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 72px var(--side);
+  color: var(--ink2);
+  text-align: center;
+}
+
+@media (max-width: 819px) {
+  .bar {
+    padding: 0 calc(var(--side) - 9px);
+  }
+
+  .bar-space {
+    display: none;
+  }
+
+  .tab {
+    padding: 0 9px;
+  }
+
+  .tab[aria-current='page']::after {
+    right: 9px;
+    left: 9px;
+  }
+
+  .tab.person {
+    max-width: 96px;
+  }
+
+  .search {
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    width: auto;
+    height: 100%;
+    margin: 0 4px;
+    background: none;
+  }
+
+  .search::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 6px 0;
+    border-radius: 6px;
+    background: var(--up2);
+  }
+
+  .search:focus-within {
+    outline: none;
+  }
+
+  .search:focus-within::before {
+    outline: 2px solid var(--ink);
+  }
+
+  .search input {
+    font-size: 16px;
+  }
+
+  .backdrop {
+    width: 100%;
+  }
+}
+
+@media (max-width: 479px) {
+  /* While searching, the results matter more than the way to another page. */
+  .bar.searching .place-tab {
+    display: none;
+  }
+}

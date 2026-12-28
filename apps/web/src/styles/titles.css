@@ -1,0 +1,308 @@
+.hero {
+  display: flex;
+  flex-direction: column;
+  min-height: min(calc(100vh - 372px), 44vw);
+  padding: 4px var(--side) 0;
+}
+
+.hero-text {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 640px;
+  margin-top: auto;
+  padding-top: 48px;
+}
+
+.hero h1 {
+  font-size: 44px;
+  line-height: 48px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.hero-line {
+  min-height: 20px;
+  color: var(--ink2);
+}
+
+.hero-overview {
+  max-width: 460px;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding-top: 10px;
+}
+
+.hero-aside {
+  margin-left: 8px;
+  color: var(--ink3);
+}
+
+.under-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  padding: 36px var(--side) 48px;
+}
+
+.under-hero.seasons {
+  gap: 12px;
+}
+
+.row-heading {
+  height: 32px;
+  margin-bottom: 8px;
+}
+
+/* Tables on pages lie flat, with their text in line with everything else. */
+.flat-table {
+  margin: 0 -12px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.flat-table table {
+  width: 100%;
+  border-spacing: 0;
+}
+
+.flat-table th,
+.flat-table td {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink2);
+  font-weight: 400;
+  text-align: left;
+}
+
+.flat-table tbody:last-child tr:last-child > * {
+  border-bottom: 0;
+}
+
+.flat-table thead > tr > * {
+  height: 36px;
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.flat-table .strong {
+  color: var(--ink);
+}
+
+.flat-table .right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.flat-table .number {
+  color: var(--ink3);
+  white-space: nowrap;
+}
+
+.flat-table .missing > td {
+  color: var(--ink3);
+}
+
+.flat-table .disc > th {
+  height: 44px;
+  padding-top: 16px;
+  padding-bottom: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.files table {
+  min-width: 860px;
+  table-layout: fixed;
+}
+
+.files th:nth-child(1) {
+  width: 174px;
+}
+
+.files th:nth-child(2) {
+  width: 22%;
+}
+
+.files th:nth-child(4) {
+  width: 90px;
+}
+
+.files td:nth-child(6) {
+  width: 130px;
+}
+
+.files td.strong {
+  white-space: nowrap;
+}
+
+.files .path {
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+/* Cut off at the start; bdi keeps the slashes of the path in their places. */
+.cut-start {
+  display: block;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episodes td:first-child {
+  width: 76px;
+}
+
+.episodes .state {
+  width: 130px;
+}
+
+.episodes .length {
+  width: 110px;
+}
+
+.songs td:first-child {
+  width: 48px;
+}
+
+.songs .length {
+  width: 80px;
+}
+
+.episodes .next .strong {
+  font-weight: 500;
+}
+
+.episodes .next .state {
+  color: var(--ink);
+}
+
+.playable {
+  position: relative;
+}
+
+.playable:hover:not(:has(:disabled)) {
+  background: var(--up);
+}
+
+/* The button is as large as its row. */
+.row-button {
+  display: block;
+  width: 100%;
+  font-weight: inherit;
+}
+
+.row-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.row-button:focus-visible {
+  outline: none;
+}
+
+.row-button:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.song-artist {
+  margin-left: 10px;
+  color: var(--ink3);
+}
+
+.page-back {
+  display: flex;
+  padding: 4px var(--side) 0;
+}
+
+.album {
+  display: grid;
+  grid-template-columns: min(34%, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: 48px;
+  padding: 8px var(--side) 48px;
+}
+
+.album h1 {
+  font-size: 36px;
+  line-height: 42px;
+  overflow-wrap: anywhere;
+}
+
+.album-artist {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.album-line {
+  margin-top: 2px;
+  color: var(--ink3);
+}
+
+.album-actions {
+  padding: 20px 0 24px;
+}
+
+@media (max-width: 819px) {
+  .hero {
+    min-height: 0;
+  }
+
+  .hero-text {
+    padding-top: 44vw;
+  }
+
+  .hero h1,
+  .album h1 {
+    font-size: 30px;
+    line-height: 34px;
+  }
+
+  .under-hero {
+    gap: 28px;
+    padding-top: 28px;
+    padding-bottom: 32px;
+  }
+
+  .album {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding-bottom: 32px;
+  }
+
+  .album .artwork {
+    max-width: 260px;
+  }
+}
+
+@media (max-width: 479px) {
+  .episodes td:first-child {
+    width: 52px;
+  }
+
+  .episodes .state,
+  .episodes .length {
+    width: 1px;
+  }
+
+  .under-hero .choice-bar {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}

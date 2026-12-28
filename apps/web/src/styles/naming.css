@@ -1,0 +1,101 @@
+.naming {
+  display: flex;
+  flex-direction: column;
+  padding: 4px var(--side) 48px;
+}
+
+.naming-column {
+  width: 100%;
+  max-width: 880px;
+  margin: 28px auto 0;
+}
+
+.naming h1 {
+  margin: 4px 0;
+  font-size: 26px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+.naming h2 {
+  margin: 32px 0 14px;
+}
+
+.path {
+  color: var(--ink3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.candidates {
+  color: var(--ink2);
+}
+
+.candidates.locked {
+  opacity: 0.5;
+}
+
+.candidates-problem {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.naming-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.candidates + .naming-fields {
+  margin-top: 32px;
+}
+
+.naming-fields .button {
+  height: 36px;
+}
+
+.title-field {
+  width: 300px;
+}
+
+.number-field {
+  width: 88px;
+}
+
+.naming-others {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.naming .problem {
+  margin-top: 12px;
+}
+
+.other-show {
+  margin-top: 16px;
+  color: var(--ink2);
+}
+
+@media (max-width: 819px) {
+  .naming-fields .button {
+    height: 44px;
+  }
+}
+
+@media (max-width: 479px) {
+  .title-field {
+    width: 100%;
+  }
+
+  .naming-others {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .naming-others .button {
+    flex: 1;
+  }
+}

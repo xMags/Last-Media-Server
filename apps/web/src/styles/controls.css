@@ -1,0 +1,557 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--up2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.button:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.button.large {
+  height: 40px;
+  padding: 0 18px;
+}
+
+.button.main {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+.button.main:hover:enabled {
+  box-shadow: none;
+  opacity: 0.9;
+}
+
+.button.danger {
+  color: var(--red);
+}
+
+.button:disabled,
+.icon-button:disabled,
+.text-link:disabled {
+  opacity: 0.45;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--ink2);
+}
+
+.icon-button:hover:enabled {
+  background: var(--up2);
+}
+
+.icon-button[aria-pressed='true'] {
+  background: var(--up2);
+  color: var(--ink);
+}
+
+.icon-button.danger {
+  color: var(--red);
+}
+
+.text-link,
+.outside-link {
+  border-radius: 3px;
+}
+
+.text-link:hover:enabled,
+.outside-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outside-link {
+  text-decoration: underline;
+  text-decoration-color: var(--ink3);
+  text-underline-offset: 3px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  height: 32px;
+  border-radius: 3px;
+  color: var(--ink2);
+}
+
+.back-link:hover {
+  color: var(--ink);
+}
+
+.back-link svg {
+  flex: none;
+}
+
+.field {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--up);
+}
+
+.field:focus-visible {
+  outline-offset: -1px;
+}
+
+.field:disabled {
+  opacity: 0.45;
+}
+
+.dialog .field,
+.entry .field,
+.naming .field {
+  height: 36px;
+}
+
+.labelled {
+  display: grid;
+  gap: 6px;
+}
+
+.labelled label,
+.group-label {
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.hint {
+  color: var(--ink3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.checkbox,
+.switch {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+}
+
+input[type='checkbox'] {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  border: 1px solid var(--ink3);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+input[type='checkbox']:checked::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  width: 4px;
+  height: 9px;
+  border: solid var(--on-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.switch input[type='checkbox'] {
+  width: 38px;
+  height: 20px;
+  border-radius: 10px;
+}
+
+.switch input[type='checkbox']::before,
+.switch input[type='checkbox']:checked::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink2);
+  transform: none;
+  transition: left 120ms;
+}
+
+.switch input[type='checkbox']:checked::before {
+  left: 21px;
+  background: var(--on-ink);
+}
+
+input[type='radio'] {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  border: 1px solid var(--ink3);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+input[type='radio']:checked {
+  border: 5px solid var(--ink);
+}
+
+input[type='radio']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.choice-bar {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  width: fit-content;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--up2);
+}
+
+.choice-bar button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--ink2);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.choice-bar button:hover:enabled:not([aria-pressed='true']) {
+  color: var(--ink);
+}
+
+.choice-bar button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--ink2);
+}
+
+.menu-button svg {
+  flex: none;
+  color: var(--ink3);
+}
+
+.menu-button:hover:enabled {
+  background: var(--up2);
+}
+
+.menu.field {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.menu.field .menu-button {
+  justify-content: space-between;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--up);
+  color: var(--ink);
+}
+
+.menu-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 8px;
+  background: var(--solid);
+  box-shadow: var(--floating-shadow);
+  color: var(--ink);
+  scrollbar-width: thin;
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.menu-row.marked {
+  background: var(--up2);
+}
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 10px;
+  background: var(--solid);
+  box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgb(0 0 0 / 45%);
+  color: var(--ink);
+}
+
+.dialog.wide {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.dialog::backdrop {
+  background: var(--veil);
+}
+
+.dialog form {
+  display: grid;
+  gap: 16px;
+}
+
+.dialog p {
+  color: var(--ink2);
+}
+
+.dialog p.problem {
+  color: var(--red);
+}
+
+.dialog p.hint {
+  color: var(--ink3);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.copy-field {
+  display: flex;
+  gap: 8px;
+}
+
+.copy-field .button {
+  height: 36px;
+}
+
+.copy-field .field {
+  height: 36px;
+  text-overflow: ellipsis;
+}
+
+.artwork {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--up);
+}
+
+.artwork.poster {
+  aspect-ratio: 2 / 3;
+}
+
+.artwork.cover {
+  aspect-ratio: 1;
+}
+
+.artwork.wide {
+  aspect-ratio: 16 / 9;
+}
+
+/* The empty place is see-through, so a shadow would show inside it. */
+.artwork.shadow.loaded {
+  box-shadow: var(--picture-shadow);
+}
+
+.artwork::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.artwork img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+
+.artwork.loaded img {
+  opacity: 1;
+}
+
+.artwork-name {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tile {
+  display: block;
+  flex: none;
+}
+
+.tile:hover .artwork::after {
+  background: var(--over-picture);
+}
+
+.tile:focus-visible {
+  outline: none;
+}
+
+.tile:focus-visible .artwork {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tile-name,
+.tile-line {
+  display: block;
+}
+
+.tile-name {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.tile-line {
+  height: 17px;
+  color: var(--ink3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.progress {
+  position: absolute;
+  z-index: 1;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--progress-rest);
+}
+
+.progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--progress);
+}
+
+@media (max-width: 819px) {
+  .button,
+  .button.large,
+  .back-link,
+  .menu-button,
+  .menu-row,
+  .check-row,
+  .choice-bar button,
+  .field,
+  .dialog .field,
+  .entry .field,
+  .naming .field,
+  .copy-field .button,
+  .copy-field .field {
+    height: 44px;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .text-link {
+    min-height: 44px;
+  }
+
+  .checkbox,
+  .switch {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  /* The label around it is what a finger aims at. */
+  .checkbox input::after,
+  .switch input::after {
+    content: '';
+    position: absolute;
+    inset: -13px;
+  }
+
+  /* Phones zoom in on smaller text when a field is opened. */
+  input.field {
+    font-size: 16px;
+  }
+}

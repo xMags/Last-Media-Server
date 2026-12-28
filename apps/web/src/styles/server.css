@@ -1,0 +1,485 @@
+.server {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  gap: 40px;
+  padding: 12px var(--side) 48px 20px;
+}
+
+.server-pages {
+  position: sticky;
+  top: calc(var(--page-top) + 12px);
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 2px;
+}
+
+.server-pages a {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--ink2);
+}
+
+.server-pages a:hover {
+  background: var(--up);
+}
+
+.server-pages a[aria-current='page'] {
+  background: var(--up2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.account {
+  padding: 28px var(--side) 48px;
+}
+
+.account h1 {
+  margin-bottom: 28px;
+  font-size: 26px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+/* The folder picker. */
+.picker {
+  display: grid;
+  gap: 8px;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 24px;
+  color: var(--ink3);
+}
+
+.crumbs button {
+  margin-right: 6px;
+  border-radius: 3px;
+  color: var(--ink2);
+}
+
+.crumbs button:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crumbs button[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.crumbs .quiet {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* Always as high, so the dialog doesn't jump from folder to folder. */
+.picker-list {
+  height: 264px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--up);
+  scrollbar-width: thin;
+}
+
+.picker-list.loading {
+  opacity: 0.6;
+}
+
+.picker-list > .problem,
+.picker-empty {
+  padding: 12px;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.folder-row.dim {
+  color: var(--ink3);
+}
+
+.folder-row:hover {
+  background: var(--up);
+}
+
+.folder-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: 10px;
+  padding: 4px 12px;
+}
+
+.folder-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.folder-open svg {
+  flex: none;
+  color: var(--ink3);
+}
+
+.folder-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.folder-holds {
+  color: var(--ink3);
+  font-size: 12px;
+  line-height: 17px;
+  text-align: right;
+}
+
+.picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.picked li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 10px;
+  border-radius: 6px;
+  background: var(--up2);
+}
+
+.access {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Add-ons. */
+.addon-group + .addon-group {
+  margin-top: 24px;
+}
+
+.addon-group h3 {
+  margin-bottom: 8px;
+  color: var(--ink2);
+}
+
+.grip {
+  touch-action: none;
+  cursor: grab;
+}
+
+.drop-target > * {
+  background: var(--up2);
+}
+
+.addon-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+}
+
+.addon-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.addon-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--up2);
+  color: var(--ink2);
+  font-weight: 600;
+  object-fit: contain;
+}
+
+.addon-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0 24px;
+}
+
+.addon-heading h1 {
+  font-size: 26px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+.box + .panel-section,
+.addon-remove {
+  margin-top: 36px;
+}
+
+.facts {
+  max-width: 760px;
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 24px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts > div:last-child {
+  border-bottom: 0;
+}
+
+.facts dt {
+  color: var(--ink2);
+}
+
+.facts dd,
+.values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+/* The ways to be reached from outside, and the steps of each. */
+.way {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.way:last-child {
+  border-bottom: 0;
+}
+
+.way .hint {
+  display: block;
+  margin-top: 2px;
+}
+
+.way-paused {
+  flex: 0 1 auto;
+  margin-left: auto;
+  color: var(--ink3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.box.settings + .box.settings {
+  margin-top: 16px;
+}
+
+.steps-toggle {
+  margin-top: 16px;
+}
+
+.steps {
+  display: grid;
+  gap: 28px;
+  max-width: 760px;
+  margin-top: 28px;
+  padding-left: 24px;
+}
+
+.steps li::marker {
+  color: var(--ink3);
+}
+
+.steps p {
+  color: var(--ink2);
+}
+
+.steps p.problem {
+  color: var(--red);
+}
+
+.steps li > * + *,
+.steps form > * + * {
+  margin-top: 10px;
+}
+
+.steps b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps textarea {
+  display: block;
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.step-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.step-row .field {
+  flex: 1 1 240px;
+  height: 34px;
+}
+
+.step-value {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+}
+
+.values {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.values > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  padding: 4px 4px 4px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.values > div:last-child {
+  border-bottom: 0;
+}
+
+.values dt {
+  color: var(--ink3);
+}
+
+.values dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.more-help summary {
+  width: fit-content;
+  border-radius: 3px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.more-help ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 16px;
+  color: var(--ink2);
+}
+
+.more-help .code {
+  overflow-wrap: anywhere;
+}
+
+.snippet {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--up);
+}
+
+.snippet pre {
+  flex: 1;
+  margin: 0;
+  padding: 7px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 819px) {
+  .server {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 12px var(--side) 32px;
+  }
+
+  .server-pages {
+    position: static;
+    flex-flow: row wrap;
+  }
+
+  .server-pages a {
+    height: 44px;
+  }
+
+  .crumbs button {
+    min-height: 44px;
+  }
+
+  .folder-row {
+    padding-left: 0;
+  }
+
+  .folder-open {
+    min-height: 44px;
+    padding-left: 0;
+  }
+
+  .way {
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+
+  .way > :nth-child(2) {
+    flex: 1;
+  }
+
+  /* Under the explanation, in line with it. */
+  .way-paused {
+    flex-basis: 100%;
+    margin-left: 32px;
+    text-align: left;
+  }
+
+  .step-row .field {
+    height: 44px;
+  }
+
+  .step-row .choice-bar {
+    grid-auto-flow: row;
+  }
+
+  .more-help summary {
+    padding: 12px 0;
+  }
+
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
