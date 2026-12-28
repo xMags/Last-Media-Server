@@ -10,6 +10,7 @@
     },
     "problem": "No match found",
     "guess": {
+      "kind": "show",
       "name": "Paper Boats",
       "year": null,
       "imdbId": null,
@@ -28,6 +29,7 @@
     },
     "problem": "Episode number missing",
     "guess": {
+      "kind": "show",
       "name": "Northbound",
       "year": 2021,
       "imdbId": "tt1000002",

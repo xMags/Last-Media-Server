@@ -91,44 +91,89 @@ const SEASON_DIR = /^(?:season|series|s)[\s._-]*(\d{1,2})$/i
 const SPECIALS_DIR = /^(?:specials?|extras?)$/i
 const EPISODE_ONLY = /(?:^|\b)(?:e|ep|episode)[\s._-]*(\d{1,3})\b|^(\d{1,3})(?=[\s._-]|$)/i
 
+interface NamedTitle {
+  title: string
+  year: number | null
+}
+
 /**
  * An episode, from a path relative to the library folder:
  * `Show (2020)/Season 01/Show.S01E02.mkv`, `Show/S01E02E03.mkv`, `Show.1x02.mkv`.
  */
 export function parseEpisode(relativePath: string): EpisodeGuess {
-  const parts = relativePath.split(/[\\/]/).filter(Boolean)
-  const file = path.parse(parts[parts.length - 1] ?? '').name
-  const dirs = parts.slice(0, -1)
+  const { dirs, file } = splitPath(relativePath)
+  const { titleInFile, ...numbers } = episodeNumbers(dirs, file)
+  const folders = showFolders(dirs)
+  const named = splitTitleYear(titleInFile)
+
+  // The folder that says the same as the file, since the show may lie in a folder of many. When
+  // none does, the top folder is the show.
+  const folder = folders.find((f) => isSameTitle(f, named)) ?? folders.find((f) => isNearlySameTitle(f, named)) ?? folders[0]
+  const { title, year } = folder ?? named
+  return { kind: 'episode', show: title, year, ...numbers }
+}
+
+/**
+ * An episode among films, or null when the name doesn't clearly say it is one. The folders
+ * there are more often a genre or a collection than a show, so the name of the file counts more.
+ */
+export function parseEpisodeAmongFilms(relativePath: string): EpisodeGuess | null {
+  const { dirs, file } = splitPath(relativePath)
+  const { titleInFile, ...numbers } = episodeNumbers(dirs, file)
+  const isNumbered = SXE.test(file) || (dirs.some((d) => SEASON_DIR.test(d)) && numbers.episode !== null)
+  if (!isNumbered) return null
+
+  const folders = showFolders(dirs)
+  const named = splitTitleYear(titleInFile)
+  const { title, year } = folders.find((f) => isSameTitle(f, named)) ?? (named.title ? named : (folders.at(-1) ?? named))
+  return title ? { kind: 'episode', show: title, year, ...numbers } : null
+}
+
+/** The show as the file itself calls it, which its folder may spell in another way. */
+export function showInFileName(filePath: string): NamedTitle | null {
+  const { dirs, file } = splitPath(filePath)
+  const named = splitTitleYear(episodeNumbers(dirs, file).titleInFile)
+  return named.title ? named : null
+}
+
+function splitPath(filePath: string): { dirs: string[]; file: string } {
+  const parts = filePath.split(/[\\/]/).filter(Boolean)
+  return { dirs: parts.slice(0, -1), file: path.parse(parts.at(-1) ?? '').name }
+}
+
+function episodeNumbers(dirs: string[], file: string) {
+  const inFile = SXE.exec(file) ?? NXN.exec(file)
+  if (inFile) {
+    const episode = Number(inFile[2])
+    const last = inFile[3] ? Number(inFile[3]) : episode
+    return { season: Number(inFile[1]), episode, episodeEnd: Math.max(episode, last), titleInFile: file.slice(0, inFile.index) }
+  }
 
   let season: number | null = null
-  let episode: number | null = null
-  let episodeEnd: number | null = null
-  let titleFromFile = ''
-
-  const m = SXE.exec(file) ?? NXN.exec(file)
-  if (m) {
-    season = Number(m[1])
-    episode = Number(m[2])
-    episodeEnd = m[3] ? Number(m[3]) : episode
-    titleFromFile = file.slice(0, m.index)
-  } else {
-    for (const d of dirs) {
-      const s = SEASON_DIR.exec(d)
-      if (s) season = Number(s[1])
-      else if (SPECIALS_DIR.test(d)) season = 0
-    }
-    const e = EPISODE_ONLY.exec(clean(file))
-    if (e) {
-      episode = Number(e[1] ?? e[2])
-      episodeEnd = episode
-    }
+  for (const dir of dirs) {
+    const inFolder = SEASON_DIR.exec(dir)
+    if (inFolder) season = Number(inFolder[1])
+    else if (SPECIALS_DIR.test(dir)) season = 0
   }
-  if (episodeEnd !== null && episode !== null && episodeEnd < episode) episodeEnd = episode
+  const alone = EPISODE_ONLY.exec(clean(file))
+  const episode = alone ? Number(alone[1] ?? alone[2]) : null
+  return { season, episode, episodeEnd: episode, titleInFile: '' }
+}
 
-  // The show is the top folder unless it is itself a season folder, else the file name before SxxEyy.
-  const showDir = dirs.find((d) => !SEASON_DIR.test(d) && !SPECIALS_DIR.test(d))
-  const { title, year } = splitTitleYear(showDir ?? titleFromFile)
-  return { kind: 'episode', show: title, year, season, episode, episodeEnd }
+/** The folders that may be a show, from the top one down. */
+function showFolders(dirs: string[]): NamedTitle[] {
+  return dirs.filter((dir) => !SEASON_DIR.test(dir) && !SPECIALS_DIR.test(dir)).map(splitTitleYear)
+}
+
+function isSameTitle(a: NamedTitle, b: NamedTitle): boolean {
+  return normalizeTitle(a.title) === normalizeTitle(b.title)
+}
+
+/** Whether one goes on where the other ends: `3 Body Problems` and `3 Body Problem`. */
+function isNearlySameTitle(a: NamedTitle, b: NamedTitle): boolean {
+  const [one, other] = [normalizeTitle(a.title), normalizeTitle(b.title)]
+  if (!one || !other) return false
+  return one.startsWith(other) || other.startsWith(one)
 }
 
 /** Lower-case, accents and punctuation removed: how titles are compared. */

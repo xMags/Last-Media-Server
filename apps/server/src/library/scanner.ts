@@ -9,15 +9,19 @@ import type { ArtworkCache } from '../metadata/artwork.js'
 import { stillSources, type VideoStills } from '../media/stills.js'
 import { pickCandidate } from '../metadata/cinemeta.js'
 import { type MetaDetail, type MetadataProvider, MetadataUnavailable } from '../metadata/provider.js'
+import { joinFilmsToTheirShows, moveEpisodesToShows } from './episodesInFilms.js'
 import {
+  type EpisodeGuess,
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,
   isVideoSize,
   matchKey,
   normalizeTitle,
   parseEpisode,
+  parseEpisodeAmongFilms,
   parseMovie,
   parseSubtitleTags,
+  showInFileName,
 } from './parse.js'
 import { type Prober, isCurrentProbe } from './probe.js'
 import { guessTitle, isVideo, isVideoRow, videoKey, videoName } from './videos.js'
@@ -25,10 +29,13 @@ import { walkFiles } from './walk.js'
 
 export const NO_MATCH = 'No match found'
 const RECHECK_MS = 7 * 24 * 60 * 60 * 1000
+/** How many shows of one name are compared by their episodes. */
+const MOST_NAMESAKES = 5
 
 type LibraryRow = typeof libraries.$inferSelect
 type TitleRow = typeof titles.$inferSelect
 type TitleType = 'movie' | 'show'
+type WantedTitle = Pick<TitleRow, 'name' | 'year'>
 
 export interface ScanProgress {
   libraryId: string
@@ -271,14 +278,21 @@ export class Scanner {
     const video = this.findVideo(lib.id, file)
     if (video !== null) return { ...none, titleId: video, problem: null }
     if (lib.kind === 'videos') return { ...none, titleId: this.addVideo(lib.id, file, addedAt), problem: null }
+    const relativePath = path.relative(folderRoot, file)
     if (lib.kind === 'movies') {
+      const inFilms = parseEpisodeAmongFilms(relativePath)
+      if (inFilms) return this.matchEpisode(lib.id, inFilms)
       const g = parseMovie(file)
       if (!g.title) return { ...none, problem: 'Title not recognised' }
       return { ...none, titleId: this.findOrCreateTitle(lib.id, 'movie', g.title, g.year), problem: null }
     }
-    const g = parseEpisode(path.relative(folderRoot, file))
+    return this.matchEpisode(lib.id, parseEpisode(relativePath))
+  }
+
+  private matchEpisode(libraryId: number, g: EpisodeGuess) {
+    const none = { titleId: null, season: null, episode: null, episodeEnd: null }
     if (!g.show) return { ...none, problem: 'Title not recognised' }
-    const titleId = this.findOrCreateTitle(lib.id, 'show', g.show, g.year)
+    const titleId = this.findOrCreateTitle(libraryId, 'show', g.show, g.year)
     if (g.episode === null) return { ...none, titleId, problem: 'Episode number missing' }
     return { titleId, season: g.season ?? 1, episode: g.episode, episodeEnd: g.episodeEnd ?? g.episode, problem: null }
   }
@@ -384,7 +398,9 @@ export class Scanner {
     progress.phase = 'metadata'
     progress.done = 0
     progress.total = null
+    moveEpisodesToShows(this.deps.db, lib, this)
     await this.fetchMetadata(lib, signal)
+    joinFilmsToTheirShows(this.deps.db, lib, this)
     this.refreshStatuses(lib.id)
   }
 
@@ -412,7 +428,7 @@ export class Scanner {
         if (t.imdbId) {
           detail = await this.deps.metadata.get(t.type, t.imdbId)
         } else if (!t.manual) {
-          detail = await this.findInCatalogue(t.type, isVideo(t) ? this.guessOf(lib, t) : t)
+          detail = t.type === 'show' ? await this.findShow(t) : await this.findInCatalogue(t.type, isVideo(t) ? this.guessOf(lib, t) : t)
         }
       } catch (err) {
         if (!(err instanceof MetadataUnavailable)) throw err
@@ -433,16 +449,57 @@ export class Scanner {
     }
   }
 
-  private async findInCatalogue(type: TitleType, wanted: { name: string; year: number | null } | null): Promise<MetaDetail | null> {
+  private async findInCatalogue(type: TitleType, wanted: WantedTitle | null): Promise<MetaDetail | null> {
     if (!wanted) return null
     const candidates = await this.deps.metadata.search(type, wanted.name)
     const pick = pickCandidate(candidates, normalizeTitle(wanted.name), wanted.year, normalizeTitle)
     return pick ? this.deps.metadata.get(type, pick.imdbId) : null
   }
 
+  private async findShow(show: TitleRow): Promise<MetaDetail | null> {
+    for (const name of [show, this.otherShowName(show)]) {
+      const found = (await this.findInCatalogue('show', name)) ?? (await this.findByEpisodes(show, name))
+      if (found) return found
+    }
+    return null
+  }
+
+  /** Of several shows with the same name, the only one that has all the episodes held here. */
+  private async findByEpisodes(show: TitleRow, wanted: WantedTitle | null): Promise<MetaDetail | null> {
+    if (!wanted || wanted.year !== null) return null
+    const { db, metadata } = this.deps
+    const held = db
+      .select({ season: mediaFiles.season, episode: mediaFiles.episode })
+      .from(mediaFiles)
+      .where(and(eq(mediaFiles.titleId, show.id), isNotNull(mediaFiles.episode)))
+      .all()
+    if (!held.length) return null
+
+    const name = normalizeTitle(wanted.name)
+    const namesakes = (await metadata.search('show', wanted.name)).filter((c) => normalizeTitle(c.name) === name)
+    const fitting: MetaDetail[] = []
+    for (const { imdbId } of namesakes.slice(0, MOST_NAMESAKES)) {
+      const detail = await metadata.get('show', imdbId)
+      const hasAll = held.every((file) => detail?.episodes.some((e) => e.season === file.season && e.episode === file.episode))
+      if (detail && hasAll) fitting.push(detail)
+    }
+    return fitting.length === 1 ? fitting[0]! : null
+  }
+
+  /** What a file of the show calls it, when that isn't what its folder does. */
+  private otherShowName(show: TitleRow): WantedTitle | null {
+    const file = this.fileOf(show)
+    const named = file ? showInFileName(file) : null
+    return named && matchKey(named.title, named.year) !== show.matchKey ? { name: named.title, year: named.year } : null
+  }
+
   private guessOf(lib: LibraryRow, video: TitleRow) {
-    const file = this.deps.db.select({ path: mediaFiles.path }).from(mediaFiles).where(eq(mediaFiles.titleId, video.id)).get()
-    return file ? guessTitle(this.deps.db, lib, file.path) : null
+    const file = this.fileOf(video)
+    return file ? guessTitle(this.deps.db, lib, file) : null
+  }
+
+  private fileOf(title: TitleRow): string | undefined {
+    return this.deps.db.select({ path: mediaFiles.path }).from(mediaFiles).where(eq(mediaFiles.titleId, title.id)).get()?.path
   }
 
   /**

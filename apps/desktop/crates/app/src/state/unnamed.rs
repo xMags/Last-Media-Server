@@ -84,7 +84,7 @@ impl Unnamed {
     fn on(&self, shelf: Shelf) -> impl Iterator<Item = &UnnamedFile> {
         self.files
             .iter()
-            .filter(move |file| Shelf::of(file.library.kind) == shelf)
+            .filter(move |file| Shelf::of_file(file) == shelf)
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {

@@ -1,5 +1,7 @@
 use crate::{SearchText, words};
-use lms_api::{AlbumItem, FilmItem, Library, LibraryKind, ShowItem, VideoItem};
+use lms_api::{
+    AlbumItem, FilmItem, Library, LibraryKind, ShowItem, TitleKind, UnnamedFile, VideoItem,
+};
 
 /// Fewer than this and a film page leaves out its row of related films.
 const FEWEST_RELATED: usize = 6;
@@ -24,6 +26,15 @@ impl Shelf {
             LibraryKind::Videos => Self::Videos,
             LibraryKind::Music => Self::Music,
         }
+    }
+
+    /// Where a file will be once it has a name. A library of films may hold episodes too.
+    pub fn of_file(file: &UnnamedFile) -> Self {
+        let kind = file.guess.as_ref().and_then(|guess| guess.kind);
+        if kind == Some(TitleKind::Show) {
+            return Self::Shows;
+        }
+        Self::of(file.library.kind)
     }
 
     pub fn name(self) -> &'static str {

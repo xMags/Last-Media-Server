@@ -1,4 +1,5 @@
 import type { AttentionItem, FilmPage } from '../api/types'
+import { type Shelf, shelfOf } from './titles'
 
 /** An IMDb ID: its `tt` and the digits after it. */
 const IMDB_ID = /^tt[0-9]{5,10}$/
@@ -25,10 +26,15 @@ export interface FileToName {
 /** `id` names one title, so there is nothing to search. */
 export type TitleSearch = { id: string } | { words: string }
 
+/** Where a file will be once it has a name. A library of films may hold episodes too. */
+export function shelfOfFile({ guess, library }: AttentionItem): Shelf {
+  return guess?.kind === 'show' ? 'shows' : shelfOf(library.kind)
+}
+
 export function waitingFile(file: AttentionItem): FileToName {
   const { folder, name } = splitPath(file.path)
   const { guess } = file
-  const isShow = file.library.kind === 'shows'
+  const isShow = shelfOfFile(file) === 'shows'
   const isKnown = isShow && !!guess?.imdbId && guess.episode === null
   return {
     id: file.id,

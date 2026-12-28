@@ -28,6 +28,8 @@ import { bingeGroup, episodesIn, hasEpisodeCopies } from './nextEpisode.js'
 const PAGE = 100
 /** The catalogue of videos found among films and shows. Libraries of videos have their own. */
 const VIDEOS = 'videos'
+/** The catalogue of shows found among films. Libraries of shows have their own. */
+const SHOWS = 'shows'
 type TitleRow = typeof titles.$inferSelect
 type StremioType = 'movie' | 'series'
 
@@ -162,6 +164,10 @@ export function addonRoutes(deps: AppDeps) {
     if (db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, mixed), isVideoRow, playable)).get()) {
       catalogs.push({ type: 'movie', id: VIDEOS, name: 'Videos', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
     }
+    const ofFilms = libs.filter((lib) => lib.kind === 'movies').map((lib) => lib.id)
+    if (db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, ofFilms), eq(titles.type, 'show'), playable)).get()) {
+      catalogs.push({ type: 'series', id: SHOWS, name: 'Shows', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
+    }
     // Linked add-ons are passed on whole: their catalogues after ours, and their
     // types and id prefixes added to ours, so apps ask this server for their titles.
     const linked = ownFilesOnly(c) ? [] : deps.links.addons()
@@ -225,16 +231,23 @@ export function addonRoutes(deps: AppDeps) {
     }
     const visible = a.libIds.length ? db.select().from(libraries).where(and(inArray(libraries.id, a.libIds), ne(libraries.kind, 'music'))).all() : []
     const isVideos = catId === VIDEOS
-    const libs = visible.filter((lib) => (isVideos ? lib.kind !== 'videos' : catId === `lib-${lib.publicId}`))
+    const isShows = catId === SHOWS
+    const libs = visible.filter((lib) => {
+      if (isVideos) return lib.kind !== 'videos'
+      if (isShows) return lib.kind === 'movies'
+      return catId === `lib-${lib.publicId}`
+    })
     if (!libs.length) return c.json({ metas: [] })
     const extra = parseExtra(extraRaw)
     const skip = Math.min(Math.max(Number(extra.skip) || 0, 0), 1_000_000)
     const conds = [inArray(titles.libraryId, libs.map((lib) => lib.id)), playable]
     if (isVideos) conds.push(isVideoRow)
+    else if (isShows) conds.push(eq(titles.type, 'show'))
+    else if (libs[0]!.kind === 'movies') conds.push(eq(titles.type, 'movie'), not(isVideoRow))
     else if (libs[0]!.kind !== 'videos') conds.push(not(isVideoRow))
     if (extra.search) conds.push(sql`${titles.name} LIKE ${likePattern(extra.search.slice(0, 100))} ESCAPE '\\'`)
     if (extra.genre) conds.push(sql`exists (select 1 from json_each(${titles.genres}) where value = ${extra.genre})`)
-    const newestFirst = desc(!isVideos && libs[0]!.kind === 'shows' ? newestFileAt : titles.addedAt)
+    const newestFirst = desc(isShows || (!isVideos && libs[0]!.kind === 'shows') ? newestFileAt : titles.addedAt)
     const rows = db.select().from(titles).where(and(...conds)).orderBy(newestFirst, asc(titles.id)).limit(PAGE).offset(skip).all()
     return c.json({ metas: rows.map((t) => metaPreview(t, artFor(c, t, a.key.publicId))) })
   }

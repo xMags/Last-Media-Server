@@ -232,7 +232,7 @@ impl LibrariesPage {
         self.file_table("Files that need a name", &files, cx, |file, cx| {
             let palette = Palette::of(cx);
             // After it come the others of its shelf.
-            let queue = Some(Shelf::of(file.library.kind));
+            let queue = Some(Shelf::of_file(file));
             let name = format!("Name it: {}", folder_and_name(&file.path).1);
             let file = FileToName::waiting(file);
             let open = cx.listener(move |_, _: &ClickEvent, _, cx| {

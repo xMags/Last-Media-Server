@@ -6,11 +6,16 @@ import type { AppDeps, AppEnv } from '../context.js'
 import { libraries, mediaFiles, titles } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
-import { isVideo } from '../library/videos.js'
+import { numberEpisodes } from '../library/episodesInFilms.js'
+import { guessTitle, isVideo } from '../library/videos.js'
 import { pictureResponse } from '../media/titlePictures.js'
 import { CandidatePosters } from '../metadata/candidatePosters.js'
 import { MetadataUnavailable } from '../metadata/provider.js'
 import { requireOwner } from './middleware.js'
+
+type LibraryRow = typeof libraries.$inferSelect
+type FileRow = typeof mediaFiles.$inferSelect
+type TitleRow = typeof titles.$inferSelect
 
 /** A catalogue outage becomes a clear "try again" instead of a failed request. */
 async function catalogue<T>(ask: () => Promise<T>): Promise<T> {
@@ -46,6 +51,17 @@ export function attentionRoutes(deps: AppDeps) {
     return row
   }
 
+  /**
+   * The title with this id. A library of films may hold shows too, and the catalogue of films
+   * has other titles under the ids of some shows, so what the file is taken for is asked first.
+   */
+  const findById = async (library: LibraryRow, file: FileRow, title: TitleRow | null, { imdbId, episode }: z.infer<typeof MatchBody>) => {
+    if (library.kind === 'shows') return deps.metadata.get('show', imdbId)
+    const isEpisode = episode !== undefined || title?.type === 'show' || guessTitle(db, library, file.path)?.type === 'show'
+    const [first, second] = isEpisode ? (['show', 'movie'] as const) : (['movie', 'show'] as const)
+    return (await deps.metadata.get(first, imdbId)) ?? deps.metadata.get(second, imdbId)
+  }
+
   app.get('/', (c) => {
     const status = c.req.query('status') === 'ignored' ? 'ignored' : 'unmatched'
     const rows = db
@@ -65,7 +81,7 @@ export function attentionRoutes(deps: AppDeps) {
         library: { id: r.library.publicId, name: r.library.name, kind: r.library.kind },
         problem: r.file.problem,
         guess: r.title
-          ? { name: r.title.name, year: r.title.year, imdbId: r.title.imdbId, season: r.file.season, episode: r.file.episode }
+          ? { kind: r.title.type === 'show' ? 'show' : 'film', name: r.title.name, year: r.title.year, imdbId: r.title.imdbId, season: r.file.season, episode: r.file.episode }
           : null,
       })),
     )
@@ -81,24 +97,26 @@ export function attentionRoutes(deps: AppDeps) {
     const { file, library, title } = findFile(c.req.param('id'))
     if (library.kind === 'music') throw new ApiError(400, 'wrong_kind', 'Music is matched from its tags.')
     if (library.kind === 'videos') throw new ApiError(400, 'wrong_kind', 'Videos keep the names of their files.')
-    const type = library.kind === 'shows' ? ('show' as const) : ('movie' as const)
-    const detail = await catalogue(() => deps.metadata.get(type, body.imdbId))
+    const detail = await catalogue(() => findById(library, file, title, body))
     if (!detail) throw new ApiError(404, 'not_in_catalogue', "That title couldn't be found. Try another result.")
 
+    const { type } = detail
     const existing = db
       .select()
       .from(titles)
       .where(and(eq(titles.libraryId, library.id), eq(titles.type, type), eq(titles.imdbId, body.imdbId)))
       .get()
 
+    // One file of a show that is a film leaves the show; its other episodes stay.
+    const ownTitleId = title?.type === 'show' && type === 'movie' ? null : file.titleId
     let titleId: number
-    if (title && isVideo(title)) {
+    if (title && ownTitleId && (isVideo(title) || title.type !== type)) {
       titleId = deps.scanner.nameVideo(library, title, detail)
-    } else if (file.titleId && (!existing || existing.id === file.titleId)) {
-      titleId = file.titleId
-    } else if (file.titleId && existing) {
+    } else if (ownTitleId && (!existing || existing.id === ownTitleId)) {
+      titleId = ownTitleId
+    } else if (ownTitleId && existing) {
       // Merge: keep the file's title (it holds the name key future scans look for).
-      titleId = file.titleId
+      titleId = ownTitleId
       db.update(mediaFiles).set({ titleId }).where(eq(mediaFiles.titleId, existing.id)).run()
       db.delete(titles).where(eq(titles.id, existing.id)).run()
     } else if (existing) {
@@ -120,16 +138,19 @@ export function attentionRoutes(deps: AppDeps) {
       .set({
         titleId,
         manual: true,
-        ...(type === 'show' && {
-          season: body.season ?? file.season ?? 1,
-          episode,
-          episodeEnd: body.episodeEnd ?? (body.episode !== undefined ? body.episode : file.episodeEnd),
-        }),
+        ...(type === 'show'
+          ? {
+              season: body.season ?? file.season ?? 1,
+              episode,
+              episodeEnd: body.episodeEnd ?? (body.episode !== undefined ? body.episode : file.episodeEnd),
+            }
+          : { season: null, episode: null, episodeEnd: null }),
         status: needsEpisode ? 'unmatched' : 'matched',
         problem: needsEpisode ? 'Episode number missing' : null,
       })
       .where(eq(mediaFiles.id, file.id))
       .run()
+    numberEpisodes(db, library)
     deps.scanner.refreshStatuses(library.id)
     // A title left without files after a move.
     deps.scanner.removeEmptyTitles(library.id)

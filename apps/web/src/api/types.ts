@@ -58,6 +58,7 @@ export interface AttentionItem {
   library: { id: string; name: string; kind: LibraryKind }
   problem: string | null
   guess: {
+    kind: 'film' | 'show'
     name: string
     year: number | null
     imdbId: string | null

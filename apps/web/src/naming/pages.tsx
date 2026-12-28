@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import type { FilmPage } from '../api/types'
 import { goBack, replace } from '../app/router'
-import { fileOfFilm, waitingFile } from '../library/naming'
+import { fileOfFilm, shelfOfFile, waitingFile } from '../library/naming'
 import { type FilmShelf, pathOf } from '../library/routes'
-import { SHELF_NAMES, shelfOf } from '../library/titles'
+import { SHELF_NAMES } from '../library/titles'
 import { filesNeedAName } from '../library/words'
 import { useUnnamed, waitingOn } from '../state/unnamed'
 import { useDetails } from '../titles/details'
@@ -21,7 +21,7 @@ export function NamingPage({ fileId }: { fileId: string }) {
 
   if (!item) return isLoaded ? <Gone text="This file has a name by now." /> : null
 
-  const shelf = shelfOf(item.library.kind)
+  const shelf = shelfOfFile(item)
   const queue = waitingOn(shelf, waiting)
   const parent = pathOf({ page: 'shelf', shelf })
   const goOn = () => {

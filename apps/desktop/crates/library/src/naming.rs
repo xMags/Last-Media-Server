@@ -1,7 +1,8 @@
 //! Files the server found no title for: what is known about them, and what a person types to
 //! find the title.
 
-use lms_api::{EpisodeNumber, FilmPage, LibraryKind, TitleKind, UnnamedFile};
+use crate::Shelf;
+use lms_api::{EpisodeNumber, FilmPage, TitleKind, UnnamedFile};
 use std::ops::RangeInclusive;
 
 /// The digits of an IMDb ID, after its `tt`.
@@ -47,7 +48,7 @@ impl FileToName {
                     name: guess.name.clone(),
                 })
             });
-        let is_show = file.library.kind == LibraryKind::Shows;
+        let is_show = Shelf::of_file(file) == Shelf::Shows;
 
         Self {
             id: file.id.clone(),
@@ -135,7 +136,7 @@ pub fn episode_number(season: &str, episode: &str) -> Option<EpisodeNumber> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lms_api::{Guess, LibraryInfo};
+    use lms_api::{Guess, LibraryInfo, LibraryKind};
 
     fn unnamed(path: &str, kind: LibraryKind, guess: Option<Guess>) -> UnnamedFile {
         UnnamedFile {
@@ -154,6 +155,7 @@ mod tests {
 
     fn guess(imdb_id: Option<&str>, episode: Option<u32>) -> Guess {
         Guess {
+            kind: None,
             name: "Northbound".into(),
             imdb_id: imdb_id.map(str::to_owned),
             season: Some(2),
@@ -184,6 +186,21 @@ mod tests {
         assert!(known(guess(Some("tt1000002"), None)));
         assert!(!known(guess(None, None)));
         assert!(!known(guess(Some("tt1000002"), Some(3))));
+    }
+
+    #[test]
+    fn takes_an_episode_among_films_for_one() {
+        let kind = |kind| {
+            let guess = Guess {
+                kind,
+                ..guess(None, Some(3))
+            };
+            let file = unnamed("/media/films/a.mkv", LibraryKind::Movies, Some(guess));
+            FileToName::waiting(&file).kind
+        };
+        assert_eq!(kind(Some(TitleKind::Show)), TitleKind::Show);
+        assert_eq!(kind(Some(TitleKind::Film)), TitleKind::Film);
+        assert_eq!(kind(None), TitleKind::Film);
     }
 
     #[test]

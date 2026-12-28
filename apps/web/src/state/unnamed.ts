@@ -1,6 +1,7 @@
 import { get, send } from '../api/client'
 import type { AttentionItem } from '../api/types'
-import { type Shelf, shelfOf } from '../library/titles'
+import { shelfOfFile } from '../library/naming'
+import type { Shelf } from '../library/titles'
 import { refreshCatalogue } from './catalogue'
 import { Store, useStore } from './store'
 
@@ -55,7 +56,7 @@ export async function bringBack(id: string): Promise<void> {
 }
 
 export function waitingOn(shelf: Shelf, files: AttentionItem[]): AttentionItem[] {
-  return files.filter((file) => shelfOf(file.library.kind) === shelf)
+  return files.filter((file) => shelfOfFile(file) === shelf)
 }
 
 async function change(id: string, action: string, body?: unknown): Promise<void> {

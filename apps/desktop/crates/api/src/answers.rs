@@ -312,6 +312,8 @@ pub struct UnnamedFile {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Guess {
+    /// Left out by servers before 0.2.8, whose libraries of films held only films.
+    pub kind: Option<TitleKind>,
     pub name: String,
     /// Known when only the episode number is missing.
     pub imdb_id: Option<String>,

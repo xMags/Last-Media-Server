@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchKey, parseEpisode, parseMovie, parseSubtitleTags, splitTitleYear } from '../src/library/parse.js'
+import { matchKey, parseEpisode, parseEpisodeAmongFilms, parseMovie, parseSubtitleTags, splitTitleYear } from '../src/library/parse.js'
 
 describe('parseMovie', () => {
   it.each([
@@ -27,12 +27,44 @@ describe('parseEpisode', () => {
     expect(parseEpisode(rel)).toMatchObject({ show, season, episode, episodeEnd })
   })
 
+  it.each([
+    ['English/Northbound/Northbound S05 E01.mkv', 'Northbound'],
+    ['English/Paper Boats Collection/Paper.Boat.S01E01.Dawn.mkv', 'Paper Boats Collection'],
+    ['Star Harbour/Star Harbour Nights (2017)/Star.Harbour.Nights.S01E01.mkv', 'Star Harbour Nights'],
+    ['Northbound/Extended cuts/nb.S01E01.mkv', 'Northbound'],
+  ])('finds the show in a folder of many: %s', (rel, show) => {
+    expect(parseEpisode(rel)).toMatchObject({ show })
+  })
+
   it('reports a missing episode number', () => {
     expect(parseEpisode('Glass Coast/Specials/ep-x.mkv')).toMatchObject({ show: 'Glass Coast', season: 0, episode: null })
   })
 
   it('keeps the year of the show folder', () => {
     expect(parseEpisode('Glass Coast (2023)/S01E01.mkv')).toMatchObject({ show: 'Glass Coast', year: 2023 })
+  })
+})
+
+describe('parseEpisodeAmongFilms', () => {
+  it.each([
+    ['Series/Northbound/Northbound  S05 E01.mkv', 'Northbound', null, 5, 1],
+    ['Series/Paper Boats/Paper.Boat.S01E03.Dawn.2160p.H.265.mkv', 'Paper Boat', null, 1, 3],
+    ['Glass Coast (2023)/Season 1/Glass.Coast.S01E02.mkv', 'Glass Coast', 2023, 1, 2],
+    ['Series/Glass Coast/Season 2/03 - Tide.mkv', 'Glass Coast', null, 2, 3],
+    ['Northbound.S01E02.mkv', 'Northbound', null, 1, 2],
+  ])('%s', (rel, show, year, season, episode) => {
+    expect(parseEpisodeAmongFilms(rel)).toMatchObject({ show, year, season, episode })
+  })
+
+  it.each([
+    'Action/The Long Harbour (2019).mkv',
+    'The.Long.Harbour.2.2023.2160p.DDP5.1x264.mkv',
+    'Sci-fi/2012.2009.2160p.mkv',
+    'Episode 3 of my holiday.mp4',
+    '12 Paper Boats.mkv',
+    'S01E01.mkv',
+  ])('leaves films and clips alone: %s', (rel) => {
+    expect(parseEpisodeAmongFilms(rel)).toBeNull()
   })
 })
 

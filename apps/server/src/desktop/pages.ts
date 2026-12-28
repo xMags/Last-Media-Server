@@ -44,15 +44,19 @@ export function filmPage(db: Db, viewer: Viewer, film: TitleRow): FilmPage | nul
     durationSec: longest(files),
     progress: progressOf(db, viewer.user.id, film).get(playId) ?? null,
     files: fileDetails(db, files, isOwner),
-    findAs: isOwner && isVideo(film) ? findAs(db, film, files[0]!.path) : null,
+    findAs: isOwner ? findAs(db, film, files[0]!.path) : null,
   }
 }
 
-function findAs(db: Db, video: TitleRow, file: string): FindAs | null {
-  const library = db.select().from(libraries).where(eq(libraries.id, video.libraryId)).get()
+/** What to look for to correct a title: for videos, and for films whose file is an episode. */
+function findAs(db: Db, title: TitleRow, file: string): FindAs | null {
+  const library = db.select().from(libraries).where(eq(libraries.id, title.libraryId)).get()
   if (!library || library.kind === 'videos') return null
   const guess = guessTitle(db, library, file)
-  return { kind: library.kind === 'shows' ? 'show' : 'film', name: guess?.name ?? video.name, season: guess?.season ?? null }
+  if (!isVideo(title) && guess?.type !== 'show') return null
+
+  const isShow = library.kind === 'shows' || guess?.type === 'show'
+  return { kind: isShow ? 'show' : 'film', name: guess?.name ?? title.name, season: guess?.season ?? null }
 }
 
 export function showPage(deps: Pick<AppDeps, 'db' | 'now'>, viewer: Viewer, show: TitleRow): ShowPage | null {

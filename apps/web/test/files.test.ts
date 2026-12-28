@@ -39,7 +39,7 @@ describe('naming', () => {
 
   it('asks only for the episode when the show is known', () => {
     const isKnown = (imdbId: string | null, episode: number | null) => {
-      const guess = { name: 'Northbound', year: null, imdbId, season: 2, episode }
+      const guess = { kind: 'show' as const, name: 'Northbound', year: null, imdbId, season: 2, episode }
       return waitingFile(unnamed('/media/tv/a.mkv', 'shows', guess)).knownTitle !== null
     }
     expect(isKnown('tt1000002', null)).toBe(true)
