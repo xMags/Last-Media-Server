@@ -8,7 +8,7 @@ import { type AppDeps, clientIp } from '../context.js'
 import { accessKeys, lmpLikes, lmpPlaylistTracks, lmpPlaylists, lmpPlays, lmpPreferences } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson, requireJson } from '../http/validate.js'
-import { linkedSongId } from '../links/musicAddress.js'
+import { isPlayerStation, linkedSongId } from '../links/musicAddress.js'
 import type { ProviderTrack } from '../links/schemas.js'
 import { allTracks, trackById } from '../music/catalog.js'
 import { LMP_CLIENT_ID } from '../oidc/service.js'
@@ -114,11 +114,12 @@ export function accountRoutes(deps: AppDeps) {
     if (own) return { id: own.id, json: trackJson(own), linked: null }
 
     const linked = readSentSong(ref) ?? (ref.id ? keptLinkedSong(db, userId, ref.id) : null)
-    if (!linked || !isLinkedSong(linked)) return null
+    if (!linked || !canStillPlay(linked)) return null
     return { id: linkedSongId(linked.sourceUrl), json: linkedTrackJson(linked), linked }
   }
 
-  const isLinkedSong = (song: ProviderTrack) => isForeignUrl(sid, song.sourceUrl) && deps.links.mayHave(song.sourceUrl)
+  /** Whether a song from elsewhere plays now: through a linked service, or in the Player alone. */
+  const canStillPlay = ({ sourceUrl }: ProviderTrack) => isPlayerStation(sourceUrl) || (isForeignUrl(sid, sourceUrl) && deps.links.mayHave(sourceUrl))
 
   /** "When" as the Player sends it: an ISO time or milliseconds. Unreadable or future times become now. */
   const playedAtMs = (value: string | number) => {
@@ -188,7 +189,7 @@ export function accountRoutes(deps: AppDeps) {
     const historyLimit = Math.min(HISTORY_LIMIT_MAX, Math.max(0, Number.parseInt(c.req.query('historyLimit') ?? '300', 10) || 0))
     const songs = allTracks(db, libIds)
     const ownIds = new Set(songs.map((t) => t.id))
-    const linked = [...keptLinkedSongs(db, user.id)].filter(([, song]) => isLinkedSong(song))
+    const linked = [...keptLinkedSongs(db, user.id)].filter(([, song]) => canStillPlay(song))
     const byId = new Map<string, object>([...songs.map((t) => [t.id, trackJson(t)] as const), ...linked.map(([id, song]) => [id, linkedTrackJson(song)] as const)])
     const likes = new Map(db.select().from(lmpLikes).where(eq(lmpLikes.userId, user.id)).all().map((l) => [l.trackId, l.likedAt]))
     const stats = new Map(

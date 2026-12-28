@@ -535,9 +535,23 @@ describe("keeping a linked add-on's songs", () => {
     expect(names()).toBe(0)
   })
 
+  it("remembers live stations the Player plays by itself, but doesn't look for them", async () => {
+    const { s, call, read, change } = await setup()
+    const sourceUrl = broadcastAddress('radiometa', 'stations', '960cf833-0601-11e8-ae97-52543be04c81')!
+    const station = { id: 'radiometa-960cf833', title: 'Example FM', artist: 'Jazz', artworkUrl: 'https://covers.test/fm.png', sourceUrl }
+    await change({ enabled: false })
+    expect((await call('/music/liked', { track: station })).status).toBe(200)
+    await call('/music/history/batch', { events: [{ eventId: 'event-1', track: station, playedAt: new Date().toISOString() }] })
+
+    const kept = { id: linkedSongId(sourceUrl), title: 'Example FM', artist: 'Jazz', artworkUrl: 'https://covers.test/fm.png', sourceUrl }
+    expect(await read('/music/library')).toMatchObject({ liked: [kept], history: [kept] })
+    expect(s.deps.links.mayHave(sourceUrl)).toBe(false)
+    expect((await call('/music/resolve', { url: sourceUrl })).status).not.toBe(200)
+  })
+
   it('takes no song that no linked service can play', async () => {
     const { call } = await setup()
-    for (const sourceUrl of [songAddress('unknown', 'yt-abc'), 'https://elsewhere.test/song']) {
+    for (const sourceUrl of [songAddress('unknown', 'yt-abc'), songAddress('radiometa', 'yt-abc'), 'https://elsewhere.test/song']) {
       expect((await call('/music/liked', { track: { ...sent, sourceUrl } })).status).toBe(404)
     }
   })

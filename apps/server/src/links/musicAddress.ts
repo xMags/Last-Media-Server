@@ -61,6 +61,15 @@ export function isBroadcast(address: string): boolean {
   return BROADCAST_ADDRESS.test(address)
 }
 
+/** The Player's own source of live radio. It finds and plays these stations without this server. */
+const PLAYER_RADIO_ID = 'radiometa'
+
+/** Whether an address is that of a live station the Player plays by itself. */
+export function isPlayerStation(address: string): boolean {
+  const station = parseSongAddress(address)
+  return station?.addonId === PLAYER_RADIO_ID && station.isStation
+}
+
 const SONG_ID_LENGTH = 32
 
 /** The Player drops a song without an id. This one leads nowhere, and is the same each time for one address. */
