@@ -6,23 +6,36 @@ import { isVideoSize } from './parse.js'
 /**
  * Resolves `input` (absolute, or relative to the media root) to a real folder
  * inside the media root. Symlinks and `..` are resolved first, so a folder
- * can't point outside what the owner mounted.
+ * can't point outside what the owner mounted. Without a media root any folder
+ * of the PC will do, given in full.
  */
-export async function resolveMediaFolder(mediaRoot: string, input: string): Promise<string> {
+export async function resolveMediaFolder(mediaRoot: string | null, input: string): Promise<string> {
+  if (mediaRoot === null) return realFolder(input, input)
+
   const rootReal = await fs.realpath(mediaRoot).catch(() => {
     throw new ApiError(400, 'no_media_root', `The media folder ${mediaRoot} isn't mounted.`)
   })
-  const candidate = path.isAbsolute(input) ? input : path.join(rootReal, input)
-  const real = await fs.realpath(candidate).catch(() => {
-    throw new ApiError(400, 'folder_missing', `${input} doesn't exist.`)
-  })
-  const rel = path.relative(rootReal, real)
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+  const real = await realFolder(path.isAbsolute(input) ? input : path.join(rootReal, input), input)
+  if (!isWithin(rootReal, real)) {
     throw new ApiError(400, 'outside_media', `Folders must be inside ${mediaRoot}.`)
   }
-  const st = await fs.stat(real)
-  if (!st.isDirectory()) throw new ApiError(400, 'not_a_folder', `${input} isn't a folder.`)
   return real
+}
+
+async function realFolder(folder: string, shown: string): Promise<string> {
+  const missing = new ApiError(400, 'folder_missing', `${shown} doesn't exist.`)
+  if (!path.isAbsolute(folder)) throw missing
+  const real = await fs.realpath(folder).catch(() => {
+    throw missing
+  })
+  const stats = await fs.stat(real)
+  if (!stats.isDirectory()) throw new ApiError(400, 'not_a_folder', `${shown} isn't a folder.`)
+  return real
+}
+
+/** A folder's own name; a whole drive goes by its letter. */
+export function folderName(folder: string): string {
+  return path.basename(folder) || folder.replace(/[\\/]+$/, '')
 }
 
 /**

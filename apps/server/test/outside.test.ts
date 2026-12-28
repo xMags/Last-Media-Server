@@ -101,7 +101,7 @@ describe('the tunnel runner', () => {
     const runner = new TunnelRunner({ binary: path.join(os.tmpdir(), 'no-such-cloudflared'), log: silentLogger, now: () => new Date(), pollMs: 20, backoffMs: 20 })
     runner.start(TOKEN)
     await until(() => runner.status().state === 'failed')
-    expect(runner.status().error).toMatch(/isn't part of this install/)
+    expect(runner.status().error).toMatch(/missing from this installation/)
   })
 })
 

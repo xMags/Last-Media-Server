@@ -151,6 +151,7 @@ export class TunnelRunner {
       child = spawn(this.deps.binary, ['tunnel', '--no-autoupdate', '--loglevel', 'info', '--metrics', `127.0.0.1:${port}`, 'run'], {
         // Only what cloudflared needs; the server's own environment stays out.
         env: { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin', HOME: process.env.HOME ?? '/tmp', TUNNEL_TOKEN: token },
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
     } catch (err) {
@@ -212,7 +213,7 @@ export class TunnelRunner {
     const code = (err as NodeJS.ErrnoException).code
     this.halt()
     this.deps.log.error('Tunnel could not start', { code })
-    this.set('failed', code === 'ENOENT' ? "The tunnel program isn't part of this install. Use the official Docker image." : 'The tunnel could not start.')
+    this.set('failed', code === 'ENOENT' ? "The tunnel program is missing from this installation." : 'The tunnel could not start.')
   }
 }
 

@@ -7,32 +7,46 @@ import { z } from 'zod'
  */
 const EnvSchema = z.object({
   LMS_CONFIG_DIR: z.string().min(1).default('/config'),
-  LMS_MEDIA_ROOT: z.string().min(1).default('/media'),
+  LMS_MEDIA_ROOT: z.string().min(1).optional(),
   LMS_HOST: z.string().min(1).default('0.0.0.0'),
   LMS_PORT: z.coerce.number().int().min(1).max(65535).default(4810),
   LMS_LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  LMS_SETUP_CODE_FILE: z.string().min(1).optional(),
+  LMS_STOP_WITH_STDIN: z.enum(['0', '1']).default('0'),
 })
 
 export interface Env {
   configDir: string
-  mediaRoot: string
+  /** The folder every library has to be in. Null on Windows, where any folder of the PC may be picked. */
+  mediaRoot: string | null
+  /** What the server runs in, which decides how the owner reaches other folders. */
+  runsIn: 'docker' | 'windows'
   host: string
   port: number
   logLevel: 'debug' | 'info' | 'warn' | 'error'
+  /** Where the setup code is also written, for an app on the same PC to read. */
+  setupCodeFile: string | null
+  /** Windows has no polite way to stop a program from outside, so the one that started it closes its input. */
+  stopWithStdin: boolean
 }
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+export function loadEnv(source: NodeJS.ProcessEnv = process.env, platform = process.platform): Env {
   const parsed = EnvSchema.safeParse(source)
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
     throw new Error(`Invalid environment: ${issues}`)
   }
   const e = parsed.data
+  const isWindows = platform === 'win32'
+  const mediaRoot = e.LMS_MEDIA_ROOT ?? (isWindows ? null : '/media')
   return {
     configDir: path.resolve(e.LMS_CONFIG_DIR),
-    mediaRoot: path.resolve(e.LMS_MEDIA_ROOT),
+    mediaRoot: mediaRoot && path.resolve(mediaRoot),
+    runsIn: isWindows ? 'windows' : 'docker',
     host: e.LMS_HOST,
     port: e.LMS_PORT,
     logLevel: e.LMS_LOG_LEVEL,
+    setupCodeFile: e.LMS_SETUP_CODE_FILE ?? null,
+    stopWithStdin: e.LMS_STOP_WITH_STDIN === '1',
   }
 }

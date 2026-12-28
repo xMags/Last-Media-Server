@@ -86,8 +86,9 @@ function main(): void {
   void links.fillManifests({ all: true })
   const manifestTimer = setInterval(() => void links.fillManifests({ all: true }), MANIFEST_REFRESH_MS)
 
+  if (env.setupCodeFile) fs.rmSync(env.setupCodeFile, { force: true })
   if (!ownerExists(deps)) {
-    deps.setupCode = new SetupCode()
+    deps.setupCode = createSetupCode(env.setupCodeFile)
     log.raw([
       '',
       '  Last Media Server is ready to set up.',
@@ -127,6 +128,19 @@ function main(): void {
   }
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   process.on('SIGINT', () => shutdown('SIGINT'))
+  if (env.stopWithStdin) {
+    process.stdin.on('end', () => shutdown('stdin closed'))
+    process.stdin.on('error', () => shutdown('stdin closed'))
+    process.stdin.resume()
+  }
+}
+
+/** Only the account that runs the server can read the file, which is what the code has to prove. */
+function createSetupCode(file: string | null): SetupCode {
+  if (!file) return new SetupCode()
+  const code = new SetupCode(undefined, () => fs.rmSync(file, { force: true }))
+  fs.writeFileSync(file, code.display ?? '', { mode: 0o600 })
+  return code
 }
 
 main()

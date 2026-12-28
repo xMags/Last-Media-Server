@@ -10,7 +10,10 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 export class SetupCode {
   private value: string | null
 
-  constructor(value: string | null = randomString(8, ALPHABET)) {
+  constructor(
+    value: string | null = randomString(8, ALPHABET),
+    private readonly onConsumed: () => void = () => {},
+  ) {
     this.value = value
   }
 
@@ -31,5 +34,6 @@ export class SetupCode {
 
   consume(): void {
     this.value = null
+    this.onConsumed()
   }
 }

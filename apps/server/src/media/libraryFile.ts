@@ -5,9 +5,9 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { libraryFolders } from '../db/schema.js'
 
-/** Where the files of one library may really be: in its own folders, and never outside the media root. */
+/** Where the files of one library may really be: in its own folders, and never outside the media root if there is one. */
 export interface LibraryArea {
-  mediaRoot: string
+  mediaRoot: string | null
   folders: string[]
 }
 
@@ -18,7 +18,7 @@ export interface OpenedFile {
   realPath: string
 }
 
-export function libraryArea(db: Db, mediaRoot: string, libraryId: number): LibraryArea {
+export function libraryArea(db: Db, mediaRoot: string | null, libraryId: number): LibraryArea {
   const rows = db.select({ path: libraryFolders.path }).from(libraryFolders).where(eq(libraryFolders.libraryId, libraryId)).all()
   return { mediaRoot, folders: rows.map((row) => row.path) }
 }
@@ -34,11 +34,14 @@ export function libraryArea(db: Db, mediaRoot: string, libraryId: number): Libra
  */
 export async function openLibraryFile(file: string, area: LibraryArea): Promise<OpenedFile | null> {
   const [mediaRoot, folders, realPath] = await Promise.all([
-    realPathOf(area.mediaRoot),
+    area.mediaRoot === null ? null : realPathOf(area.mediaRoot),
     Promise.all(area.folders.map(realPathOf)),
     realPathOf(file),
   ])
-  const isAllowed = (target: string) => isInside(mediaRoot, target) && folders.some((folder) => isInside(folder, target))
+  const isAllowed = (target: string) => {
+    const isInRoot = area.mediaRoot === null || isInside(mediaRoot, target)
+    return isInRoot && folders.some((folder) => isInside(folder, target))
+  }
   if (realPath === null || !isAllowed(realPath)) return null
 
   const handle = await fs.open(realPath, 'r').catch(() => null)

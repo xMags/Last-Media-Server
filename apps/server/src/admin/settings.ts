@@ -23,6 +23,7 @@ export function settingsRoutes(deps: AppDeps) {
     tmdbKey: deps.tmdb.status(),
     port: deps.env.port,
     mediaRoot: deps.env.mediaRoot,
+    runsIn: deps.env.runsIn,
   })
 
   app.get('/', (c) => c.json(view()))

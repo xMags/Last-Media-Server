@@ -56,11 +56,13 @@ export function makeServer(opts: { now?: () => Date; metadata?: MetadataProvider
     database.close()
     fs.rmSync(dir, { recursive: true, force: true })
   })
-  const env: Env = { configDir: dir, mediaRoot, host: '127.0.0.1', port: 0, logLevel: 'error' }
+  const env: Env & { mediaRoot: string } = {
+    configDir: dir, mediaRoot, runsIn: 'docker', host: '127.0.0.1', port: 0, logLevel: 'error', setupCodeFile: null, stopWithStdin: false,
+  }
   const secret = Buffer.alloc(32, 7)
   const passwordSignIn = new PasswordSignIn(database.db)
   const links = new LinkedServices({ db: database.db, secret, log: silentLogger, now, fetch: opts.fetch, resolve: opts.resolve ?? (async () => [PUBLIC_ADDRESS]) })
-  const deps: AppDeps = {
+  const deps: AppDeps & { env: typeof env } = {
     db: database.db,
     env,
     secret,

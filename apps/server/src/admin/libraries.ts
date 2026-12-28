@@ -7,7 +7,8 @@ import type { AppDeps, AppEnv } from '../context.js'
 import { LIBRARY_KINDS, albums, libraries, libraryFolders, mediaFiles, titles } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
-import { type FolderSummary, isWithin, listSubfolders, resolveMediaFolder, summarizeFolder } from '../library/folders.js'
+import { listDrives } from '../library/drives.js'
+import { type FolderSummary, folderName, isWithin, listSubfolders, resolveMediaFolder, summarizeFolder } from '../library/folders.js'
 import { AUDIO_EXTENSIONS } from '../library/music.js'
 import { VIDEO_EXTENSIONS } from '../library/parse.js'
 import { requireOwner } from './middleware.js'
@@ -42,7 +43,7 @@ export function libraryRoutes(deps: AppDeps) {
   const resolveAll = async (input: string[], keep: string[] = []) => {
     const folders = [...new Set(await Promise.all(input.map((f) => (keep.includes(f) ? f : resolveMediaFolder(deps.env.mediaRoot, f)))))]
     for (const f of folders) {
-      if (folders.some((g) => g !== f && isWithin(g, f))) throw new ApiError(400, 'folder_nested', `${path.basename(f)} is inside another folder you picked.`)
+      if (folders.some((g) => g !== f && isWithin(g, f))) throw new ApiError(400, 'folder_nested', `${folderName(f)} is inside another folder you picked.`)
     }
     return folders
   }
@@ -64,7 +65,7 @@ export function libraryRoutes(deps: AppDeps) {
   const assertFree = (tx: Pick<typeof db, 'select'>, opts: { folders?: string[]; name?: string; exceptLibraryId?: number }) => {
     if (opts.folders) {
       const clash = overlapping(tx, opts.folders, opts.exceptLibraryId)[0]
-      if (clash) throw new ApiError(409, 'folder_in_use', `${path.basename(clash.path)} overlaps a folder of ${clash.name}.`)
+      if (clash) throw new ApiError(409, 'folder_in_use', `${folderName(clash.path)} overlaps a folder of ${clash.name}.`)
     }
     if (opts.name) {
       const wanted = opts.name.toLowerCase()
@@ -172,6 +173,27 @@ export function libraryRoutes(deps: AppDeps) {
 const SUMMARY_BUDGET_MS = 2500
 const SUMMARY_TTL_MS = 60_000
 
+/** Stands for the PC itself, above its drives, where any folder may be picked. */
+const THIS_PC = ''
+const NOT_COUNTED: FolderSummary = { videos: 0, audio: 0, episodes: 0, bytes: 0, complete: false }
+
+interface Place {
+  name: string
+  path: string
+}
+
+async function foldersIn(dir: string): Promise<Place[]> {
+  if (dir === THIS_PC) return (await listDrives()).map((drive) => ({ name: folderName(drive), path: drive }))
+  return (await listSubfolders(dir)).map((name) => ({ name, path: path.join(dir, name) }))
+}
+
+/** The way down to a folder, starting with the place the picker opens at. */
+function crumbsTo(dir: string, root: string): Place[] {
+  if (dir === root) return [{ name: root === THIS_PC ? 'This PC' : 'Media', path: root }]
+  const above = path.dirname(dir) === dir ? root : path.dirname(dir)
+  return [...crumbsTo(above, root), { name: folderName(dir), path: dir }]
+}
+
 /** Folder picker for the Add and Edit library dialogs. */
 export function browseRoutes(deps: AppDeps) {
   const app = new Hono<AppEnv>()
@@ -190,9 +212,11 @@ export function browseRoutes(deps: AppDeps) {
   }
 
   app.get('/', async (c) => {
-    const root = await resolveMediaFolder(deps.env.mediaRoot, '.')
-    const dir = await resolveMediaFolder(deps.env.mediaRoot, c.req.query('path') || '.')
-    const names = await listSubfolders(dir)
+    const { mediaRoot } = deps.env
+    const root = mediaRoot === null ? THIS_PC : await resolveMediaFolder(mediaRoot, '.')
+    const asked = c.req.query('path')
+    const dir = asked ? await resolveMediaFolder(mediaRoot, asked) : root
+    const folders = await foldersIn(dir)
     const owners = deps.db
       .select({ path: libraryFolders.path, id: libraries.publicId, name: libraries.name })
       .from(libraryFolders)
@@ -204,10 +228,12 @@ export function browseRoutes(deps: AppDeps) {
       return o ? { id: o.id, name: o.name } : null
     }
     /** Libraries with a folder inside this one: picking it would scan their files twice. */
-    const holds = (p: string) => [...new Set(owners.filter((o) => o.path !== p && isWithin(p, o.path)).map((o) => o.id))]
+    const holds = (p: string) => {
+      const inside = owners.filter((o) => p === THIS_PC || (o.path !== p && isWithin(p, o.path)))
+      return [...new Set(inside.map((o) => o.id))]
+    }
 
     const deadline = Date.now() + SUMMARY_BUDGET_MS
-    const folders = names.map((name) => ({ name, path: path.join(dir, name) }))
     // A few at a time: network shares answer slowly to many parallel reads.
     const summaries: FolderSummary[] = new Array(folders.length)
     let next = 0
@@ -217,20 +243,17 @@ export function browseRoutes(deps: AppDeps) {
         summaries[i] = await summary(folders[i]!.path, deadline)
       }
     }
-    const [here] = await Promise.all([summary(dir, deadline), ...Array.from({ length: 4 }, worker)])
+    const countedHere = dir === THIS_PC ? NOT_COUNTED : summary(dir, deadline)
+    const [here] = await Promise.all([countedHere, ...Array.from({ length: 4 }, worker)])
     const hasFolders = await Promise.all(folders.map(async (f) => (await listSubfolders(f.path)).length > 0))
 
-    const crumbs: Array<{ name: string; path: string }> = []
-    for (let p = dir; ; p = path.dirname(p)) {
-      crumbs.unshift({ name: p === root ? 'Media' : path.basename(p), path: p })
-      if (p === root || path.dirname(p) === p) break
-    }
+    const crumbs = crumbsTo(dir, root)
     return c.json({
       root,
       path: dir,
-      parent: dir === root ? null : path.dirname(dir),
+      parent: crumbs.at(-2)?.path ?? null,
       crumbs,
-      here: { ...here, library: libraryOf(dir), holds: holds(dir) },
+      here: { ...here, library: dir === THIS_PC ? null : libraryOf(dir), holds: holds(dir) },
       folders: folders.map((f, i) => ({
         ...f,
         ...summaries[i]!,

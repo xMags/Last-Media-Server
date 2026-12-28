@@ -336,7 +336,7 @@ const PICTURE_CACHE_MAX = 64
 const PICTURE_MAX_BYTES = 10 * 1024 * 1024
 
 /** The cover of an album: its cover file, else the picture inside one of its tracks. */
-export async function albumCover(db: Db, libIds: number[], albumPublicId: string, method: string, mediaRoot: string): Promise<Response | null> {
+export async function albumCover(db: Db, libIds: number[], albumPublicId: string, method: string, mediaRoot: string | null): Promise<Response | null> {
   if (!libIds.length) return null
   const row = db
     .select({ coverPath: albums.coverPath, coverTrackId: albums.coverTrackId, libraryId: albums.libraryId })
