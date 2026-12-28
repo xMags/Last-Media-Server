@@ -17,9 +17,8 @@ cargo run --release
 ```
 
 Without the second step the app can only connect to a server elsewhere. Run it
-again after changing the server or its web page. It downloads a fixed version of
-`ffmpeg` and `ffprobe` the first time and checks it. It also takes along
-`cloudflared` when that is installed on the PC, which a Cloudflare Tunnel needs.
+again after changing the server or its web page. The first time, it downloads
+fixed versions of `ffmpeg`, `ffprobe` and `cloudflared` and checks them.
 
 `--profile NAME` keeps a separate sign-in and settings, for trying things
 against another server. A server run with a profile answers only to this PC.

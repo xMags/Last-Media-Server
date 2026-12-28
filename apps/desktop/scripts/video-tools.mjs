@@ -4,9 +4,9 @@
  * others lack filters that the server makes posters with.
  */
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { download } from './download.mjs'
 
 // Builds made at the end of a month are kept for two years, others only for days.
 const RELEASE = 'autobuild-2026-11-30-12-45'
@@ -16,7 +16,12 @@ const ADDRESS = `https://github.com/BtbN/FFmpeg-Builds/releases/download/${RELEA
 
 /** Puts the tools into `folder`. The download is kept in `cache` for the next time. */
 export async function addVideoTools(folder, cache) {
-  const archive = await download(cache)
+  const archive = await download({
+    address: ADDRESS,
+    file: `${NAME}.zip`,
+    checksum: SHA256,
+    cache,
+  })
   const unpacked = path.join(cache, NAME)
   fs.rmSync(unpacked, { recursive: true, force: true })
   execFileSync(windowsTar(), ['-xf', archive, '-C', cache], { stdio: 'inherit' })
@@ -26,24 +31,6 @@ export async function addVideoTools(folder, cache) {
   for (const file of wanted) fs.copyFileSync(path.join(programs, file), path.join(folder, file))
   fs.copyFileSync(path.join(unpacked, 'LICENSE.txt'), path.join(folder, 'ffmpeg-license.txt'))
   fs.rmSync(unpacked, { recursive: true })
-}
-
-async function download(cache) {
-  const archive = path.join(cache, `${NAME}.zip`)
-  if (fs.existsSync(archive) && sha256(fs.readFileSync(archive)) === SHA256) return archive
-
-  console.log(`Downloading ${ADDRESS}`)
-  const answer = await fetch(ADDRESS)
-  if (!answer.ok) throw new Error(`The video tools could not be downloaded: ${answer.status}`)
-  const content = Buffer.from(await answer.arrayBuffer())
-  if (sha256(content) !== SHA256) throw new Error('The video tools are not the expected file.')
-  fs.mkdirSync(cache, { recursive: true })
-  fs.writeFileSync(archive, content)
-  return archive
-}
-
-function sha256(content) {
-  return createHash('sha256').update(content).digest('hex')
 }
 
 /** The tar of Windows reads zip files. Another one may come first on the PATH. */

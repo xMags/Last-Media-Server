@@ -5,7 +5,7 @@
  *     node.exe          the Node this script runs with
  *     dist, drizzle, node_modules, package.json
  *     public            the web page
- *     tools             ffprobe and ffmpeg, and cloudflared where it is installed
+ *     tools             ffprobe, ffmpeg and cloudflared
  *
  * It is the same server and the same web page as in the Docker image.
  */
@@ -13,9 +13,8 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { addCppRuntime, needsCppRuntime } from './cpp-runtime.mjs'
+import { addTunnelTool } from './tunnel-tool.mjs'
 import { addVideoTools } from './video-tools.mjs'
-
-const TUNNEL_TOOL = 'cloudflared.exe'
 
 const desktop = path.resolve(import.meta.dirname, '..')
 const repository = path.resolve(desktop, '../..')
@@ -33,10 +32,9 @@ async function main() {
   const tools = path.join(target, 'tools')
   fs.mkdirSync(tools)
   await addVideoTools(tools, downloads)
-  const hasTunnel = addTunnelTool(tools)
+  await addTunnelTool(tools, downloads)
 
   console.log(`\nThe server is in ${path.relative(repository, target)}`)
-  if (!hasTunnel) console.warn(`${TUNNEL_TOOL} isn't on this PC, so the app can't run a tunnel.`)
 }
 
 function addServer() {
@@ -56,17 +54,6 @@ function addAddonRuntime() {
   for (const addon of addons.map((file) => path.join(target, file))) {
     if (needsCppRuntime(addon)) addCppRuntime(path.dirname(addon))
   }
-}
-
-function addTunnelTool(folder) {
-  const found = findOnPath(TUNNEL_TOOL)
-  if (found) fs.copyFileSync(found, path.join(folder, TUNNEL_TOOL))
-  return found !== undefined
-}
-
-function findOnPath(program) {
-  const folders = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)
-  return folders.map((folder) => path.join(folder, program)).find((file) => fs.existsSync(file))
 }
 
 function pnpm(...args) {
