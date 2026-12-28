@@ -3,8 +3,10 @@ import { SignOutSetting } from '../../account/SignOutSetting'
 import { ThemeSetting } from '../../account/ThemeSetting'
 import { VersionSetting } from '../../account/VersionSetting'
 import type { Settings } from '../../api/types'
+import { usePageWidth } from '../../app/page'
 import { Problem } from '../../controls/Dialog'
 import type { Choice } from '../../controls/fields'
+import { ClockIcon, FolderIcon, NewFilesIcon, PlugIcon, ShieldIcon, TagIcon } from '../../controls/icons'
 import { Section, Setting, SwitchSetting, TextSetting } from '../../controls/panels'
 import { LONGEST_NAME } from '../../library/limits'
 import { useIsAway } from '../../state/session'
@@ -45,9 +47,11 @@ export function SettingsPage() {
 
 /** Each one saves by itself. */
 function ServerSettings({ settings, isLocked }: { settings: Settings; isLocked: boolean }) {
+  const { isNarrow } = usePageWidth()
   return (
     <div className="box settings">
       <TextSetting
+        icon={<TagIcon />}
         label="Server name"
         hint="Shown in apps"
         maxLength={LONGEST_NAME}
@@ -57,6 +61,7 @@ function ServerSettings({ settings, isLocked }: { settings: Settings; isLocked: 
       />
       <WatchFolders isOn={settings.watchFolders} isLocked={isLocked} />
       <ChoiceSetting
+        icon={<ClockIcon />}
         label="Full scan"
         hint="Finds changes on network drives that don't report them."
         choices={FULL_SCANS}
@@ -67,9 +72,16 @@ function ServerSettings({ settings, isLocked }: { settings: Settings; isLocked: 
       <MusicCountrySetting />
       <TmdbKeySetting state={settings.tmdbKey} isLocked={isLocked} />
       <BehindProxy settings={settings} isLocked={isLocked} />
-      {settings.mediaRoot && <Setting label="Media folder">{settings.mediaRoot}</Setting>}
-      <Setting label="Port">{settings.port}</Setting>
-      <VersionSetting />
+      {settings.mediaRoot && (
+        <Setting icon={<FolderIcon size={18} />} label="Media folder">
+          {settings.mediaRoot}
+        </Setting>
+      )}
+      <Setting icon={<PlugIcon />} label="Port">
+        {settings.port}
+      </Setting>
+      {/* In a wide window the list of the Server pages tells it. */}
+      {isNarrow && <VersionSetting />}
     </div>
   )
 }
@@ -78,6 +90,7 @@ function WatchFolders({ isOn, isLocked }: { isOn: boolean; isLocked: boolean }) 
   const { isBusy, problem, change } = useSettingChange()
   return (
     <SwitchSetting
+      icon={<NewFilesIcon />}
       label="Notice new files straight away"
       isOn={isOn}
       problem={problem}
@@ -93,6 +106,7 @@ function BehindProxy({ settings, isLocked }: { settings: Settings; isLocked: boo
   const isCertain = settings.outsideMode === 'proxy'
   return (
     <SwitchSetting
+      icon={<ShieldIcon />}
       label="Behind a proxy at home"
       hint="Lets the server see the address of each visitor instead of the proxy's."
       isOn={settings.behindProxy || isCertain}

@@ -2,6 +2,7 @@
 
 use crate::{
     controls::{CONTROL_WIDTH, ChoiceBar, button, setting, setting_value},
+    icons::Icon,
     preferences::Preferences,
     state::{Session, UpdateStep, Updates},
     theme::{Palette, ThemeChoice},
@@ -22,7 +23,7 @@ pub fn theme_row(preferences: &Entity<Preferences>, palette: Palette, cx: &App) 
     let names = ThemeChoice::ALL.map(ThemeChoice::label);
     let bar = ChoiceBar::new("Theme", names, chosen, palette, choose);
     let control = div().w(px(CONTROL_WIDTH)).child(bar);
-    setting("Theme", "On this PC only", palette, control)
+    setting(Icon::Moon, "Theme", "On this PC only", palette, control)
 }
 
 pub fn password_row(
@@ -30,7 +31,7 @@ pub fn password_row(
     change: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let control = button("Change password", palette, change);
-    setting("Password", "", palette, control)
+    setting(Icon::Lock, "Password", "", palette, control)
 }
 
 /// The version of the app, and the way to a newer one that was put off.
@@ -51,7 +52,13 @@ pub fn version_row(updates: &Entity<Updates>, palette: Palette, cx: &App) -> Sta
         .gap(px(16.))
         .child(setting_value(APP_VERSION, palette))
         .children(install);
-    setting("App version", hint.unwrap_or_default(), palette, control)
+    setting(
+        Icon::AppWindow,
+        "App version",
+        hint.unwrap_or_default(),
+        palette,
+        control,
+    )
 }
 
 pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> Stateful<Div> {
@@ -62,5 +69,11 @@ pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> St
         session.update(cx, |session, cx| session.sign_out(cx));
     };
     let control = button("Sign out", palette, sign_out);
-    setting("Signed in", name.unwrap_or_default(), palette, control)
+    setting(
+        Icon::Person,
+        "Signed in",
+        name.unwrap_or_default(),
+        palette,
+        control,
+    )
 }

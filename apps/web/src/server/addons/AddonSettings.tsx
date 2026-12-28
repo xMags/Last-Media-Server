@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { LinkedServiceDetail } from '../../api/types'
 import { Button, OutsideLink, TextLink } from '../../controls/buttons'
+import { GlobeIcon, HomeIcon, PictureIcon, PowerIcon, ServerIcon, TagIcon } from '../../controls/icons'
 import { Setting, SwitchSetting, TextSetting } from '../../controls/panels'
 import { hasLinks, homeRows, takesKey } from '../../library/addons'
 import { LONGEST_ADDRESS, LONGEST_NAME } from '../../library/limits'
@@ -26,6 +27,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
   return (
     <div className="box settings">
       <SwitchSetting
+        icon={<PowerIcon />}
         label="Use this add-on"
         isOn={addon.enabled}
         disabled={isLocked}
@@ -33,6 +35,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
       />
       {rows && (
         <SwitchSetting
+          icon={<HomeIcon />}
           label="Show on Home"
           hint={rows === 'catalogues' ? 'Its catalogues, as rows in Halo' : 'Its rows, below your own music'}
           isOn={!addon.hideCatalogs}
@@ -42,6 +45,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
       )}
       {hasLinks(addon) && (
         <SwitchSetting
+          icon={<ServerIcon />}
           label="Play through this server"
           hint="Apps never see its links, which may hold a personal key. Uses this server's internet connection."
           isOn={addon.relayed}
@@ -50,6 +54,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
         />
       )}
       <TextSetting
+        icon={<TagIcon />}
         label="Name"
         value={addon.name}
         maxLength={LONGEST_NAME}
@@ -57,6 +62,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
         onSave={(name) => onSave({ name })}
       />
       <TextSetting
+        icon={<PictureIcon />}
         label="Logo"
         hint={addon.customLogo && <OwnLogo addon={addon} isLocked={isLocked} onTurn={onTurn} />}
         placeholder="Address of a picture"
@@ -66,7 +72,7 @@ export function AddonSettings({ addon, isLocked, onTurn, onSave, onChanged }: Ad
         disabled={isLocked}
         onSave={(logo) => onSave({ logo })}
       />
-      <Setting label="Address" hint={addon.address}>
+      <Setting icon={<GlobeIcon />} label="Address" hint={addon.address}>
         {addon.configureUrl && <OutsideLink href={addon.configureUrl}>Configure</OutsideLink>}
         <Button onClick={() => setIsMoving(true)} disabled={isLocked}>
           {takesKey(addon) ? 'Change address or key' : 'Change address'}

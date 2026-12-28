@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     controls::{back_link, button, fact, heading, setting, setting_box, switch},
+    icons::Icon,
     screens::{ScreenEvent, Sources},
     state::save,
     theme::{Palette, TypeScale},
@@ -169,6 +170,7 @@ impl AddOnPage {
     /// A row with a switch that sets one thing.
     fn switch_row(
         &self,
+        icon: Icon,
         name: &'static str,
         hint: &'static str,
         is_on: bool,
@@ -184,12 +186,13 @@ impl AddOnPage {
         };
         let is_saving = self.sources.owned.services.read(cx).is_saving();
         let control = switch(name, is_on, palette, toggle).disabled(is_saving);
-        setting(name, hint, palette, control)
+        setting(icon, name, hint, palette, control)
     }
 
     fn setting_rows(&self, service: &Service, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let palette = Palette::of(cx);
         let mut rows = vec![self.switch_row(
+            Icon::Power,
             "Use this add-on",
             "",
             service.enabled,
@@ -198,6 +201,7 @@ impl AddOnPage {
         )];
         if let Some(hint) = rows_hint(service) {
             rows.push(self.switch_row(
+                Icon::Home,
                 "Show on Home",
                 hint,
                 !service.hide_catalogs,
@@ -207,6 +211,7 @@ impl AddOnPage {
         }
         if has_media(service) {
             rows.push(self.switch_row(
+                Icon::Server,
                 "Play through this server",
                 "Apps never see its links, which may hold a personal key. Uses this server's \
                  internet connection.",
@@ -215,9 +220,15 @@ impl AddOnPage {
                 cx,
             ));
         }
-        rows.push(setting("Name", "", palette, self.name.clone()));
+        rows.push(setting(Icon::Tag, "Name", "", palette, self.name.clone()));
         let logo_hint = "Empty for the add-on's own";
-        rows.push(setting("Logo", logo_hint, palette, self.logo.clone()));
+        rows.push(setting(
+            Icon::Picture,
+            "Logo",
+            logo_hint,
+            palette,
+            self.logo.clone(),
+        ));
         rows.push(self.address_row(service, cx));
         rows
     }
@@ -241,7 +252,13 @@ impl AddOnPage {
             .gap(px(8.))
             .children(configure)
             .child(button(label, palette, change));
-        setting("Address", service.address.clone(), palette, control)
+        setting(
+            Icon::Globe,
+            "Address",
+            service.address.clone(),
+            palette,
+            control,
+        )
     }
 
     /// What the add-on says about itself, and how it is doing.

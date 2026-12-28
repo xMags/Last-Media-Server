@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     controls::{Scroller, heading, setting, setting_box, setting_value},
+    icons::Icon,
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
@@ -74,7 +75,13 @@ impl Render for AccountScreen {
         let rows = [
             theme_row(&self.sources.preferences, palette, cx),
             password_row(palette, change_password),
-            setting("Server", address, palette, setting_value(server, palette)),
+            setting(
+                Icon::Server,
+                "Server",
+                address,
+                palette,
+                setting_value(server, palette),
+            ),
             version_row(&self.sources.updates, palette, cx),
             sign_out_row(&session, palette, cx),
         ];

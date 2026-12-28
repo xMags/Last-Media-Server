@@ -58,6 +58,8 @@ export function BoxTable({ columns, children }: BoxTableProps) {
 }
 
 interface SettingProps {
+  /** A line icon in front of its name. */
+  icon?: ReactNode
   label: string
   hint?: ReactNode
   problem?: string | null
@@ -65,13 +67,16 @@ interface SettingProps {
 }
 
 /** What it is on the left, and its control on the right. */
-export function Setting({ label, hint, problem, children }: SettingProps) {
+export function Setting({ icon, label, hint, problem, children }: SettingProps) {
   return (
     <div className="setting">
-      <div>
-        <p>{label}</p>
-        {hint && <div className="hint">{hint}</div>}
-        <Problem text={problem ?? null} />
+      <div className="setting-about">
+        {icon}
+        <div>
+          <p>{label}</p>
+          {hint && <div className="hint">{hint}</div>}
+          <Problem text={problem ?? null} />
+        </div>
       </div>
       {children && <div className="setting-control">{children}</div>}
     </div>
@@ -93,6 +98,7 @@ export function SwitchSetting({ isOn, onChange, disabled, ...rest }: SwitchSetti
 }
 
 interface TextSettingProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+  icon?: ReactNode
   label: string
   hint?: ReactNode
   value: string
@@ -100,7 +106,7 @@ interface TextSettingProps extends Omit<InputHTMLAttributes<HTMLInputElement>, '
 }
 
 /** Saved on Enter or when leaving the field. What the server refuses goes back to how it was. */
-export function TextSetting({ label, hint, value, onSave, ...rest }: TextSettingProps) {
+export function TextSetting({ icon, label, hint, value, onSave, ...rest }: TextSettingProps) {
   const [typed, setTyped] = useState(value)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => setTyped(value), [value])
@@ -125,7 +131,7 @@ export function TextSetting({ label, hint, value, onSave, ...rest }: TextSetting
     setTyped(value)
   }
   return (
-    <Setting label={label} hint={hint} problem={problem}>
+    <Setting icon={icon} label={label} hint={hint} problem={problem}>
       <input
         className="field"
         aria-label={label}

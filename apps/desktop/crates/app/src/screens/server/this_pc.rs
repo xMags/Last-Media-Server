@@ -1,5 +1,6 @@
 use crate::{
     controls::{button, setting, setting_box, switch},
+    icons::Icon,
     screens::ScreenEvent,
     state::Session,
     theme::Palette,
@@ -77,18 +78,21 @@ impl Render for ThisPc {
         });
         let rows = [
             setting(
+                Icon::Power,
                 "Start with Windows",
                 "The server is there as soon as you sign in to this PC.",
                 palette,
                 start,
             ),
             setting(
+                Icon::Server,
                 "Server is running",
                 "It goes on when this window is closed. Stopped, no app can use it.",
                 palette,
                 button("Stop the server", palette, stop),
             ),
             setting(
+                Icon::Log,
                 "Log",
                 "What the server did, and what went wrong",
                 palette,

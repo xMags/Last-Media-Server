@@ -3,6 +3,7 @@ use crate::{
         CONTROL_WIDTH, alert, button, field_box, link, main_button, said, setting_value,
         setting_with_notes,
     },
+    icons::Icon,
     state::{Remote, save},
     theme::Palette,
 };
@@ -191,6 +192,12 @@ impl Render for TmdbKeySetting {
         } else {
             self.saved_key(state, cx)
         };
-        setting_with_notes(NAME, self.notes(state, is_form, palette), palette, control)
+        setting_with_notes(
+            Icon::Key,
+            NAME,
+            self.notes(state, is_form, palette),
+            palette,
+            control,
+        )
     }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { InfoIcon } from '../controls/icons'
 import { Setting } from '../controls/panels'
 import { useIsAway } from '../state/session'
 
@@ -6,7 +7,7 @@ export function VersionSetting() {
   const version = useServerVersion()
   if (!version) return null
   return (
-    <Setting label="Version">
+    <Setting icon={<InfoIcon />} label="Version">
       <span>{version}</span>
     </Setting>
   )

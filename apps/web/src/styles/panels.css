@@ -141,6 +141,22 @@
   border-bottom: 0;
 }
 
+.setting-about {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.setting-about > div {
+  min-width: 0;
+}
+
+.setting-about > svg {
+  flex: none;
+  color: var(--ink3);
+}
+
 .setting .hint {
   margin-top: 2px;
   overflow-wrap: anywhere;

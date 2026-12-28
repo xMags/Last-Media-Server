@@ -3,6 +3,7 @@ import { send } from '../api/client'
 import { Button } from '../controls/buttons'
 import { Dialog, Problem, useSaving } from '../controls/Dialog'
 import { Field } from '../controls/fields'
+import { LockIcon } from '../controls/icons'
 import { Setting } from '../controls/panels'
 import { NewPassword, passwordProblem } from '../entry/NewPassword'
 import { say } from '../state/message'
@@ -12,7 +13,7 @@ export function PasswordSetting() {
   const [isOpen, setIsOpen] = useState(false)
   const isAway = useIsAway()
   return (
-    <Setting label="Password">
+    <Setting icon={<LockIcon />} label="Password">
       <Button onClick={() => setIsOpen(true)} disabled={isAway}>
         Change password
       </Button>

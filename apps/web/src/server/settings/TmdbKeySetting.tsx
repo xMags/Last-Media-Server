@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import type { Settings } from '../../api/types'
 import { Button, OutsideLink } from '../../controls/buttons'
 import { Confirm, useSaving } from '../../controls/Dialog'
+import { KeyIcon } from '../../controls/icons'
 import { Setting } from '../../controls/panels'
 import { removeTmdbKey, saveTmdbKey } from '../../state/settings'
 
@@ -20,7 +21,12 @@ export function TmdbKeySetting({ state, isLocked }: TmdbKeySettingProps) {
 
   if (state !== 'none' && !isReplacing) {
     return (
-      <Setting label="TMDB key" hint="Search by actor and director" problem={state === 'refused' ? REFUSED : null}>
+      <Setting
+        icon={<KeyIcon size={18} />}
+        label="TMDB key"
+        hint="Search by actor and director"
+        problem={state === 'refused' ? REFUSED : null}
+      >
         {state === 'working' && <span className="quiet">Working</span>}
         <Button onClick={() => setIsReplacing(true)} disabled={isLocked}>
           Replace
@@ -69,7 +75,7 @@ function KeyForm({ isLocked, onSaved, onCancel }: KeyFormProps) {
     </>
   )
   return (
-    <Setting label="TMDB key" hint={hint} problem={problem}>
+    <Setting icon={<KeyIcon size={18} />} label="TMDB key" hint={hint} problem={problem}>
       <form className="key-form" onSubmit={save}>
         <input
           className="field"

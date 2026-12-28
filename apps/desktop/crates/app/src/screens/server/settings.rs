@@ -8,16 +8,17 @@ use super::{
 };
 use crate::{
     controls::{Chosen, Menu, Toggle, setting, setting_box, setting_value, switch},
+    icons::Icon,
     screens::{
         ScreenEvent, Sources,
         personal::{password_row, sign_out_row, theme_row, version_row},
     },
     state::{Remote, save},
-    theme::Palette,
+    theme::{Layout, Palette},
 };
 use gpui_kit::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, IntoElement, Render,
-    Stateful, Subscription, Task, Window, div, prelude::*, px,
+    Stateful, Subscription, Window, div, prelude::*, px,
 };
 use lms_api::{Client, SettingChange, Settings, WayIn};
 use lms_library::COUNTRIES;
@@ -40,8 +41,6 @@ pub struct SettingsPage {
     country_menu: Entity<Menu>,
     tmdb_key: Entity<TmdbKeySetting>,
     this_pc: Option<Entity<ThisPc>>,
-    server_version: Option<String>,
-    _asking: Task<()>,
     dialog: DialogSlot,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -78,6 +77,7 @@ impl SettingsPage {
                     this.ask_to_remove_tmdb_key(window, cx);
                 },
             ),
+            cx.observe(&sources.owned.overview, |_, _, cx| cx.notify()),
             cx.observe(&sources.preferences, |_, _, cx| cx.notify()),
             cx.observe(&sources.updates, |_, _, cx| cx.notify()),
             cx.subscribe_in(
@@ -113,36 +113,18 @@ impl SettingsPage {
 
         let focus = cx.focus_handle();
         let mut page = Self {
-            _asking: Self::ask_for_version(&sources, cx),
             sources,
             server_name,
             rescan_menu,
             country_menu,
             tmdb_key,
             this_pc,
-            server_version: None,
             dialog: DialogSlot::new(focus.clone()),
             focus,
             _subscriptions: subscriptions,
         };
         page.show_name(window, cx);
         page
-    }
-
-    fn ask_for_version(sources: &Sources, cx: &mut Context<Self>) -> Task<()> {
-        let session = sources.session.clone();
-        let answer = session.update(cx, |session, cx| session.request(Client::health, cx));
-        cx.spawn(async move |this, cx| {
-            // Without it the page only lacks one row.
-            let Ok(health) = answer.await else {
-                return;
-            };
-            this.update(cx, |this, cx| {
-                this.server_version = Some(health.version);
-                cx.notify();
-            })
-            .ok();
-        })
     }
 
     fn show_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,7 +176,12 @@ impl SettingsPage {
             .show(dialog, |page| &mut page.dialog, window, cx);
     }
 
-    fn server_rows(&self, settings: &Settings, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+    fn server_rows(
+        &self,
+        settings: &Settings,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
         let palette = Palette::of(cx);
         let watch = self.setting_switch(
             "Notice new files straight away",
@@ -216,31 +203,50 @@ impl SettingsPage {
 
         let mut rows = vec![
             setting(
+                Icon::Tag,
                 "Server name",
                 "Shown in apps",
                 palette,
                 self.server_name.clone(),
             ),
-            setting("Notice new files straight away", "", palette, watch),
             setting(
+                Icon::NewFiles,
+                "Notice new files straight away",
+                "",
+                palette,
+                watch,
+            ),
+            setting(
+                Icon::Clock,
                 "Full scan",
                 "Finds changes on network drives that don't report them.",
                 palette,
                 self.rescan_menu.clone(),
             ),
-            setting("Music charts from", "", palette, self.country_menu.clone()),
+            setting(
+                Icon::Charts,
+                "Music charts from",
+                "",
+                palette,
+                self.country_menu.clone(),
+            ),
             div().id("tmdb-key").child(self.tmdb_key.clone()),
             self.proxy_row(settings, cx),
         ];
         let port = settings.port.to_string();
+        // In a wide window the list of the Server pages tells it.
+        let is_narrow = Layout::new(window.viewport_size().width).is_narrow;
+        let overview = self.sources.owned.overview.read(cx).value();
+        let version = overview.and_then(|overview| overview.version.clone());
+        let version = version.filter(|_| is_narrow);
         let facts = [
-            ("Media folder", settings.media_root.clone()),
-            ("Port", Some(port)),
-            ("Version", self.server_version.clone()),
+            (Icon::Folder, "Media folder", settings.media_root.clone()),
+            (Icon::Plug, "Port", Some(port)),
+            (Icon::Info, "Version", version),
         ];
-        for (name, value) in facts {
+        for (icon, name, value) in facts {
             let value = value.map(|value| setting_value(value, palette));
-            rows.extend(value.map(|value| setting(name, "", palette, value)));
+            rows.extend(value.map(|value| setting(icon, name, "", palette, value)));
         }
         rows
     }
@@ -272,7 +278,7 @@ impl SettingsPage {
             control = control.disabled(true);
         }
         let hint = "Lets the server see the address of each visitor instead of the proxy's.";
-        setting(name, hint, Palette::of(cx), control)
+        setting(Icon::Shield, name, hint, Palette::of(cx), control)
     }
 
     fn own_rows(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
@@ -295,7 +301,10 @@ impl Render for SettingsPage {
         let source = self.sources.owned.settings.clone();
         let settings = source.read(cx).value().cloned();
         let server = match settings {
-            Some(settings) => Some(setting_box(self.server_rows(&settings, cx), palette)),
+            Some(settings) => Some(setting_box(
+                self.server_rows(&settings, window, cx),
+                palette,
+            )),
             None => failed_load(&source, palette, cx),
         };
         let this_pc = self.this_pc.clone().map(|this_pc| {

@@ -6,6 +6,7 @@ import { AppsTable } from '../connect/AppsTable'
 import { ConnectDialog, type MadeKey } from '../connect/ConnectDialog'
 import { Button } from '../controls/buttons'
 import { Problem } from '../controls/Dialog'
+import { ServerIcon } from '../controls/icons'
 import { Section, Setting } from '../controls/panels'
 import { useIsAway, useMe } from '../state/session'
 import { type Answer, useAnswer } from '../state/useAnswer'
@@ -28,7 +29,11 @@ export function AccountPage() {
         <div className="box settings">
           <ThemeSetting />
           <PasswordSetting />
-          {mine.data && <Setting label="Server">{mine.data.serverName}</Setting>}
+          {mine.data && (
+            <Setting icon={<ServerIcon />} label="Server">
+              {mine.data.serverName}
+            </Setting>
+          )}
           <VersionSetting />
           <SignOutSetting />
         </div>

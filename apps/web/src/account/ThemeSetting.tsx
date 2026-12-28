@@ -1,4 +1,5 @@
 import { ChoiceBar } from '../controls/fields'
+import { MoonIcon } from '../controls/icons'
 import { Setting } from '../controls/panels'
 import { type ThemeChoice, chooseTheme, useThemeChoice } from '../state/theme'
 
@@ -10,7 +11,7 @@ const THEMES: Array<{ value: ThemeChoice; name: string }> = [
 
 export function ThemeSetting() {
   return (
-    <Setting label="Theme" hint="In this browser only">
+    <Setting icon={<MoonIcon />} label="Theme" hint="In this browser only">
       <ChoiceBar label="Theme" choices={THEMES} value={useThemeChoice()} onChange={chooseTheme} />
     </Setting>
   )

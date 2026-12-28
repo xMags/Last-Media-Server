@@ -1,3 +1,4 @@
+import { ChartsIcon } from '../../controls/icons'
 import { countries } from '../../library/countries'
 import { useIsAway } from '../../state/session'
 import { changeSettings, useSettings } from '../../state/settings'
@@ -15,6 +16,7 @@ export function MusicCountrySetting() {
   if (!settings) return null
   return (
     <ChoiceSetting
+      icon={<ChartsIcon />}
       label="Music charts from"
       choices={CHOICES}
       value={settings.musicCountry}
