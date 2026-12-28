@@ -6,6 +6,7 @@ mod countries;
 pub mod dates;
 mod episodes;
 pub mod folders;
+mod glance;
 mod glide;
 mod grid;
 mod links;
@@ -21,6 +22,7 @@ pub mod words;
 pub use colour::{ArtworkColour, PageColour};
 pub use countries::COUNTRIES;
 pub use episodes::{EpisodeRow, EpisodeState, episode_rows, season_name};
+pub use glance::{StoragePart, here_today, storage};
 pub use glide::Glide;
 pub use grid::{Direction, FilledRow, Fit, Row, Spot, fill_rows, step};
 pub use links::{album_link, episode_link, film_link};
@@ -29,6 +31,7 @@ pub use scans::{scan_line, scan_state};
 pub use search::SearchText;
 pub use server_status::{
     ServerStatus, Tone, add_ons_status, libraries_status, outside_status, people_status,
+    settings_status,
 };
 pub use sort::Sort;
 pub use titles::{Shelf, Shelves, Title, more_in_genre};

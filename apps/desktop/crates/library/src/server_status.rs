@@ -101,6 +101,10 @@ pub fn outside_status(outside: &Outside) -> ServerStatus {
     ServerStatus::plain(domain_of(&outside.outside_url))
 }
 
+pub fn settings_status(version: &str) -> ServerStatus {
+    ServerStatus::plain(format!("Version {version}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,12 +3,47 @@ import type { FolderCounts, LinkedService, OutsideView, ScanProgress, User } fro
 import { brings, cataloguesByType, homeRows, movedTo, statusOf } from '../src/library/addons'
 import { appAddress, keyDetails, keyHint } from '../src/library/apps'
 import { isToday } from '../src/library/dates'
+import { hereToday, storage } from '../src/library/glance'
 import { holds, shortPath, takenBy, withFolder } from '../src/library/folders'
 import { domainHere, domainOf, pausedLine, proxyTarget, recordName } from '../src/library/outside'
 import { accessAfter, accessLine, signInState } from '../src/library/people'
 import { scanLine, scanState } from '../src/library/scans'
-import { addonsStatus, librariesStatus, outsideStatus, peopleStatus } from '../src/library/serverStatus'
+import {
+  addonsStatus,
+  librariesStatus,
+  outsideStatus,
+  peopleStatus,
+  settingsStatus,
+} from '../src/library/serverStatus'
 import { holdings } from '../src/library/words'
+
+describe('the boxes below the list of the Server pages', () => {
+  it('adds up the libraries of a kind', () => {
+    const libraries = [
+      { kind: 'music', bytes: 5 },
+      { kind: 'movies', bytes: 100 },
+      { kind: 'shows', bytes: 0 },
+      { kind: 'movies', bytes: 20 },
+    ] as const
+    expect(storage([...libraries])).toEqual([
+      { shelf: 'films', bytes: 120 },
+      { shelf: 'music', bytes: 5 },
+    ])
+    expect(storage([])).toEqual([])
+  })
+
+  it('puts the last one here first', () => {
+    const now = new Date(2026, 11, 28, 15, 30)
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+    const people = [
+      { name: 'Earlier', lastActiveAt: at(28, 9) },
+      { name: 'Never', lastActiveAt: null },
+      { name: 'Last week', lastActiveAt: at(21, 9) },
+      { name: 'Later', lastActiveAt: at(28, 14) },
+    ]
+    expect(hereToday(people, now).map((person) => person.name)).toEqual(['Later', 'Earlier'])
+  })
+})
 
 describe('folders of a library', () => {
   const counts: FolderCounts = { videos: 0, audio: 0, episodes: 0, bytes: 0, complete: true }
@@ -181,6 +216,7 @@ describe('the list of the Server pages', () => {
     const failing = { enabled: true, status: 'error' } as const
     // One that is off may still carry its last failure.
     const off = { enabled: false, status: 'error' } as const
+    expect(settingsStatus('0.2.5').text).toBe('Version 0.2.5')
     expect(peopleStatus(1, 0).text).toBe('1 person')
     expect(peopleStatus(3, 5).text).toBe('3 people · 5 apps')
     expect(text(addonsStatus([]))).toBe('None yet, plain')

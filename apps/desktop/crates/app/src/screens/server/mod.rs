@@ -9,6 +9,7 @@ mod connect_dialog;
 mod connected_apps;
 mod dialogs;
 mod folder_browser;
+mod glance;
 mod invite_dialog;
 mod libraries;
 mod library_dialog;
@@ -34,13 +35,15 @@ use crate::{
     theme::{Layout, Palette, TypeScale},
 };
 use add_ons::AddOnsPage;
+use glance::{here_today_box, storage_box};
 use gpui_kit::{
     AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, IntoElement, Render,
-    Role, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px, svg,
+    Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px, svg,
 };
 use libraries::LibrariesPage;
 use lms_library::{
-    ServerStatus, Tone, add_ons_status, libraries_status, outside_status, people_status,
+    ServerStatus, Tone, add_ons_status, here_today, libraries_status, outside_status,
+    people_status, settings_status, storage,
 };
 use outside::OutsidePage;
 use people::PeoplePage;
@@ -49,6 +52,9 @@ use settings::SettingsPage;
 const LIST_WIDTH: f32 = 184.0;
 const LIST_GAP: f32 = 40.0;
 const ROW_RADIUS: f32 = 6.0;
+/// Lower windows have no room for both boxes below the list, or for any.
+const ONE_BOX_HEIGHT: f32 = 520.0;
+const BOTH_BOXES_HEIGHT: f32 = 660.0;
 /// How wide a page without tables gets.
 const COLUMN_WIDTH: f32 = 760.0;
 
@@ -122,6 +128,7 @@ impl ServerScreen {
     /// Asks for what the list tells about the sections, and keeps it up to date.
     fn watch_statuses(sources: &Sources, cx: &mut Context<Self>) -> Vec<Subscription> {
         let owned = &sources.owned;
+        owned.overview.update(cx, Remote::refresh);
         owned.libraries.update(cx, Remote::refresh);
         owned.people.update(cx, Remote::refresh);
         owned.apps.update(cx, Remote::refresh);
@@ -135,6 +142,7 @@ impl ServerScreen {
         })
         .detach();
         vec![
+            cx.observe(&owned.overview, |_, _, cx| cx.notify()),
             cx.observe(&owned.libraries, |_, _, cx| cx.notify()),
             cx.observe(&sources.unnamed, |_, _, cx| cx.notify()),
             cx.observe(&owned.people, |_, _, cx| cx.notify()),
@@ -159,8 +167,33 @@ impl ServerScreen {
             }
             Section::AddOns => Some(add_ons_status(owned.services.read(cx).value()?)),
             Section::Outside => Some(outside_status(owned.outside.read(cx).value()?)),
-            Section::Settings => None,
+            Section::Settings => {
+                let overview = owned.overview.read(cx).value()?;
+                overview.version.as_deref().map(settings_status)
+            }
         }
+    }
+
+    /// How full the server is and who was here, which the page of people tells by itself.
+    fn boxes(&self, window: &Window, palette: Palette, cx: &App) -> Vec<Stateful<Div>> {
+        let owned = &self.sources.owned;
+        let height = window.viewport_size().height;
+        let room = match height {
+            height if height >= px(BOTH_BOXES_HEIGHT) => 2,
+            height if height >= px(ONE_BOX_HEIGHT) => 1,
+            _ => 0,
+        };
+
+        let libraries = owned.libraries.read(cx).value();
+        let parts = libraries.map(|libraries| storage(libraries));
+        let parts = parts.filter(|parts| !parts.is_empty());
+        let people = owned.people.read(cx).value();
+        let people = people.map(|people| here_today(people));
+        let people = people.filter(|people| !people.is_empty() && self.section != Section::People);
+
+        let storage = parts.map(|parts| storage_box(&parts, palette));
+        let here = people.map(|people| here_today_box(&people, palette));
+        storage.into_iter().chain(here).take(room).collect()
     }
 
     /// Opens the libraries with the dialog for a new one.
@@ -280,22 +313,31 @@ impl Render for ServerScreen {
         let rows =
             Section::ALL.map(|section| self.section_row(section, layout.is_narrow, palette, cx));
         // The names line up with the page, their rows reach a little past it.
-        let list = div()
+        let tabs = div()
             .id("sections")
             .role(Role::TabList)
             .aria_label("Server")
             .flex()
             .flex_none()
-            .mx(px(-12.))
             .children(rows);
         let list = if layout.is_narrow {
-            list.px(px(layout.side)).pb(px(12.))
+            tabs.mx(px(-12.))
+                .px(px(layout.side))
+                .pb(px(12.))
+                .into_any_element()
         } else {
-            list.flex_col()
-                .gap(px(2.))
+            let boxes = self.boxes(window, palette, cx);
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .gap(px(10.))
                 .w(px(LIST_WIDTH + 12.0))
                 .ml(px(layout.side - 12.0))
                 .mr(px(LIST_GAP - layout.side))
+                .child(tabs.flex_col().gap(px(2.)).pb(px(8.)))
+                .children(boxes)
+                .into_any_element()
         };
         let page = div()
             .px(px(layout.side))

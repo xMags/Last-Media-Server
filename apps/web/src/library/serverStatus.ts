@@ -36,6 +36,10 @@ export function addonsStatus(addons: Array<Pick<LinkedService, 'enabled' | 'stat
   return failures > 0 ? failing(`${failures} not responding`) : plain(`${inUse.length} on`)
 }
 
+export function settingsStatus(version: string): ServerStatus {
+  return plain(`Version ${version}`)
+}
+
 export function outsideStatus({ mode, outsideUrl, tunnel }: OutsideView): ServerStatus {
   if (mode === 'off') return plain('Home network only')
   if (mode === 'tunnel' && tunnel.tokenSet) {

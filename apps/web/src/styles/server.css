@@ -15,13 +15,127 @@
   margin-left: max(0px, 50% - var(--column) / 2 - 106px);
 }
 
-.server-pages {
+.server-side {
   position: sticky;
   top: calc(var(--page-top) + 12px);
+  align-self: start;
+}
+
+.server-pages {
   display: flex;
   flex-direction: column;
-  align-self: start;
   gap: 2px;
+}
+
+.glance-boxes {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.glance-box {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.glance-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 20px;
+}
+
+.glance-heading b {
+  font-weight: 600;
+}
+
+.glance-box li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+}
+
+.glance-people {
+  padding-top: 4px;
+}
+
+.glance-people li {
+  height: 30px;
+}
+
+.glance-name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--up2);
+  color: var(--ink2);
+}
+
+.storage-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+/* Enough for the smallest part to be seen. */
+.storage-bar span {
+  min-width: 3px;
+}
+
+.storage-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.storage-films {
+  background: var(--ink);
+}
+
+.storage-shows {
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.storage-videos {
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+.storage-music {
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+/* Lower windows have no room for both boxes below the list, or for any. */
+@media (max-height: 659px) {
+  .glance-box + .glance-box {
+    display: none;
+  }
+}
+
+@media (max-height: 519px) {
+  .glance-boxes {
+    display: none;
+  }
 }
 
 .server-pages a {
@@ -482,9 +596,16 @@
     padding: 12px var(--side) 32px;
   }
 
-  .server-pages {
+  .server-side {
     position: static;
+  }
+
+  .server-pages {
     flex-flow: row wrap;
+  }
+
+  .glance-boxes {
+    display: none;
   }
 
   .server-pages a {

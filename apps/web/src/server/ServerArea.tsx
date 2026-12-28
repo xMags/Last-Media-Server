@@ -6,6 +6,7 @@ import type { ServerStatus } from '../library/serverStatus'
 import { type Route, SERVER_PAGES, type ServerPage, pathOf } from '../library/routes'
 import { AddonPage } from './addons/AddonPage'
 import { AddonsPage } from './addons/AddonsPage'
+import { GlanceBoxes } from './GlanceBoxes'
 import { LibrariesPage } from './libraries/LibrariesPage'
 import { OutsidePage } from './outside/OutsidePage'
 import { PeoplePage } from './people/PeoplePage'
@@ -35,17 +36,20 @@ export function ServerArea({ route }: { route: Extract<Route, { page: 'server' |
   const isColumn = route.page === 'addon' || PAGES[section].isColumn
   return (
     <div className="server">
-      <nav className="server-pages" aria-label="Server">
-        {SERVER_PAGES.map((page) => (
-          <PageLink
-            key={page}
-            to={pathOf({ page: 'server', section: page })}
-            aria-current={page === section ? 'page' : undefined}
-          >
-            <PageName page={page} status={status[page]} />
-          </PageLink>
-        ))}
-      </nav>
+      <div className="server-side">
+        <nav className="server-pages" aria-label="Server">
+          {SERVER_PAGES.map((page) => (
+            <PageLink
+              key={page}
+              to={pathOf({ page: 'server', section: page })}
+              aria-current={page === section ? 'page' : undefined}
+            >
+              <PageName page={page} status={status[page]} />
+            </PageLink>
+          ))}
+        </nav>
+        <GlanceBoxes section={section} />
+      </div>
       <div className={isColumn ? 'middle-column' : undefined}>
         {route.page === 'addon' ? (
           <AddonPage key={route.id} id={route.id} />

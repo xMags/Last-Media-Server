@@ -1,4 +1,4 @@
-import type { AccessKey, LinkedService, OutsideView, User } from '../api/types'
+import type { AccessKey, LinkedService, OutsideView, Overview, User } from '../api/types'
 import type { ServerPage } from '../library/routes'
 import {
   type ServerStatus,
@@ -6,6 +6,7 @@ import {
   librariesStatus,
   outsideStatus,
   peopleStatus,
+  settingsStatus,
 } from '../library/serverStatus'
 import { useLibraries } from '../state/libraries'
 import { useUnnamed } from '../state/unnamed'
@@ -18,6 +19,7 @@ const TUNNEL_MS = 10_000
 export function useServerStatus(): Record<ServerPage, ServerStatus | null> {
   const { list: libraries } = useLibraries()
   const { waiting } = useUnnamed()
+  const { data: overview } = useAnswer<Overview>('/overview')
   const { data: people } = useAnswer<User[]>('/users')
   const { data: apps } = useAnswer<AccessKey[]>('/keys')
   const { data: addons } = useAnswer<LinkedService[]>('/links')
@@ -27,6 +29,6 @@ export function useServerStatus(): Record<ServerPage, ServerStatus | null> {
     people: people && apps && peopleStatus(people.length, apps.length),
     addons: addons && addonsStatus(addons),
     outside: outside && outsideStatus(outside),
-    settings: null,
+    settings: overview && settingsStatus(overview.version),
   }
 }

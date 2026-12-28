@@ -186,6 +186,8 @@ pub struct MyAccount {
 /// How much the libraries hold together.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Overview {
+    /// Of the server.
+    pub version: Option<String>,
     pub totals: Totals,
 }
 
