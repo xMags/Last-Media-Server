@@ -44,6 +44,10 @@
   --floating-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / 35%);
   --veil: rgb(0 0 0 / 55%);
 
+  --logo-top: #8259ff;
+  --logo-middle: #ff4f9a;
+  --logo-bottom: #ff8c38;
+
   --font: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif;
   --display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif;
   --code: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;

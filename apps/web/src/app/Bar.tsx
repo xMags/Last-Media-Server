@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { PageLink } from '../controls/buttons'
 import { SearchIcon } from '../controls/icons'
+import { Logo } from '../controls/Logo'
 import { ACCOUNT, type Route, pathOf } from '../library/routes'
 import { searchWords } from '../library/search'
 import { SHELF_NAMES, SHELVES, type Shelf, countMatches } from '../library/titles'
@@ -26,6 +27,7 @@ export function Bar({ route, isAway }: BarProps) {
         <Backdrop />
       </div>
       <header className={isSearching ? 'bar searching' : 'bar'}>
+        <Logo />
         <nav aria-label="Library">
           {SHELVES.map((shelf) => (
             <ShelfTab key={shelf} shelf={shelf} isCurrent={shelfAt(route) === shelf} />

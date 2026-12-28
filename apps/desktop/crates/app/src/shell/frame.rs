@@ -2,14 +2,18 @@
 
 use super::Shell;
 use crate::{
-    controls::{announcement, search_field},
-    theme::{Layout, Palette},
+    controls::{announcement, logo, search_field},
+    theme::{Layout, Palette, logo_colours},
     window::{BAR_HEIGHT, CaptionButtons, Tab, tab},
 };
 use gpui_kit::{
     AnyElement, App, Context, IntoElement, Role, Window, WindowControlArea, div, prelude::*, px,
 };
 use lms_library::{SearchText, Shelf};
+
+const LOGO_HEIGHT: f32 = 20.0;
+/// Between the logo and the first tab, which has a space of its own around its name.
+const LOGO_GAP: f32 = 8.0;
 
 impl Shell {
     pub(super) fn title_bar(
@@ -44,8 +48,8 @@ impl Shell {
             tab(name, self.place.is_some(), layout, palette, open)
         });
         let drag = |area: gpui_kit::Div| area.h_full().window_control_area(WindowControlArea::Drag);
-        // The first name starts where the page below does.
-        let start = layout.side - if layout.is_narrow { 9.0 } else { 12.0 };
+        // The pages before sign-in show it above their title.
+        let mark = is_signed_in.then(|| logo(LOGO_HEIGHT, logo_colours()));
 
         div()
             .h(px(BAR_HEIGHT))
@@ -53,7 +57,13 @@ impl Shell {
             .flex_none()
             .flex()
             .items_center()
-            .child(drag(div().w(px(start)).flex_none()))
+            // The logo starts where the page below does.
+            .child(
+                drag(div().flex().items_center().flex_none())
+                    .pl(px(layout.side))
+                    .pr(px(LOGO_GAP))
+                    .children(mark),
+            )
             .children(tabs)
             .child(drag(div().min_w(px(16.)).flex_1()))
             .children(search)

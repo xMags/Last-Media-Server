@@ -10,8 +10,27 @@
   display: flex;
   align-items: stretch;
   height: var(--bar);
-  /* The first word is in line with the page below. */
   padding: 0 calc(var(--side) - 12px);
+}
+
+.bar .logo {
+  flex: none;
+  align-self: center;
+  height: 20px;
+  /* In line with the page below. */
+  margin: 0 8px 0 12px;
+}
+
+.bar .logo path:nth-child(1) {
+  fill: var(--logo-top);
+}
+
+.bar .logo path:nth-child(2) {
+  fill: var(--logo-middle);
+}
+
+.bar .logo path:nth-child(3) {
+  fill: var(--logo-bottom);
 }
 
 .bar nav {
@@ -201,6 +220,10 @@
     padding: 0 calc(var(--side) - 9px);
   }
 
+  .bar .logo {
+    margin-left: 9px;
+  }
+
   .bar-space {
     display: none;
   }
@@ -263,6 +286,11 @@
   .bar.searching,
   .bar:has(.search:focus-within) {
     flex-wrap: wrap;
+  }
+
+  /* There the tabs need the room. */
+  .bar .logo {
+    display: none;
   }
 
   .bar > * {

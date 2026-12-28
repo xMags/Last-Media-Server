@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from 'react'
 import { Button } from '../controls/buttons'
 import { Problem } from '../controls/Dialog'
-import { Logo } from './Logo'
+import { Logo } from '../controls/Logo'
 
 interface EntryPageProps {
   title: string

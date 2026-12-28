@@ -191,6 +191,11 @@ pub trait TypeScale: Styled + Sized {
 
 impl<E: Styled> TypeScale for E {}
 
+/// The logo's own colours, from its top part down. They are the same in both themes.
+pub fn logo_colours() -> [Rgba; 3] {
+    [rgb(0x8259ff), rgb(0xff4f9a), rgb(0xff8c38)]
+}
+
 /// The measures that change with the width of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {

@@ -1,4 +1,4 @@
-/** The logo in one colour. Its coloured form is `public/favicon.svg`. */
+/** The logo. It has one colour unless the styles of its place give each part its own. */
 export function Logo() {
   return (
     <svg className="logo" viewBox="32 16 193 224" fill="currentColor" aria-hidden="true">
