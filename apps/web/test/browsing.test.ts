@@ -69,6 +69,7 @@ describe('titles', () => {
       quality: '2160p',
       poster: '/tall.jpg',
       picture: '/wide.jpg',
+      aspect: 1.778,
     })
     expect(video).toMatchObject({ shelf: 'videos', caption: '0:42 · 2160p', picture: '/wide.jpg' })
     expect(sortsOn('videos')).toEqual(['added', 'title', 'size'])

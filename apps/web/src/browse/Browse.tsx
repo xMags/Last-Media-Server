@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { usePage, usePageWidth } from '../app/page'
-import { type Plan, planPage } from '../library/plan'
+import { type Plan, type TitleRow, planPage } from '../library/plan'
 import { SHELF_NAMES, type Shelf, type Title } from '../library/titles'
 import { watchingLine, watchingShare } from '../library/words'
 import { Tile } from '../controls/Tile'
@@ -29,8 +29,9 @@ export function Browse({ shelf }: { shelf: Shelf }) {
   const keys = useTileKeys(arranged, plan, page)
 
   const { titles, view } = arranged
-  const first = rows.first * plan.fit.columns
-  const shown = titles.slice(first, rows.end * plan.fit.columns)
+  const shownRows = plan.rows.slice(rows.first, rows.end)
+  const first = shownRows[0]?.first ?? 0
+  const shown = titles.slice(first, shownRows.at(-1)?.end ?? 0)
   const isDrawn = shown.some((title) => titleTile(title.id) === keys.current)
   const isOnCard = keys.current?.startsWith(watchingTile('')) && plan.shownCards > 0
   // The Tab key needs a tile that exists, also when the last one is scrolled out of sight.
@@ -46,7 +47,7 @@ export function Browse({ shelf }: { shelf: Shelf }) {
         <TitleList arranged={arranged} plan={plan} keys={reachable} titles={shown} first={first} />
       )}
       {titles.length > 0 && !view.isList && (
-        <Wall plan={plan} keys={reachable} titles={shown} firstRow={rows.first} />
+        <Wall plan={plan} keys={reachable} titles={titles} rows={shownRows} />
       )}
     </div>
   )
@@ -55,11 +56,10 @@ export function Browse({ shelf }: { shelf: Shelf }) {
 function usePlan({ shelf, view, titles, watching }: Arranged): Plan {
   const { width, isNarrow } = usePageWidth()
   const { isList, sizeStep } = view
-  const counts = { titles: titles.length, watching: watching.length }
-  return useMemo(
-    () => planPage({ shelf, isList, sizeStep, width, isNarrow, ...counts }),
-    [shelf, isList, sizeStep, width, isNarrow, counts.titles, counts.watching],
-  )
+  return useMemo(() => {
+    const aspects = titles.map((title) => title.aspect)
+    return planPage({ shelf, isList, sizeStep, width, isNarrow, titles: aspects, watching: watching.length })
+  }, [shelf, isList, sizeStep, width, isNarrow, titles, watching.length])
 }
 
 function Watching({ arranged, plan, keys }: { arranged: Arranged; plan: Plan; keys: TileKeys }) {
@@ -79,6 +79,7 @@ function Watching({ arranged, plan, keys }: { arranged: Arranged; plan: Plan; ke
               line={watchingLine(item)}
               picture={item.picture}
               shape="wide"
+              isWhole={item.isVideo}
               width={plan.cards.tileWidth}
               progress={watchingShare(item.progress)}
               tabIndex={tile === (keys.current ?? firstCard) ? 0 : -1}
@@ -96,22 +97,18 @@ interface WallProps {
   plan: Plan
   keys: TileKeys
   titles: Title[]
-  firstRow: number
+  /** The ones on screen. */
+  rows: TitleRow[]
 }
 
-function Wall({ plan, keys, titles, firstRow }: WallProps) {
-  const { columns, tileWidth } = plan.fit
-  const rows = Array.from({ length: Math.ceil(titles.length / columns) }, (_, index) => index)
+function Wall({ plan, keys, titles, rows }: WallProps) {
   return (
     <div data-tiles>
       {rows.map((row) => (
-        <div
-          key={firstRow + row}
-          className="browse-row tiles"
-          style={{ top: plan.titlesTop + (firstRow + row) * plan.rowHeight }}
-        >
-          {titles.slice(row * columns, (row + 1) * columns).map((title) => {
+        <div key={row.first} className="browse-row tiles" style={{ top: row.top }}>
+          {titles.slice(row.first, row.end).map((title, column) => {
             const tile = titleTile(title.id)
+            const picture = plan.pictures[row.first + column]!
             return (
               <Tile
                 key={title.id}
@@ -120,7 +117,9 @@ function Wall({ plan, keys, titles, firstRow }: WallProps) {
                 line={title.caption}
                 picture={title.picture}
                 shape={plan.shape}
-                width={tileWidth}
+                aspect={picture.aspect}
+                width={picture.width}
+                hasShadow
                 tabIndex={tile === keys.current ? 0 : -1}
                 onFocus={() => keys.moveTo(tile)}
                 onClick={() => void openTitle(title)}

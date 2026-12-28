@@ -435,6 +435,14 @@ input[type='radio']:disabled {
   transition: opacity 150ms;
 }
 
+.artwork.whole.loaded {
+  background: var(--beside-picture);
+}
+
+.artwork.whole img {
+  object-fit: contain;
+}
+
 .artwork.loaded img {
   opacity: 1;
 }

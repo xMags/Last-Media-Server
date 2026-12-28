@@ -29,7 +29,10 @@ export function FilmPage({ shelf, id }: FilmPageProps) {
   const { page: film, problem } = useDetails<Film>(detailsPath(shelf, id))
   const name = film?.name ?? listed?.name ?? ''
   usePage(name)
-  useDarkPage(film?.poster ?? listed?.picture ?? null, film?.backdrop ?? null)
+  // Behind the title little would show of a picture that is no wider than high.
+  const aspect = listed?.aspect ?? null
+  const upright = listed && aspect !== null && aspect <= 1 ? { address: listed.picture, aspect } : null
+  useDarkPage(film?.poster ?? listed?.picture ?? null, upright ? null : (film?.backdrop ?? null))
 
   return (
     <article>
@@ -40,6 +43,7 @@ export function FilmPage({ shelf, id }: FilmPageProps) {
         line={lineOf(film, listed)}
         overview={film?.overview ?? null}
         actions={film && <Actions film={film} shelf={shelf} />}
+        upright={upright}
       />
       <div className="under-hero">
         {problem && <p>{problem}</p>}

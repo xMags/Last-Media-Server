@@ -179,7 +179,7 @@ impl Browse {
     pub fn go_to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.arrange(cx);
         let plan = self.plan(window, cx);
-        let first = plan.key_rows().iter().position(|row| row.tiles > 0);
+        let first = plan.key_rows().iter().position(|row| row.tiles() > 0);
         if let Some(row) = first {
             self.go_to(&plan, Spot { row, column: 0 }, cx);
             self.focus.focus(window, cx);
@@ -232,11 +232,18 @@ impl Browse {
             shelf: self.shelf,
             is_list: view.list,
             size_step: view.size_step(SIZE_STEPS, default_size_step(self.shelf)),
-            titles: self.arranged.order.len(),
+            titles: self.aspects(cx),
             watching: self.watching(cx).len(),
         };
         let width = window.viewport_size().width;
         Plan::new(content, Layout::new(width), width.into())
+    }
+
+    /// The shapes of the titles in the order shown.
+    fn aspects(&self, cx: &Context<Self>) -> Vec<Option<f32>> {
+        let titles = self.catalogue.read(cx).shelves().on(self.shelf);
+        let shape_of = |index: &usize| titles.get(*index)?.aspect;
+        self.arranged.order.iter().map(shape_of).collect()
     }
 
     fn watching<'a>(&self, cx: &'a Context<Self>) -> &'a [WatchingItem] {

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseStreamInfo } from '../src/halo/core/sources/streamInfo.js'
-import { audioTrackLabel, createFfprobe, isCurrentProbe, parseFfprobe, qualityLabel } from '../src/library/probe.js'
+import { aspectOf, audioTrackLabel, createFfprobe, isCurrentProbe, parseFfprobe, qualityLabel } from '../src/library/probe.js'
 
 const hasFfmpeg = (() => {
   try {
@@ -49,6 +49,23 @@ describe('probe', () => {
         ...audio.map((track) => ({ codec_type: 'audio', ...track })),
       ],
     }))!
+
+  it.each([
+    ['a wide picture', {}, 1.778],
+    ['a phone clip that is stored on its side', { width: 1920, height: 1080, side_data_list: [{ rotation: -90 }] }, 0.563],
+    ['one stored upside down', { width: 1920, height: 1080, side_data_list: [{ rotation: 180 }] }, 1.778],
+    ['a picture of stretched pixels', { width: 720, height: 576, sample_aspect_ratio: '64:45' }, 1.778],
+    ['pixels of unknown shape', { width: 1080, height: 1920, sample_aspect_ratio: '0:1' }, 0.563],
+  ])('knows the shape of %s', (_, video, aspect) => {
+    expect(aspectOf(read(video))).toBe(aspect)
+  })
+
+  it('knows the shape of files read before it was stored', () => {
+    const { aspect: _, ...video } = read({ width: 1080, height: 1920 }).video!
+    expect(aspectOf({ durationSec: 1, container: 'mov', video, audio: [], subtitles: [] })).toBe(0.563)
+    expect(aspectOf(null)).toBeNull()
+  })
+
   const DOLBY_VISION = { side_data_list: [{ side_data_type: 'DOVI configuration record' }] }
 
   it.each([

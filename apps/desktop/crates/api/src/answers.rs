@@ -93,8 +93,10 @@ pub struct FilmItem {
 pub struct VideoItem {
     #[serde(flatten)]
     pub film: FilmItem,
-    /// A wide one, from the video itself.
+    /// From the video itself, in its own shape.
     pub picture: Option<String>,
+    /// The width of the picture by its height. Not told by servers before 0.2.4.
+    pub aspect: Option<f32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

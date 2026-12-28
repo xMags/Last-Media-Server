@@ -7,6 +7,10 @@ interface TileProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   line: string
   picture: string | null
   shape: Shape
+  /** Its width by its height, when that isn't the usual one of `shape`. */
+  aspect?: number
+  isWhole?: boolean
+  hasShadow?: boolean
   width: number
   /** From 0 to 1, for something stopped halfway. */
   progress?: number | null
@@ -14,10 +18,19 @@ interface TileProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /** A picture with a name and a line under it, all one button. */
-export function Tile({ name, line, picture, shape, width, progress, ...rest }: TileProps) {
+export function Tile(props: TileProps) {
+  const { name, line, picture, shape, aspect, isWhole, width, progress, ...others } = props
+  const { hasShadow = shape !== 'wide', ...rest } = others
   return (
     <button type="button" className="tile" style={{ width }} {...rest}>
-      <Artwork address={picture} name={name} shape={shape} hasShadow={shape !== 'wide'}>
+      <Artwork
+        address={picture}
+        name={name}
+        shape={shape}
+        aspect={aspect}
+        isWhole={isWhole}
+        hasShadow={hasShadow}
+      >
         {progress != null && (
           <span className="progress">
             <span style={{ width: `${progress * 100}%` }} />

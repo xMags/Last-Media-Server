@@ -22,7 +22,7 @@ pub use colour::{ArtworkColour, PageColour};
 pub use countries::COUNTRIES;
 pub use episodes::{EpisodeRow, EpisodeState, episode_rows, season_name};
 pub use glide::Glide;
-pub use grid::{Direction, Fit, Row, Spot, step};
+pub use grid::{Direction, FilledRow, Fit, Row, Spot, fill_rows, step};
 pub use links::{album_link, episode_link, film_link};
 pub use naming::{FileToName, KnownTitle, TitleSearch, episode_number};
 pub use scans::{scan_line, scan_state};

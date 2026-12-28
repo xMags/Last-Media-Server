@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 
 /** Raised when more is read from a file, so the next scan reads files saved before that again. */
-const PROBE_VERSION = 2
+const PROBE_VERSION = 3
 
 export type DynamicRange = 'Dolby Vision' | 'HDR10' | 'HLG'
 
@@ -9,6 +9,8 @@ export interface VideoTrack {
   codec: string
   width: number
   height: number
+  /** Width by height as players show it, turned and stretched as the file asks. Absent on files read before version 3. */
+  aspect?: number | null
   hdr: boolean
   /** Absent on files read before version 2, as is `bitDepth`. */
   dynamicRange?: DynamicRange | null
@@ -43,7 +45,9 @@ interface FfprobeStream {
   height?: number
   pix_fmt?: string
   color_transfer?: string
-  side_data_list?: Array<{ side_data_type?: string }>
+  /** How much wider than high each pixel is, such as `64:45`. */
+  sample_aspect_ratio?: string
+  side_data_list?: Array<{ side_data_type?: string; rotation?: number }>
   channels?: number
   tags?: { language?: string }
   disposition?: { attached_pic?: number }
@@ -86,10 +90,29 @@ function videoTrack(stream: FfprobeStream): VideoTrack | null {
     codec: stream.codec_name,
     width: stream.width ?? 0,
     height: stream.height ?? 0,
+    aspect: shownAspect(stream),
     hdr: range !== null,
     dynamicRange: range,
     bitDepth: bitDepth(stream.pix_fmt),
   }
+}
+
+/** Phones film upright by storing a wide picture and a note to turn it. */
+function shownAspect(stream: FfprobeStream): number | null {
+  if (!stream.width || !stream.height) return null
+  const [across, down] = (stream.sample_aspect_ratio ?? '').split(':').map(Number)
+  const pixel = across && down ? across / down : 1
+  const stored = (stream.width * pixel) / stream.height
+  const rotation = stream.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ?? 0
+  const isOnItsSide = Math.abs(rotation) % 180 === 90
+  return Number((isOnItsSide ? 1 / stored : stored).toFixed(3))
+}
+
+/** Width by height of the picture, or null when the file could not be read. */
+export function aspectOf(probe: ProbeInfo | null): number | null {
+  const video = probe?.video
+  if (!video?.width || !video.height) return null
+  return video.aspect ?? Number((video.width / video.height).toFixed(3))
 }
 
 function dynamicRange(stream: FfprobeStream): DynamicRange | null {

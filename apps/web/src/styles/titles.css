@@ -1,8 +1,24 @@
 .hero {
   display: flex;
   flex-direction: column;
-  min-height: min(calc(100vh - 372px), 44vw);
+  min-height: var(--hero);
   padding: 4px var(--side) 0;
+
+  --hero: min(calc(100vh - 372px), 44vw);
+}
+
+.hero-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+  margin-top: auto;
+}
+
+/* As high as the space beside the title, below the way back. */
+.hero-upright {
+  flex: none;
+  width: calc(max(var(--hero) - 40px, 240px) * var(--aspect));
 }
 
 .hero-text {
@@ -10,7 +26,6 @@
   justify-items: start;
   gap: 12px;
   max-width: 640px;
-  margin-top: auto;
   padding-top: 48px;
 }
 
@@ -263,8 +278,23 @@
     min-height: 0;
   }
 
+  .hero-body {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0;
+  }
+
   .hero-text {
     padding-top: 44vw;
+  }
+
+  .hero-upright {
+    width: calc(320px * var(--aspect));
+    margin-top: 12px;
+  }
+
+  .hero-body:has(.hero-upright) .hero-text {
+    padding-top: 24px;
   }
 
   .hero h1,

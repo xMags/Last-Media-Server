@@ -35,7 +35,7 @@ impl ListColumns {
         let picture = match plan.shape {
             Shape::Poster => POSTER_WIDTH,
             Shape::Cover => COVER_WIDTH,
-            Shape::Wide => WIDE_WIDTH,
+            Shape::Wide | Shape::Own(_) => WIDE_WIDTH,
         };
         let is_video = plan.shape == Shape::Wide;
         Self {
@@ -139,7 +139,8 @@ pub fn row(
         columns.shape,
         columns.picture,
         palette,
-    );
+    )
+    .whole(title.shelf == Shelf::Videos);
     let plain = |text: String| cell().text_color(palette.ink2).child(text);
     let length = match title.shelf {
         Shelf::Videos => words::clip_length,

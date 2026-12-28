@@ -182,6 +182,7 @@ impl ShowScreen {
             line: self.show().map_or_else(known, words::show_line),
             overview: self.show().and_then(|show| show.overview.clone()),
             actions,
+            upright: None,
         }
     }
 

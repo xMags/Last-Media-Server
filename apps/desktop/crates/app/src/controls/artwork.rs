@@ -4,17 +4,22 @@ use crate::{
 };
 use gpui_kit::{
     App, BoxShadow, Entity, ImageSource, IntoElement, ObjectFit, RenderOnce, SharedString, Window,
-    div, hsla, img, point, prelude::*, px, rgba,
+    div, hsla, img, point, prelude::*, px, rgb, rgba,
 };
 
 /// Over the picture while the pointer is on it.
 const HOVER_LIGHT: u32 = 0xffffff1a;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Beside a picture that doesn't fill its place, in both themes.
+const BESIDE_PICTURE: u32 = 0x272727;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
     Poster,
     Cover,
     Wide,
+    /// Any other, as its width by its height.
+    Own(f32),
 }
 
 impl Shape {
@@ -23,6 +28,7 @@ impl Shape {
             Self::Poster => width * 1.5,
             Self::Cover => width,
             Self::Wide => width * 9.0 / 16.0,
+            Self::Own(aspect) => width / aspect,
         }
     }
 }
@@ -37,6 +43,8 @@ pub struct Artwork {
     width: f32,
     radius: f32,
     has_shadow: bool,
+    /// Shows all of a picture of another shape, with room beside it, instead of filling the place.
+    is_whole: bool,
     /// The group whose hover lightens the picture.
     hover_group: Option<SharedString>,
     palette: Palette,
@@ -59,6 +67,7 @@ impl Artwork {
             width,
             radius: 6.0,
             has_shadow: false,
+            is_whole: false,
             hover_group: None,
             palette,
         }
@@ -74,6 +83,11 @@ impl Artwork {
         self
     }
 
+    pub fn whole(mut self, is_whole: bool) -> Self {
+        self.is_whole = is_whole;
+        self
+    }
+
     pub fn hover_group(mut self, group: impl Into<SharedString>) -> Self {
         self.hover_group = Some(group.into());
         self
@@ -85,13 +99,18 @@ impl RenderOnce for Artwork {
         let Self { width, palette, .. } = self;
         let height = self.shape.height(width);
         let radius = px(self.radius);
-        let size = PictureSize::new(width, height, window.scale_factor());
+        let size = PictureSize::new(width, height, window.scale_factor()).whole(self.is_whole);
 
         let (picture, is_missing) = match &self.address {
             Some(address) => self.pictures.update(cx, |pictures, _| {
                 (pictures.get(address, size), pictures.is_missing(address))
             }),
             None => (None, true),
+        };
+        let fit = if self.is_whole {
+            ObjectFit::Contain
+        } else {
+            ObjectFit::Cover
         };
         let opacity = match &picture {
             Some(picture) if !cx.reduce_motion() => picture.opacity(),
@@ -101,6 +120,11 @@ impl RenderOnce for Artwork {
             window.request_animation_frame();
         }
 
+        let ground = if self.is_whole && picture.is_some() {
+            rgb(BESIDE_PICTURE)
+        } else {
+            palette.up
+        };
         let shows_name = is_missing && self.width >= 100.0;
         let edge = div()
             .absolute()
@@ -114,7 +138,7 @@ impl RenderOnce for Artwork {
             .w(px(width))
             .h(px(height))
             .rounded(radius)
-            .bg(palette.up)
+            .bg(ground)
             // The empty place is see-through, so a shadow would show inside it.
             .when(self.has_shadow && picture.is_some(), |art| {
                 art.shadow(soft_shadow())
@@ -122,8 +146,10 @@ impl RenderOnce for Artwork {
             .children(picture.map(|picture| {
                 img(ImageSource::Render(picture.image))
                     .size_full()
+                    // Without this a picture of another shape stretches its place to its own.
+                    .aspect_ratio(width / height)
                     .rounded(radius)
-                    .object_fit(ObjectFit::Cover)
+                    .object_fit(fit)
                     .opacity(opacity)
             }))
             .when(shows_name, |art| {

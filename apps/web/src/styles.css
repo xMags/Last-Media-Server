@@ -37,6 +37,7 @@
 :root {
   /* These lie over pictures, so they are the same in both themes. */
   --over-picture: rgb(255 255 255 / 10%);
+  --beside-picture: #272727;
   --progress: #ffffff;
   --progress-rest: rgb(255 255 255 / 35%);
   --picture-shadow: 0 1px 2px rgb(0 0 0 / 25%), 0 6px 16px rgb(0 0 0 / 18%);

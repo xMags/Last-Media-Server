@@ -64,6 +64,8 @@ pub struct Title {
     /// The line under the name.
     pub caption: String,
     pub picture: Option<String>,
+    /// The width of a video's picture by its height, where that is known.
+    pub aspect: Option<f32>,
     pub(crate) search: SearchText,
     pub(crate) sort_name: SearchText,
 }
@@ -95,10 +97,14 @@ impl Title {
     }
 
     fn from_video(video: VideoItem) -> Self {
-        let VideoItem { film, picture } = video;
+        let VideoItem {
+            film,
+            picture,
+            aspect,
+        } = video;
         let length = film.duration_sec.map(words::clip_length);
         let caption = words::joined([length, film.quality.clone()]);
-        Self::new(
+        let title = Self::new(
             Shelf::Videos,
             film.id,
             film.name,
@@ -113,7 +119,8 @@ impl Title {
             film.duration_sec,
             film.quality,
         )
-        .with_picture(picture)
+        .with_picture(picture);
+        Self { aspect, ..title }
     }
 
     fn from_show(show: ShowItem) -> Self {
@@ -179,6 +186,7 @@ impl Title {
             format: None,
             caption,
             picture: None,
+            aspect: None,
             search: SearchText::default(),
             sort_name,
         }
@@ -350,7 +358,12 @@ pub(crate) mod tests {
             poster: Some("/tall.jpg".into()),
         };
         let picture = Some("/wide.jpg".to_owned());
-        let video = Title::from_video(VideoItem { film, picture });
+        let video = Title::from_video(VideoItem {
+            film,
+            picture,
+            aspect: Some(0.563),
+        });
+        assert_eq!(video.aspect, Some(0.563));
         assert_eq!(video.caption, "0:42 · 2160p");
         assert_eq!(video.picture.as_deref(), Some("/wide.jpg"));
         assert!(video.matches(&SearchText::new("rain")));

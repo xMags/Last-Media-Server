@@ -2,7 +2,7 @@
 
 use super::browse::Sources;
 use crate::{
-    controls::{Shape, back_link},
+    controls::{Artwork, Shape, back_link},
     state::{PictureSize, Pictures},
     theme::{Layout, Palette, TypeScale},
 };
@@ -18,6 +18,9 @@ const FADE_DISTANCE: f32 = 320.0;
 /// What has to stay visible under the title.
 const BELOW_HERO: f32 = 372.0;
 const HERO_SHARE: f32 = 0.44;
+/// The way back is above an upright picture.
+const ABOVE_UPRIGHT: f32 = 40.0;
+const LOWEST_UPRIGHT: f32 = 240.0;
 const TEXT_WIDTH: f32 = 640.0;
 /// Wide enough to read the colour of a poster from.
 const POSTER_WIDTH: f32 = 148.0;
@@ -31,6 +34,8 @@ pub struct Hero {
     /// `None` until the page's data arrived.
     pub overview: Option<String>,
     pub actions: Vec<AnyElement>,
+    /// An upright picture beside the title, instead of a wide one behind it.
+    pub upright: Option<Artwork>,
 }
 
 impl Hero {
@@ -42,7 +47,6 @@ impl Hero {
     ) -> impl IntoElement {
         let view = window.viewport_size();
         let layout = Layout::new(view.width);
-        let height = (view.height - px(BELOW_HERO)).min(view.width * HERO_SHARE);
         let actions = div()
             .pt(px(10.))
             .flex()
@@ -50,8 +54,25 @@ impl Hero {
             .items_center()
             .gap(px(8.));
 
+        let text = div()
+            .pt(px(48.))
+            .max_w(px(TEXT_WIDTH))
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(12.))
+            .child(div().text_page_title(layout.is_narrow).child(self.name))
+            .child(div().text_color(palette.ink2).child(self.line))
+            .children(self.overview.map(|overview| {
+                div()
+                    .max_w(px(DESCRIPTION_WIDTH))
+                    .text_description()
+                    .child(overview)
+            }))
+            .child(actions.children(self.actions));
+
         div()
-            .min_h(height)
+            .min_h(px(hero_height(window)))
             .flex()
             .flex_col()
             .items_start()
@@ -61,23 +82,30 @@ impl Hero {
             .child(
                 div()
                     .mt_auto()
-                    .pt(px(48.))
-                    .max_w(px(TEXT_WIDTH))
+                    .w_full()
                     .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(12.))
-                    .child(div().text_page_title(layout.is_narrow).child(self.name))
-                    .child(div().text_color(palette.ink2).child(self.line))
-                    .children(self.overview.map(|overview| {
-                        div()
-                            .max_w(px(DESCRIPTION_WIDTH))
-                            .text_description()
-                            .child(overview)
-                    }))
-                    .child(actions.children(self.actions)),
+                    .map(|row| {
+                        if layout.is_narrow {
+                            row.flex_col_reverse()
+                        } else {
+                            row.items_end().justify_between().gap(px(48.))
+                        }
+                    })
+                    .child(text)
+                    .children(self.upright.map(Artwork::shadow)),
             )
     }
+}
+
+fn hero_height(window: &Window) -> f32 {
+    let view = window.viewport_size();
+    f32::from(view.height - px(BELOW_HERO)).min(f32::from(view.width) * HERO_SHARE)
+}
+
+/// How wide an upright picture beside the title is, for its width by its height.
+pub fn upright_width(aspect: f32, window: &Window) -> f32 {
+    let height = hero_height(window) - ABOVE_UPRIGHT;
+    height.max(LOWEST_UPRIGHT) * aspect
 }
 
 /// The picture behind the title. It stays in place and fades while the page scrolls over it.

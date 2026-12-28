@@ -3,7 +3,7 @@ use super::{
     session::{Session, SessionEvent},
 };
 use gpui_kit::{AppContext, Context, Entity, RenderImage, Subscription, Task};
-use image::{Frame, ImageReader, Limits, RgbaImage, imageops::FilterType};
+use image::{DynamicImage, Frame, ImageReader, Limits, RgbaImage, imageops::FilterType};
 use lms_api::{Client, Error};
 use lms_library::ArtworkColour;
 use std::{
@@ -28,6 +28,8 @@ const FADE: Duration = Duration::from_millis(150);
 pub struct PictureSize {
     width: u32,
     height: u32,
+    /// The whole picture inside this size, instead of cropped to fill it.
+    is_whole: bool,
 }
 
 impl PictureSize {
@@ -38,7 +40,12 @@ impl PictureSize {
         Self {
             width: rounded,
             height,
+            is_whole: false,
         }
+    }
+
+    pub fn whole(self, is_whole: bool) -> Self {
+        Self { is_whole, ..self }
     }
 
     fn covers(self, other: Self) -> bool {
@@ -376,7 +383,7 @@ fn loaded(image: RgbaImage, colour: ArtworkColour, was_written: bool) -> Loaded 
     }
 }
 
-/// The picture cropped and shrunk to fill `size`, in the order of colours GPUI draws, and the
+/// The picture shrunk to `size`, in the order of colours GPUI draws, and the
 /// colour of the whole. `None` when it can't be read.
 fn shrink(bytes: &[u8], size: PictureSize) -> Option<(RgbaImage, ArtworkColour)> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -388,22 +395,35 @@ fn shrink(bytes: &[u8], size: PictureSize) -> Option<(RgbaImage, ArtworkColour)>
     reader.limits(limits);
     let picture = reader.decode().ok()?;
 
-    // Drawing a small picture larger is the screen's work; it costs no memory there.
+    let small = if size.is_whole {
+        shrink_whole(&picture, size)
+    } else {
+        shrink_to_fill(&picture, size)
+    };
+    let mut small = small.into_rgba8();
+    for pixel in small.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    let colour = ArtworkColour::from_bgra(&small);
+    Some((small, colour))
+}
+
+// Drawing a small picture larger is the screen's work; it costs no memory there.
+
+fn shrink_whole(picture: &DynamicImage, size: PictureSize) -> DynamicImage {
+    let width = size.width.min(picture.width());
+    let height = size.height.min(picture.height());
+    picture.resize(width, height, FilterType::CatmullRom)
+}
+
+fn shrink_to_fill(picture: &DynamicImage, size: PictureSize) -> DynamicImage {
     let grow = f64::from(size.width) / f64::from(picture.width());
     let grow = grow
         .max(f64::from(size.height) / f64::from(picture.height()))
         .max(1.0);
     let width = (f64::from(size.width) / grow).round().max(1.0) as u32;
     let height = (f64::from(size.height) / grow).round().max(1.0) as u32;
-
-    let mut small = picture
-        .resize_to_fill(width, height, FilterType::CatmullRom)
-        .into_rgba8();
-    for pixel in small.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    let colour = ArtworkColour::from_bgra(&small);
-    Some((small, colour))
+    picture.resize_to_fill(width, height, FilterType::CatmullRom)
 }
 
 #[cfg(test)]
@@ -418,60 +438,47 @@ mod tests {
         bytes.into_inner()
     }
 
+    fn pixels(width: u32, height: u32) -> PictureSize {
+        PictureSize {
+            width,
+            height,
+            is_whole: false,
+        }
+    }
+
     #[test]
     fn rounds_sizes_up_and_keeps_the_shape() {
         let size = PictureSize::new(170.4, 255.6, 1.25);
-        assert_eq!(
-            size,
-            PictureSize {
-                width: 224,
-                height: 336
-            }
-        );
+        assert_eq!(size, pixels(224, 336));
     }
 
     #[test]
     fn shrinks_and_reorders_colours() {
-        let size = PictureSize {
-            width: 32,
-            height: 48,
-        };
+        let size = pixels(32, 48);
         let (small, _) = shrink(&png(400, 500), size).unwrap();
         assert_eq!(small.dimensions(), (32, 48));
         assert_eq!(small.get_pixel(5, 5).0, [20, 10, 200, 255]);
     }
 
     #[test]
+    fn keeps_all_of_a_whole_picture() {
+        let size = pixels(96, 54).whole(true);
+        let (small, _) = shrink(&png(270, 480), size).unwrap();
+        assert_eq!(small.dimensions(), (30, 54));
+        let (small, _) = shrink(&png(40, 20), size).unwrap();
+        assert_eq!(small.dimensions(), (40, 20));
+    }
+
+    #[test]
     fn never_grows_a_picture() {
-        let size = PictureSize {
-            width: 320,
-            height: 480,
-        };
+        let size = pixels(320, 480);
         let (small, _) = shrink(&png(80, 200), size).unwrap();
         assert_eq!(small.dimensions(), (80, 120));
     }
 
     #[test]
     fn refuses_what_is_no_picture() {
-        assert!(
-            shrink(
-                b"<html>",
-                PictureSize {
-                    width: 8,
-                    height: 8
-                }
-            )
-            .is_none()
-        );
-        assert!(
-            shrink(
-                &png(10_001, 1),
-                PictureSize {
-                    width: 8,
-                    height: 8
-                }
-            )
-            .is_none()
-        );
+        assert!(shrink(b"<html>", pixels(8, 8)).is_none());
+        assert!(shrink(&png(10_001, 1), pixels(8, 8)).is_none());
     }
 }

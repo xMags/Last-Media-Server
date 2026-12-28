@@ -3,7 +3,7 @@ import type { MetaCandidate } from '../api/types'
 import { Button } from '../controls/buttons'
 import { Tile } from '../controls/Tile'
 import { fitTiles } from '../library/grid'
-import { TILE_GAP, tileHeight } from '../library/plan'
+import { TILE_GAP, posterHeight } from '../library/plan'
 import type { ChosenTitle } from './NamingForm'
 import type { Results } from './useCandidates'
 
@@ -37,7 +37,7 @@ export function Candidates(props: CandidatesProps) {
     <div
       ref={row}
       className={props.isLocked ? 'candidates locked' : 'candidates'}
-      style={{ height: tileHeight('poster', fit.tileWidth) }}
+      style={{ height: posterHeight(fit.tileWidth) }}
     >
       {width > 0 && <Choices {...props} columns={fit.columns} tileWidth={fit.tileWidth} />}
     </div>

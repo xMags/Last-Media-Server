@@ -36,8 +36,10 @@ export type FilmItem = TitleItem
 
 /** A clip or recording, called what its file is called. Its page is asked for as a film's. */
 export interface VideoItem extends TitleItem {
-  /** From the video itself, 16:9. */
+  /** From the video itself, in its own shape. */
   picture: string | null
+  /** The width of the picture by its height; null when the file could not be read. */
+  aspect: number | null
 }
 
 export interface ShowItem extends TitleItem {

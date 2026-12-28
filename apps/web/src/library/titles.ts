@@ -43,6 +43,8 @@ export interface Title {
   /** The line under the name. */
   caption: string
   picture: string | null
+  /** The width of a video's picture by its height, where that is known. */
+  aspect: number | null
   /** Everything it is found by, prepared for searching. */
   search: string
   /** What it is sorted by when sorted by name. */
@@ -93,6 +95,7 @@ export function titleOfFilm(film: FilmItem): Title {
     format: film.quality,
     caption,
     picture: film.poster,
+    aspect: null,
   })
 }
 
@@ -106,6 +109,7 @@ function titleOfShow(show: ShowItem): Title {
     format: show.quality,
     caption: episodeCount(show.episodes),
     picture: show.poster,
+    aspect: null,
   })
 }
 
@@ -120,6 +124,7 @@ export function titleOfVideo(video: VideoItem): Title {
     format: video.quality,
     caption: joined([length, video.quality]),
     picture: video.picture,
+    aspect: video.aspect,
   })
 }
 
@@ -133,6 +138,7 @@ function titleOfAlbum(album: AlbumItem): Title {
     format: album.format,
     caption: album.artist,
     picture: album.cover,
+    aspect: null,
   })
 }
 

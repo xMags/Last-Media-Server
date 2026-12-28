@@ -3,7 +3,7 @@ import { getSetting } from '../config/settings.js'
 import type { AppDeps } from '../context.js'
 import type { Db } from '../db/client.js'
 import { albums, artists, episodes, libraries, mediaFiles, titles, tracks } from '../db/schema.js'
-import { pictureLabel } from '../library/probe.js'
+import { aspectOf, pictureLabel } from '../library/probe.js'
 import { isVideo } from '../library/videos.js'
 import type { AlbumItem, LibraryAnswer, ShowItem, VideoItem } from './answers.js'
 import { albumFormat, readProbe } from './format.js'
@@ -41,7 +41,7 @@ function titleItems(db: Db, libraryIds: number[], libraryPublicIds: ReadonlyMap<
     if (!held) continue
     const item = titleItem(title, held, libraryPublicIds.get(title.libraryId)!)
     if (isVideo(title)) {
-      videos.push({ ...item, durationSec: longest(held), picture: backdropAddress(title, held[0]!) })
+      videos.push({ ...item, durationSec: longest(held), picture: backdropAddress(title, held[0]!), aspect: aspectOf(held[0]!.probe) })
       continue
     }
     if (title.type === 'movie') {

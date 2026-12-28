@@ -44,7 +44,7 @@ export function useTileKeys(arranged: Arranged, plan: Plan, page: RefObject<HTML
     reveal(plan, spot, page.current, arranged.view.isList)
     moveTo(tile)
   }
-  const goToFirst = () => goTo({ row: plan.keyRows.findIndex((row) => row.tiles > 0), column: 0 })
+  const goToFirst = () => goTo({ row: plan.keyRows.findIndex((row) => row.middles.length > 0), column: 0 })
 
   // The tile may be drawn only after the page has scrolled to it.
   useLayoutEffect(() => {

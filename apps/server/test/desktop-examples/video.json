@@ -7,7 +7,7 @@
   "poster": "/api/library/pictures/titles/Example000000008/frame.jpg?v=0123456789",
   "backdrop": "/api/library/pictures/titles/Example000000008/frame-wide.jpg?v=0123456789",
   "playId": "lms:Example000000008",
-  "durationSec": null,
+  "durationSec": 42,
   "progress": null,
   "files": [
     {
@@ -15,8 +15,8 @@
       "name": "Garden party.mp4",
       "folder": "/media/home",
       "sizeBytes": 700,
-      "durationSec": null,
-      "picture": null,
+      "durationSec": 42,
+      "picture": "1080p · H264",
       "sound": [],
       "subtitles": []
     }

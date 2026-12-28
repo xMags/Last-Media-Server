@@ -80,7 +80,7 @@ impl Browse {
         let tiles: Vec<_> = titles
             .into_iter()
             .map(|(position, title)| {
-                self.title_tile(plan, title, cx)
+                self.title_tile(plan.picture(position), title, cx)
                     .focused(is_focused(position))
             })
             .collect();
@@ -91,14 +91,18 @@ impl Browse {
             .into_any_element()
     }
 
-    fn title_tile(&self, plan: &Plan, title: Title, cx: &mut Context<Self>) -> Tile {
+    fn title_tile(
+        &self,
+        (width, shape): (f32, Shape),
+        title: Title,
+        cx: &mut Context<Self>,
+    ) -> Tile {
         let palette = Palette::of(cx);
-        let width = plan.fit.tile_width;
         let artwork = Artwork::new(
             &self.pictures,
             title.picture,
             title.name.clone(),
-            plan.shape,
+            shape,
             width,
             palette,
         );
@@ -138,7 +142,8 @@ impl Browse {
                 Shape::Wide,
                 width,
                 palette,
-            );
+            )
+            .whole(item.is_video);
             let id = format!("watching-{}", item.title_id);
             let (name, line) = (item.name.clone(), words::watching_line(&item));
             let resume = cx.listener(move |this, _, _, cx| this.resume(&item, cx));
@@ -318,19 +323,22 @@ impl Browse {
         if self.is_list(cx) {
             return;
         }
-        let width = plan.fit.tile_width;
-        let size = PictureSize::new(width, plan.shape.height(width), window.scale_factor());
-        let addresses: Vec<_> = (end..end + ROWS_AHEAD)
+        let pictures: Vec<_> = (end..end + ROWS_AHEAD)
             .filter_map(|line| match plan.line(line) {
                 Line::Titles(row) => Some(plan.titles_in(row)),
                 _ => None,
             })
             .flatten()
-            .filter_map(|position| self.title_at(position, cx)?.picture.clone())
+            .filter_map(|position| {
+                let address = self.title_at(position, cx)?.picture.clone()?;
+                let (width, shape) = plan.picture(position);
+                let size = PictureSize::new(width, shape.height(width), window.scale_factor());
+                Some((address, size))
+            })
             .collect();
-        self.pictures.update(cx, |pictures, _| {
-            for address in addresses {
-                pictures.prepare(&address, size);
+        self.pictures.update(cx, |store, _| {
+            for (address, size) in pictures {
+                store.prepare(&address, size);
             }
         });
     }

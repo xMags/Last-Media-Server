@@ -73,10 +73,11 @@
       "genres": [],
       "addedAt": "2026-06-01T12:00:00.000Z",
       "sizeBytes": 700,
-      "quality": null,
+      "quality": "1080p",
       "poster": "/api/library/pictures/titles/Example000000008/frame.jpg?v=0123456789",
-      "durationSec": null,
-      "picture": "/api/library/pictures/titles/Example000000008/frame-wide.jpg?v=0123456789"
+      "durationSec": 42,
+      "picture": "/api/library/pictures/titles/Example000000008/frame-wide.jpg?v=0123456789",
+      "aspect": 0.563
     },
     {
       "id": "Example000000009",
@@ -89,7 +90,8 @@
       "quality": null,
       "poster": "/api/library/pictures/titles/Example000000009/frame.jpg?v=0123456789",
       "durationSec": null,
-      "picture": "/api/library/pictures/titles/Example000000009/frame-wide.jpg?v=0123456789"
+      "picture": "/api/library/pictures/titles/Example000000009/frame-wide.jpg?v=0123456789",
+      "aspect": null
     }
   ],
   "albums": [

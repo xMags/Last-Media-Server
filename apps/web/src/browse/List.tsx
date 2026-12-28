@@ -40,14 +40,20 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
             id={tile}
             type="button"
             className={`list-row ${columns}`}
-            style={{ top: LIST_HEADER + (first + index) * plan.rowHeight }}
+            style={{ top: LIST_HEADER + plan.rows[first + index]!.top - plan.titlesTop }}
             aria-label={title.name}
             tabIndex={tile === keys.current ? 0 : -1}
             onFocus={() => keys.moveTo(tile)}
             onClick={() => void openTitle(title)}
           >
             <span>
-              <Artwork address={title.picture} name={title.name} shape={plan.shape} width={pictureWidth} />
+              <Artwork
+                address={title.picture}
+                name={title.name}
+                shape={plan.shape}
+                width={pictureWidth}
+                isWhole={title.shelf === 'videos'}
+              />
             </span>
             <span className="name cut">{title.name}</span>
             <span className="by cut">{title.by}</span>

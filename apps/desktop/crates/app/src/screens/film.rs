@@ -72,6 +72,9 @@ impl FilmScreen {
     }
 
     pub fn backdrop(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        if self.upright().is_some() {
+            return None;
+        }
         let address = self.film().and_then(|film| film.backdrop.as_deref());
         let palette = self.palette(cx);
         let scrolled = self.scroller.position();
@@ -83,6 +86,11 @@ impl FilmScreen {
             window,
             cx,
         )
+    }
+
+    /// The shape of a video that is no wider than high. Behind the title little of it would show.
+    fn upright(&self) -> Option<f32> {
+        self.title.aspect.filter(|aspect| *aspect <= 1.0)
     }
 
     fn film(&self) -> Option<&FilmPage> {
@@ -121,7 +129,7 @@ impl FilmScreen {
         }));
     }
 
-    fn hero(&self, cx: &mut Context<Self>) -> Hero {
+    fn hero(&self, window: &Window, cx: &mut Context<Self>) -> Hero {
         let palette = self.palette(cx);
         let known = || {
             words::joined([
@@ -153,12 +161,23 @@ impl FilmScreen {
                 left.into_any_element()
             }));
         }
+        let upright = self.upright().map(|aspect| {
+            Artwork::new(
+                &self.sources.pictures,
+                self.title.picture.clone(),
+                self.title.name.clone(),
+                Shape::Own(aspect),
+                hero::upright_width(aspect, window),
+                palette,
+            )
+        });
         Hero {
             back_to: self.back_to.clone(),
             name: self.title.name.clone(),
             line,
             overview: self.film().and_then(|film| film.overview.clone()),
             actions,
+            upright,
         }
     }
 
@@ -271,7 +290,7 @@ impl Render for FilmScreen {
         hero::prepare_colour(&self.title, &self.sources, window, cx);
         let palette = self.palette(cx);
         let layout = Layout::new(window.viewport_size().width);
-        let hero = self.hero(cx);
+        let hero = self.hero(window, cx);
         let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
         let below = match &self.page {
             Some(Ok(film)) => Some(self.files(&film.clone(), cx).into_any_element()),

@@ -35,18 +35,25 @@ const metadata: MetadataProvider = {
 }
 
 const FILM_PROBE: ProbeInfo = {
-  version: 2, durationSec: 6120, container: 'matroska',
+  version: 3, durationSec: 6120, container: 'matroska',
   video: { codec: 'hevc', width: 3840, height: 2160, hdr: true, dynamicRange: 'HDR10', bitDepth: 10 },
   audio: [{ codec: 'dts', lang: 'eng', channels: 6, profile: 'DTS-HD MA' }, { codec: 'ac3', lang: 'ger', channels: 2, profile: null }],
   subtitles: [{ codec: 'subrip', lang: 'ger' }],
 }
 const EPISODE_PROBE: ProbeInfo = {
-  version: 2, durationSec: 3000, container: 'matroska',
+  version: 3, durationSec: 3000, container: 'matroska',
   video: { codec: 'h264', width: 1920, height: 1080, hdr: false, dynamicRange: null, bitDepth: 8 },
   audio: [{ codec: 'aac', lang: null, channels: 2, profile: null }],
   subtitles: [],
 }
-const prober: Prober = async (file) => (file.includes('Harbour') ? FILM_PROBE : file.includes('Northbound') ? EPISODE_PROBE : null)
+const CLIP_PROBE: ProbeInfo = {
+  version: 3, durationSec: 42, container: 'mov',
+  video: { codec: 'h264', width: 1920, height: 1080, aspect: 0.563, hdr: false, dynamicRange: null, bitDepth: 8 },
+  audio: [], subtitles: [],
+}
+const PROBES: Array<[string, ProbeInfo]> = [['Harbour', FILM_PROBE], ['Northbound', EPISODE_PROBE], ['Garden party', CLIP_PROBE]]
+
+const prober: Prober = async (file) => PROBES.find(([name]) => file.includes(name))?.[1] ?? null
 
 const tagReader: TagReader = async (file) => {
   const number = Number(path.basename(file).slice(0, 2))
