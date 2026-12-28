@@ -1,5 +1,5 @@
 import { type AddonPage, type PageKind, parsePageId, parseSongAddress } from './musicAddress.js'
-import { type MusicAddonCall, type MusicAddonManifest, type Skip, lyricsCall, radioCall, skipsCall } from './musicAddon.js'
+import { type MusicAddonCall, type MusicAddonManifest, type Skip, lyricsCall, offers, radioCall, skipsCall } from './musicAddon.js'
 import {
   type Country,
   type LinkedAlbumPage,
@@ -77,7 +77,7 @@ export class LinkedMusic {
 
   async search(query: string): Promise<LinkedSearch> {
     const nothing: LinkedSearch = { songs: [], videos: [], albums: [], artists: [], playlists: [], podcasts: [] }
-    const answers = await Promise.all(this.links.enabled('provider').map((link) => this.searchIn(link, query)))
+    const answers = await Promise.all(this.servicesWith('search').map((link) => this.searchIn(link, query)))
     const found = answers.map((answer) => answer ?? nothing)
     return {
       songs: found.flatMap((part) => part.songs),
@@ -90,7 +90,7 @@ export class LinkedMusic {
     }
   }
 
-  /** What one service finds; null when it had no answer. */
+  /** What one service that can be searched finds; null when it had no answer. */
   private async searchIn(link: LinkRow, query: string): Promise<LinkedSearch | null> {
     const manifest = musicAddonManifest(link)
     if (manifest) return this.cached(this.answers.searches, link, findCall(manifest, query, this.country()))
@@ -106,7 +106,7 @@ export class LinkedMusic {
 
   /** The artist as a music add-on lists them: null when none knows them, undefined when one that may had no answer. */
   async lookUpArtist(name: string): Promise<LinkedArtist | null | undefined> {
-    const answers = await Promise.all(this.addons().map(({ link }) => this.searchIn(link, name)))
+    const answers = await Promise.all(this.addonsWith('search').map(({ link }) => this.searchIn(link, name)))
     const artist = answers.flatMap((answer) => answer?.artists ?? []).find((one) => isSameName(one.name, name))
     return artist ?? (answers.includes(null) ? undefined : null)
   }
@@ -271,7 +271,7 @@ export class LinkedMusic {
 
   /** Whether some linked service can read a playlist from its address. */
   canImport(): boolean {
-    return this.links.enabled('provider').some((link) => musicAddonManifest(link)?.capabilities.includes('import') ?? true)
+    return this.servicesWith('import').length > 0
   }
 
   /** Whether some music add-on is on, and offers `capability` when one is named. */
@@ -291,7 +291,7 @@ export class LinkedMusic {
    * empty when there are none.
    */
   personalSources(): string {
-    const able = this.shownOnHome().filter(({ manifest }) => manifest.capabilities.includes('radio') || manifest.capabilities.includes('pages'))
+    const able = this.shownOnHome().filter(({ manifest }) => offers(manifest, 'radio') || offers(manifest, 'pages'))
     return able.map(({ link }) => `${link.id} ${link.url}`).join('\n')
   }
 
@@ -307,7 +307,15 @@ export class LinkedMusic {
   }
 
   private addonsWith(capability: string): Addon[] {
-    return this.addons().filter(({ manifest }) => manifest.capabilities.includes(capability))
+    return this.addons().filter(({ manifest }) => offers(manifest, capability))
+  }
+
+  /** The add-ons that offer `capability`, and every music provider: those have no manifest and can do all they are asked. */
+  private servicesWith(capability: string): LinkRow[] {
+    return this.links.enabled('provider').filter((link) => {
+      const manifest = musicAddonManifest(link)
+      return !manifest || offers(manifest, capability)
+    })
   }
 
   private addonOf(page: AddonPage): Addon | undefined {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { sha256Hex } from '../auth/tokens.js'
-import { MAX_QUERY_LENGTH, type MusicAddonCall, type MusicAddonManifest } from './musicAddon.js'
+import { MAX_QUERY_LENGTH, type MusicAddonCall, type MusicAddonManifest, offers, playableSongs } from './musicAddon.js'
 import {
   Album,
   Artist,
@@ -22,7 +22,6 @@ import {
   playlistsOf,
   podcastOf,
   podcastsOf,
-  songsOf,
   stationsOf,
 } from './musicAddonItems.js'
 import { type ProviderTrack, Text, each, maybe } from './schemas.js'
@@ -65,7 +64,9 @@ const SearchAnswer = z.object({
   podcasts: List,
 })
 
-export function findCall({ id }: MusicAddonManifest, query: string, country: Country): MusicAddonCall<LinkedSearch> {
+/** For an add-on that offers `search`. */
+export function findCall(manifest: MusicAddonManifest, query: string, country: Country): MusicAddonCall<LinkedSearch> {
+  const { id } = manifest
   return {
     path: withCountry('/v1/search', country, { q: query.slice(0, MAX_QUERY_LENGTH) }),
     request: {},
@@ -73,8 +74,8 @@ export function findCall({ id }: MusicAddonManifest, query: string, country: Cou
       const found = SearchAnswer.safeParse(answer).data
       if (!found) return null
       return {
-        songs: songsOf(id, found.songs),
-        videos: songsOf(id, found.videos),
+        songs: playableSongs(manifest, found.songs),
+        videos: playableSongs(manifest, found.videos),
         albums: albumsOf(id, found.albums),
         artists: artistsOf(id, found.artists),
         playlists: playlistsOf(id, found.playlists),
@@ -113,14 +114,14 @@ export interface LinkedArtistPage {
 const AlbumAnswer = Album.extend({ description: Description, songs: List })
 
 export function albumCall(manifest: MusicAddonManifest, id: string, country: Country): MusicAddonCall<LinkedAlbumPage> | null {
-  if (!manifest.capabilities.includes('pages')) return null
+  if (!offers(manifest, 'pages')) return null
   return {
     path: withCountry(`/v1/albums/${id}`, country),
     request: {},
     read: (answer) => {
       const page = AlbumAnswer.safeParse(answer).data
       if (!page) return null
-      return { album: albumOf(manifest.id, page), description: page.description, songs: songsOf(manifest.id, page.songs) }
+      return { album: albumOf(manifest.id, page), description: page.description, songs: playableSongs(manifest, page.songs) }
     },
   }
 }
@@ -128,14 +129,14 @@ export function albumCall(manifest: MusicAddonManifest, id: string, country: Cou
 const PlaylistAnswer = Playlist.extend({ description: Description, songs: List })
 
 export function playlistCall(manifest: MusicAddonManifest, id: string, country: Country): MusicAddonCall<LinkedPlaylistPage> | null {
-  if (!manifest.capabilities.includes('pages')) return null
+  if (!offers(manifest, 'pages')) return null
   return {
     path: withCountry(`/v1/playlists/${id}`, country),
     request: {},
     read: (answer) => {
       const page = PlaylistAnswer.safeParse(answer).data
       if (!page) return null
-      return { playlist: playlistOf(manifest.id, page), description: page.description, songs: songsOf(manifest.id, page.songs) }
+      return { playlist: playlistOf(manifest.id, page), description: page.description, songs: playableSongs(manifest, page.songs) }
     },
   }
 }
@@ -151,7 +152,7 @@ const ArtistAnswer = Artist.extend({
 })
 
 export function artistCall(manifest: MusicAddonManifest, id: string, country: Country): MusicAddonCall<LinkedArtistPage> | null {
-  if (!manifest.capabilities.includes('pages')) return null
+  if (!offers(manifest, 'pages')) return null
   return {
     path: withCountry(`/v1/artists/${id}`, country),
     request: {},
@@ -161,10 +162,10 @@ export function artistCall(manifest: MusicAddonManifest, id: string, country: Co
       return {
         artist: artistOf(manifest.id, page),
         description: page.description,
-        songs: songsOf(manifest.id, page.songs),
+        songs: playableSongs(manifest, page.songs),
         albums: albumsOf(manifest.id, page.albums),
         singles: albumsOf(manifest.id, page.singles),
-        videos: songsOf(manifest.id, page.videos),
+        videos: playableSongs(manifest, page.videos),
         playlists: playlistsOf(manifest.id, page.playlists),
         similarArtists: artistsOf(manifest.id, page.similarArtists),
       }
@@ -176,7 +177,7 @@ const PodcastAnswer = Podcast.extend({ description: Description, episodes: List 
 
 /** A show, with its episodes as songs. */
 export function podcastCall(manifest: MusicAddonManifest, id: string, country: Country): MusicAddonCall<LinkedPlaylistPage> | null {
-  if (!manifest.capabilities.includes('podcasts')) return null
+  if (!offers(manifest, 'podcasts')) return null
   return {
     path: withCountry(`/v1/podcasts/${id}`, country),
     request: {},
@@ -199,7 +200,7 @@ const MoodRow = z.object({ playlists: List })
 const MoodAnswer = z.object({ title: Text(1024), rows: List })
 
 export function moodCall(manifest: MusicAddonManifest, id: string, country: Country): MusicAddonCall<LinkedMood> | null {
-  if (!offersMoods(manifest)) return null
+  if (!offers(manifest, 'moods')) return null
   return {
     path: withCountry(`/v1/moods/${id}`, country),
     request: {},
@@ -210,11 +211,6 @@ export function moodCall(manifest: MusicAddonManifest, id: string, country: Coun
       return { title: mood.title, playlists: rows.flatMap((row) => playlistsOf(manifest.id, row.playlists)) }
     },
   }
-}
-
-/** A mood leads to playlists, so it is of no use without their pages. */
-function offersMoods({ capabilities }: MusicAddonManifest): boolean {
-  return capabilities.includes('moods') && capabilities.includes('pages')
 }
 
 // ---- Rows for Home ----------------------------------------------------------
@@ -239,12 +235,11 @@ export const TOP_SONGS = 'top-songs'
 
 /** Everything an add-on has for Home, a call for each part so that a slow one doesn't hold up the others. */
 export function homeCalls(manifest: MusicAddonManifest, country: Country): Array<MusicAddonCall<LinkedRow[]>> {
-  const offers = (capability: string) => manifest.capabilities.includes(capability)
   const calls = [
-    offers('home') && homeCall(manifest, country),
-    offersMoods(manifest) && moodsCall(manifest, country),
-    offers('podcasts') && podcastsCall(manifest, country),
-    offers('stations') && stationsCall(manifest, country),
+    offers(manifest, 'home') && homeCall(manifest, country),
+    offers(manifest, 'moods') && moodsCall(manifest, country),
+    offers(manifest, 'podcasts') && podcastsCall(manifest, country),
+    offers(manifest, 'stations') && stationsCall(manifest, country),
   ]
   return calls.filter((call) => call !== false)
 }
@@ -263,7 +258,7 @@ const HomeRow = z.object({
 })
 const HomeAnswer = z.object({ rows: List })
 
-function homeCall({ id: addonId }: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
+function homeCall(manifest: MusicAddonManifest, country: Country): MusicAddonCall<LinkedRow[]> {
   return {
     path: withCountry('/v1/home', country),
     request: {},
@@ -271,11 +266,11 @@ function homeCall({ id: addonId }: MusicAddonManifest, country: Country): MusicA
       const rows = each(HomeRow, HomeAnswer.safeParse(answer).data?.rows, MAX_ROWS)
       return withItems(
         rows.map((row) => ({
-          id: rowId(addonId, row.id),
+          id: rowId(manifest.id, row.id),
           title: row.title,
           category: row.category && [row.category, row.language].filter(Boolean).join(' '),
           country: row.country,
-          ...rowItems(addonId, row),
+          ...rowItems(manifest, row),
         })),
       )
     },
@@ -283,8 +278,9 @@ function homeCall({ id: addonId }: MusicAddonManifest, country: Country): MusicA
 }
 
 /** The one list a row holds. */
-function rowItems(addonId: string, row: z.infer<typeof HomeRow>): RowItems {
-  if (row.songs) return { kind: 'song', items: songsOf(addonId, row.songs) }
+function rowItems(manifest: MusicAddonManifest, row: z.infer<typeof HomeRow>): RowItems {
+  const addonId = manifest.id
+  if (row.songs) return { kind: 'song', items: playableSongs(manifest, row.songs) }
   if (row.albums) return { kind: 'album', items: albumsOf(addonId, row.albums) }
   if (row.artists) return { kind: 'artist', items: artistsOf(addonId, row.artists) }
   if (row.countries) return { kind: 'playlist', items: countriesOf(addonId, row.countries) }
@@ -293,14 +289,14 @@ function rowItems(addonId: string, row: z.infer<typeof HomeRow>): RowItems {
 
 /** A country opens as the songs at the top there: what Home would show its listeners. */
 export function countryCall(manifest: MusicAddonManifest, code: string): MusicAddonCall<LinkedPlaylistPage> | null {
-  if (!manifest.capabilities.includes('home')) return null
+  if (!offers(manifest, 'home')) return null
   return {
     path: withCountry('/v1/home', code),
     request: {},
     read: (answer) => {
       const rows = each(HomeRow, HomeAnswer.safeParse(answer).data?.rows, MAX_ROWS)
       const top = rows.find((row) => row.songs && row.category === TOP_SONGS) ?? rows.find((row) => row.songs)
-      const songs = songsOf(manifest.id, top?.songs)
+      const songs = playableSongs(manifest, top?.songs)
       if (!songs.length) return null
       return {
         playlist: { ...countryOf(manifest.id, code), trackCount: songs.length },

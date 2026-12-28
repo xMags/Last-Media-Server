@@ -66,6 +66,9 @@ async function setup(changes: Record<string, Answer> = {}) {
   return { s, cookie, key, player, add, linked, asked, answers }
 }
 
+const NOTHING_OF_ITS_OWN =
+  'That add-on has nothing of its own to pass on: no search, Home rows, podcasts, live radio, similar songs, playlist import or lyrics.'
+
 describe('adding a music add-on', () => {
   it('takes the link it gives out, and keeps the key in it to itself', async () => {
     const { s, cookie, add } = await setup()
@@ -82,7 +85,11 @@ describe('adding a music add-on', () => {
   it('says why one could not be added', async () => {
     const reasons: Array<[object, string]> = [
       [{ contract: 2 }, 'That add-on needs a newer version of this server.'],
-      [{ capabilities: ['match', 'prepare', 'stream'] }, "That add-on can't be searched, so its songs can't be passed on."],
+      [{ capabilities: ['match', 'prepare', 'stream'] }, NOTHING_OF_ITS_OWN],
+      [{ capabilities: ['match', 'stream'] }, NOTHING_OF_ITS_OWN],
+      [{ capabilities: ['stream', 'teleport'] }, NOTHING_OF_ITS_OWN],
+      [{ capabilities: ['stream', 'moods'] }, NOTHING_OF_ITS_OWN],
+      [{ capabilities: ['stations'] }, "That add-on can't play what it lists, so this server can't pass it on."],
       [{ contract: undefined }, "That address doesn't serve an add-on manifest."],
     ]
     for (const [change, message] of reasons) {
@@ -176,5 +183,11 @@ describe('a linked music add-on in Last Music Player', () => {
     await player('/v1/import-album', { url: 'https://music.example.com/playlist' })
     await player('/v1/resolve', { url: 'https://music.example.com/track/42' })
     expect(asked).toHaveLength(before)
+  })
+  it('has no songs here when it only lists them', async () => {
+    const { add, player } = await setup({ [`/${KEY}/manifest.json`]: () => Response.json({ ...MANIFEST, capabilities: ['search'] }) })
+    await add()
+    expect((await (await player('/v1/search?q=far')).json()).results).toEqual([])
+    expect((await player('/v1/resolve', { url: SONG })).status).toBe(404)
   })
 })

@@ -36,7 +36,7 @@ export class ArtistPictures {
 
   /** The artist's photo, or none while it isn't known. */
   photoOf(name: string): string | undefined {
-    if (!this.music.hasAddon()) return undefined
+    if (!this.music.hasAddon('search')) return undefined
 
     const nameKey = plain(name)
     const kept = this.db.select().from(artistPictures).where(eq(artistPictures.nameKey, nameKey)).get()

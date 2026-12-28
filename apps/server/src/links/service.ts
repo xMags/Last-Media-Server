@@ -5,7 +5,7 @@ import type { Db } from '../db/client.js'
 import { linkedServices } from '../db/schema.js'
 import type { Logger } from '../log.js'
 import { AnswerCache, type FetchLike, LinkError, type LinkRequest, type Resolve, TtlCache, fetchJson, isHomeService, openAnswer } from './http.js'
-import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
+import { MusicAddonManifest, type MusicAddonCall, importCall, lyricsCall, offers, radioCall, readMusicAddonLink, searchCall } from './musicAddon.js'
 import { parseSongAddress } from './musicAddress.js'
 import { type MediaRequest, mediaRequestHeaders, relayCover, relayMedia, relaySubtitle } from './relay.js'
 import { type RelayTarget, type RelayViewer, relayAnswer, relayStreams, relaySubtitles, withoutEmbeddedStreams } from './relayLinks.js'
@@ -189,6 +189,12 @@ export function addonBase(input: string): string {
 export function musicAddonManifest(link: Pick<LinkRow, 'kind' | 'manifest'>): MusicAddonManifest | null {
   if (link.kind !== 'provider' || !link.manifest) return null
   return MusicAddonManifest.safeParse(JSON.parse(link.manifest)).data ?? null
+}
+
+/** False for a music add-on that only lists songs. A music provider always plays what it has. */
+function playsSongs(link: LinkRow): boolean {
+  const addon = musicAddonManifest(link)
+  return !addon || offers(addon, 'stream')
 }
 
 // ---- The service -----------------------------------------------------------
@@ -524,9 +530,9 @@ export class LinkedServices {
     return [...links.filter((l) => l.id === known), ...links.filter((l) => l.id !== known)]
   }
 
-  /** Whether a song kept earlier could still play: the add-on it came from is on, or a provider that may know it. */
+  /** Whether a song kept earlier could still play: the add-on it came from is on and plays songs, or a provider that may know it. */
   mayHave(sourceUrl: string): boolean {
-    return this.candidates(sourceUrl).length > 0
+    return this.candidates(sourceUrl).some(playsSongs)
   }
 
   /** The linked service a foreign track link belongs to: a music add-on by the link itself, a provider if it was seen handing it out. */
@@ -551,8 +557,8 @@ export class LinkedServices {
   async providerResolve(sourceUrl: string): Promise<{ link: LinkRow; track: ProviderTrack | null; streamUrl: string | null } | null> {
     const song = parseSongAddress(sourceUrl)
     if (song) {
-      const link = this.owner(sourceUrl)
-      return link && { link, track: null, streamUrl: `${link.url}/v1/stream/${song.songId}` }
+      const link = this.candidates(sourceUrl).find(playsSongs)
+      return link ? { link, track: null, streamUrl: `${link.url}/v1/stream/${song.songId}` } : null
     }
 
     for (const link of this.candidates(sourceUrl)) {
@@ -598,7 +604,8 @@ export class LinkedServices {
   async prepareSong(sourceUrl: string): Promise<void> {
     const song = parseSongAddress(sourceUrl)
     const link = this.owner(sourceUrl)
-    if (!link || !song || song.isStation || !musicAddonManifest(link)?.capabilities.includes('prepare')) return
+    const addon = link && musicAddonManifest(link)
+    if (!addon || !song || song.isStation || !offers(addon, 'prepare')) return
 
     try {
       const request = {
@@ -620,6 +627,8 @@ export class LinkedServices {
    * nor its key; null when no linked service has it.
    */
   async openSong(sourceUrl: string, request: MediaRequest): Promise<Response | null> {
+    if (!this.mayHave(sourceUrl)) return null
+
     // An app asks again for every jump within a song, so where it is gets remembered for a while.
     const known = this.songAddresses.get(sourceUrl)
     const knownLink = this.enabled('provider').find((l) => l.id === known?.linkId)

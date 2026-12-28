@@ -12,6 +12,18 @@ import { type ProviderTrack, Text, each, maybe } from './schemas.js'
  */
 
 const CONTRACT_VERSION = 1
+/** What this server can pass on. It finds songs in an add-on's own lists and never asks it to match one. */
+const PASSED_ON = ['search', 'home', 'moods', 'podcasts', 'stations', 'radio', 'import', 'lyrics', 'skips']
+/** Of no use without another ability: stations nobody can play, or moods whose playlists can't be opened. */
+const NEEDED_ABILITY: Partial<Record<string, string>> = {
+  prepare: 'stream',
+  skips: 'stream',
+  podcasts: 'stream',
+  stations: 'stream',
+  radio: 'stream',
+  import: 'stream',
+  moods: 'pages',
+}
 /** The longest text an add-on has to accept in a search. */
 export const MAX_QUERY_LENGTH = 300
 /** A playlist of a few thousand songs. */
@@ -28,16 +40,33 @@ export const MusicAddonManifest = z.object({
 })
 export type MusicAddonManifest = z.infer<typeof MusicAddonManifest>
 
+/** Whether an add-on has an ability, and what that one needs to be of use. */
+export function offers({ capabilities }: Pick<MusicAddonManifest, 'capabilities'>, ability: string): boolean {
+  const needed = NEEDED_ABILITY[ability]
+  return capabilities.includes(ability) && (needed === undefined || capabilities.includes(needed))
+}
+
+/** An add-on's songs; none when it only lists them, as this server has nowhere else to play them from. */
+export function playableSongs(manifest: MusicAddonManifest, list: unknown): ProviderTrack[] {
+  return offers(manifest, 'stream') ? songsOf(manifest.id, list) : []
+}
+
 /** Takes an add-on's link, without its /manifest.json, apart: <address>/<key>. */
 export function readMusicAddonLink(link: string, manifest: MusicAddonManifest): { address: string; key: string } {
   if (manifest.contract !== CONTRACT_VERSION) throw new LinkError('That add-on needs a newer version of this server.')
-  if (!manifest.capabilities.includes('search')) throw new LinkError("That add-on can't be searched, so its songs can't be passed on.")
+  if (!PASSED_ON.some((ability) => offers(manifest, ability))) throw new LinkError(nothingToPassOn(manifest))
 
   const { origin, pathname } = new URL(link)
   const slash = pathname.lastIndexOf('/')
   const key = decoded(pathname.slice(slash + 1))
   if (!key) throw new LinkError('That link has no key in it. Copy the whole link the add-on gave you.')
   return { address: `${origin}${pathname.slice(0, slash)}`, key }
+}
+
+function nothingToPassOn({ capabilities }: MusicAddonManifest): string {
+  const lacksOnlyStream = PASSED_ON.some((ability) => capabilities.includes(ability) && NEEDED_ABILITY[ability] === 'stream')
+  if (lacksOnlyStream) return "That add-on can't play what it lists, so this server can't pass it on."
+  return 'That add-on has nothing of its own to pass on: no search, Home rows, podcasts, live radio, similar songs, playlist import or lyrics.'
 }
 
 export function musicAddonLogo(address: string, manifest: MusicAddonManifest): string | null {
@@ -62,7 +91,9 @@ export interface SongResults {
   title?: string
 }
 
-export function searchCall(manifest: MusicAddonManifest, query: string): MusicAddonCall<SongResults> {
+/** Songs by name; null when the add-on can't be searched. */
+export function searchCall(manifest: MusicAddonManifest, query: string): MusicAddonCall<SongResults> | null {
+  if (!offers(manifest, 'search')) return null
   const parameters = new URLSearchParams({ q: query.slice(0, MAX_QUERY_LENGTH), kind: 'songs' })
   return { path: `/v1/search?${parameters}`, request: {}, read: (answer) => songResults(manifest, answer) }
 }
@@ -72,13 +103,13 @@ export type RadioSeed = { songId: string } | { artistId: string } | { title: str
 
 /** Songs that go with the seed; null when the add-on doesn't offer this. */
 export function radioCall(manifest: MusicAddonManifest, seed: RadioSeed): MusicAddonCall<SongResults> | null {
-  if (!manifest.capabilities.includes('radio')) return null
+  if (!offers(manifest, 'radio')) return null
   return { path: '/v1/radio', request: { method: 'POST', body: seed }, read: (answer) => songResults(manifest, answer) }
 }
 
 /** The songs behind a playlist's or album's address; null when the add-on doesn't offer this. */
 export function importCall(manifest: MusicAddonManifest, url: string): MusicAddonCall<SongResults> | null {
-  if (!manifest.capabilities.includes('import')) return null
+  if (!offers(manifest, 'import')) return null
   return {
     path: '/v1/import',
     request: { method: 'POST', body: { url }, maxBytes: MAX_IMPORT_BYTES },
@@ -90,7 +121,7 @@ const Titled = z.object({ title: maybe(Text(1024)), songs: z.unknown() })
 
 function songResults(manifest: MusicAddonManifest, answer: unknown): SongResults {
   const list = Titled.safeParse(answer).data
-  return { results: songsOf(manifest.id, list?.songs), title: list?.title }
+  return { results: playableSongs(manifest, list?.songs), title: list?.title }
 }
 
 /**
@@ -98,7 +129,7 @@ function songResults(manifest: MusicAddonManifest, answer: unknown): SongResults
  * `songId` is left out for a song the add-on doesn't know, which it then looks for by name.
  */
 export function lyricsCall(manifest: MusicAddonManifest, songId: string | undefined, about: URLSearchParams): MusicAddonCall<object> | null {
-  if (!manifest.capabilities.includes('lyrics')) return null
+  if (!offers(manifest, 'lyrics')) return null
   const artist = about.get('artist')
   const body = {
     songId,
@@ -119,7 +150,7 @@ const Skips = z.object({ skips: z.unknown() })
 
 /** What to pass over in a song; null when the add-on doesn't offer this. */
 export function skipsCall(manifest: MusicAddonManifest, songId: string): MusicAddonCall<Skip[]> | null {
-  if (!manifest.capabilities.includes('skips')) return null
+  if (!offers(manifest, 'skips')) return null
   return {
     path: `/v1/skips/${songId}`,
     request: {},
