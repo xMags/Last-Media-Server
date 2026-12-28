@@ -118,6 +118,7 @@ mod tests {
             folders: Vec::new(),
             files: 1300,
             bytes: 0,
+            bytes_by_kind: None,
             titles: 1200,
             unmatched: 0,
             overlaps: Vec::new(),

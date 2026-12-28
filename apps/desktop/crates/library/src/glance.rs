@@ -3,23 +3,34 @@
 use crate::{Shelf, dates};
 use lms_api::{LibraryDetails, Person};
 
-/// The room that the libraries of one kind take up.
+/// The room that one kind of media takes up, in all libraries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoragePart {
     pub shelf: Shelf,
     pub bytes: u64,
 }
 
-/// By kind, without those that hold nothing.
+/// By kind, without those there is nothing of.
 pub fn storage(libraries: &[LibraryDetails]) -> Vec<StoragePart> {
     let parts = Shelf::ALL.into_iter().map(|shelf| {
-        let of_kind = libraries
-            .iter()
-            .filter(|library| Shelf::of(library.kind) == shelf);
-        let bytes = of_kind.map(|library| library.bytes).sum();
-        StoragePart { shelf, bytes }
+        let bytes = libraries.iter().map(|library| bytes_of(library, shelf));
+        StoragePart {
+            shelf,
+            bytes: bytes.sum(),
+        }
     });
     parts.filter(|part| part.bytes > 0).collect()
+}
+
+fn bytes_of(library: &LibraryDetails, shelf: Shelf) -> u64 {
+    match (library.bytes_by_kind, shelf) {
+        (Some(bytes), Shelf::Films) => bytes.movies,
+        (Some(bytes), Shelf::Shows) => bytes.shows,
+        (Some(bytes), Shelf::Videos) => bytes.videos,
+        (Some(bytes), Shelf::Music) => bytes.music,
+        (None, _) if Shelf::of(library.kind) == shelf => library.bytes,
+        (None, _) => 0,
+    }
 }
 
 /// Who used the server today, the last one first.
@@ -42,7 +53,7 @@ pub fn here_today(people: &[Person]) -> Vec<&Person> {
 mod tests {
     use super::*;
     use jiff::{Timestamp, ToSpan};
-    use lms_api::{LibraryKind, Role};
+    use lms_api::{BytesByKind, LibraryKind, Role};
 
     fn library(kind: LibraryKind, bytes: u64) -> LibraryDetails {
         LibraryDetails {
@@ -52,6 +63,7 @@ mod tests {
             folders: Vec::new(),
             files: 1,
             bytes,
+            bytes_by_kind: None,
             titles: 1,
             unmatched: 0,
             overlaps: Vec::new(),
@@ -86,6 +98,20 @@ mod tests {
         let expected = expected.map(|(shelf, bytes)| StoragePart { shelf, bytes });
         assert_eq!(storage(&libraries), expected);
         assert!(storage(&[]).is_empty());
+    }
+
+    #[test]
+    fn counts_shows_in_a_library_of_films_as_shows() {
+        let mut mixed = library(LibraryKind::Movies, 150);
+        mixed.bytes_by_kind = Some(BytesByKind {
+            movies: 100,
+            shows: 40,
+            videos: 10,
+            music: 0,
+        });
+        let expected = [(Shelf::Films, 100), (Shelf::Shows, 40), (Shelf::Videos, 10)];
+        let expected = expected.map(|(shelf, bytes)| StoragePart { shelf, bytes });
+        assert_eq!(storage(&[mixed]), expected);
     }
 
     #[test]

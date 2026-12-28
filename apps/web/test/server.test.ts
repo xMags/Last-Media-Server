@@ -18,15 +18,16 @@ import {
 import { holdings } from '../src/library/words'
 
 describe('the boxes below the list of the Server pages', () => {
-  it('adds up the libraries of a kind', () => {
+  it('adds up each kind of media, whichever library it is in', () => {
+    const none = { movies: 0, shows: 0, videos: 0, music: 0 }
     const libraries = [
-      { kind: 'music', bytes: 5 },
-      { kind: 'movies', bytes: 100 },
-      { kind: 'shows', bytes: 0 },
-      { kind: 'movies', bytes: 20 },
-    ] as const
-    expect(storage([...libraries])).toEqual([
+      { bytesByKind: { ...none, music: 5 } },
+      { bytesByKind: { ...none, movies: 100, shows: 40 } },
+      { bytesByKind: { ...none, movies: 20 } },
+    ]
+    expect(storage(libraries)).toEqual([
       { shelf: 'films', bytes: 120 },
+      { shelf: 'shows', bytes: 40 },
       { shelf: 'music', bytes: 5 },
     ])
     expect(storage([])).toEqual([])

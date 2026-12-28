@@ -12,6 +12,7 @@ import { listDrives } from '../library/drives.js'
 import { type FolderSummary, folderName, isWithin, listSubfolders, resolveMediaFolder, summarizeFolder } from '../library/folders.js'
 import { AUDIO_EXTENSIONS } from '../library/music.js'
 import { VIDEO_EXTENSIONS } from '../library/parse.js'
+import { isVideoRow } from '../library/videos.js'
 import { requireOwner } from './middleware.js'
 
 const Folders = z.array(z.string().min(1).max(1024)).min(1).max(20)
@@ -77,6 +78,20 @@ export function libraryRoutes(deps: AppDeps) {
     }
   }
 
+  /** The room each kind of media takes up: a library of films may hold shows and videos too. */
+  const bytesByKind = (lib: LibraryRow): Record<LibraryKind, number> => {
+    const rows = db
+      .select({ type: titles.type, isVideo: isVideoRow, bytes: sum(mediaFiles.size) })
+      .from(mediaFiles)
+      .leftJoin(titles, eq(titles.id, mediaFiles.titleId))
+      .where(eq(mediaFiles.libraryId, lib.id))
+      .groupBy(titles.type, isVideoRow)
+      .all()
+    const bytes = { movies: 0, shows: 0, videos: 0, music: 0 }
+    for (const row of rows) bytes[kindOf(row, lib)] += Number(row.bytes)
+    return bytes
+  }
+
   const toDto = (lib: LibraryRow) => {
     const folders = db.select({ path: libraryFolders.path }).from(libraryFolders).where(eq(libraryFolders.libraryId, lib.id)).all()
     const files = db
@@ -101,6 +116,7 @@ export function libraryRoutes(deps: AppDeps) {
       folders: folders.map((f) => f.path),
       files: files?.n ?? 0,
       bytes: Number(files?.bytes ?? 0),
+      bytesByKind: bytesByKind(lib),
       titles: titleCount?.n ?? 0,
       unmatched: unmatched?.n ?? 0,
       /** Other libraries sharing a folder with this one (from before overlaps were refused). */
@@ -283,4 +299,11 @@ export function browseRoutes(deps: AppDeps) {
     })
   })
   return app
+}
+
+/** What a file is, by its title. One without a title, such as a song, is what its library holds. */
+function kindOf(file: { type: 'movie' | 'show' | null; isVideo: unknown }, library: LibraryRow): LibraryKind {
+  if (file.isVideo) return 'videos'
+  if (file.type === 'show') return 'shows'
+  return file.type === 'movie' ? 'movies' : library.kind
 }

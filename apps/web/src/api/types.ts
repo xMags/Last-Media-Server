@@ -25,6 +25,8 @@ export interface Library {
   folders: string[]
   files: number
   bytes: number
+  /** By what the files are: a library of films may hold shows and videos too. */
+  bytesByKind: Record<LibraryKind, number>
   titles: number
   unmatched: number
   /** Other libraries that share a folder with this one. */

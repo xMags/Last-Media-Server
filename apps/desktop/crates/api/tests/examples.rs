@@ -103,6 +103,8 @@ fn reads_libraries_and_folders() {
     let libraries: Vec<LibraryDetails> = example("libraries");
     assert_eq!(libraries.len(), 5);
     assert_eq!(libraries[0].kind, LibraryKind::Movies);
+    let bytes = libraries[0].bytes_by_kind.unwrap();
+    assert_eq!((bytes.movies, bytes.shows), (5000, 0));
     assert!(libraries[0].last_scan_at.is_some() && libraries[0].scan.is_none());
     let page: FolderPage = example("folders");
     let films = page.folders.iter().find(|folder| folder.name == "films");

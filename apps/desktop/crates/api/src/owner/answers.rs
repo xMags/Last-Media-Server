@@ -11,6 +11,8 @@ pub struct LibraryDetails {
     pub folders: Vec<String>,
     pub files: usize,
     pub bytes: u64,
+    /// Servers before 0.2.11 don't say it.
+    pub bytes_by_kind: Option<BytesByKind>,
     /// Films, shows, videos or albums.
     pub titles: usize,
     pub unmatched: usize,
@@ -20,6 +22,15 @@ pub struct LibraryDetails {
     pub last_scan_at: Option<String>,
     pub last_scan_error: Option<String>,
     pub scan: Option<Scan>,
+}
+
+/// The room each kind of media takes up. A library of films may hold shows and videos too.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct BytesByKind {
+    pub movies: u64,
+    pub shows: u64,
+    pub videos: u64,
+    pub music: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

@@ -8,6 +8,12 @@
     ],
     "files": 1,
     "bytes": 5000,
+    "bytesByKind": {
+      "movies": 5000,
+      "shows": 0,
+      "videos": 0,
+      "music": 0
+    },
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],
@@ -24,6 +30,12 @@
     ],
     "files": 1,
     "bytes": 700,
+    "bytesByKind": {
+      "movies": 0,
+      "shows": 0,
+      "videos": 700,
+      "music": 0
+    },
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],
@@ -40,6 +52,12 @@
     ],
     "files": 3,
     "bytes": 3300,
+    "bytesByKind": {
+      "movies": 0,
+      "shows": 3300,
+      "videos": 0,
+      "music": 0
+    },
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],
@@ -56,6 +74,12 @@
     ],
     "files": 3,
     "bytes": 6006,
+    "bytesByKind": {
+      "movies": 0,
+      "shows": 0,
+      "videos": 0,
+      "music": 6006
+    },
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],
@@ -72,6 +96,12 @@
     ],
     "files": 1,
     "bytes": 600,
+    "bytesByKind": {
+      "movies": 0,
+      "shows": 0,
+      "videos": 600,
+      "music": 0
+    },
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],

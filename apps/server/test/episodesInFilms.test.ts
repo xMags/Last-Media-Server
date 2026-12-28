@@ -135,6 +135,12 @@ describe('episodes among films', () => {
     expect(waiting).toMatchObject({ problem: 'Episode number missing', guess: { kind: 'show', name: 'Northbound', imdbId: 'tt1000002' } })
   })
 
+  it('take up room of their own, apart from the films', async () => {
+    const { ask } = await setup([...FILES, 'clip.mp4'])
+    const [library] = await ask('/api/libraries')
+    expect(library).toMatchObject({ bytes: 6000, bytesByKind: { movies: 1000, shows: 4000, videos: 1000, music: 0 } })
+  })
+
   it('are a catalogue of shows for Halo, apart from the films', async () => {
     const { s, cookie, ask } = await setup(FILES)
     const [{ id }] = await ask('/api/users')

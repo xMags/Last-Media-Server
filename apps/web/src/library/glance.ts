@@ -2,7 +2,7 @@ import type { Library, LibraryKind, User } from '../api/types'
 import { isToday } from './dates'
 import { SHELVES, type Shelf } from './titles'
 
-/** The room that the libraries of one kind take up. */
+/** The room that one kind of media takes up, in all libraries. */
 export interface StoragePart {
   shelf: Shelf
   bytes: number
@@ -15,11 +15,11 @@ const KINDS: Record<Shelf, LibraryKind> = {
   music: 'music',
 }
 
-/** By kind, without those that hold nothing. */
-export function storage(libraries: Array<Pick<Library, 'kind' | 'bytes'>>): StoragePart[] {
+/** By kind, without those there is nothing of. */
+export function storage(libraries: Array<Pick<Library, 'bytesByKind'>>): StoragePart[] {
   const parts = SHELVES.map((shelf) => {
-    const ofKind = libraries.filter((library) => library.kind === KINDS[shelf])
-    return { shelf, bytes: ofKind.reduce((sum, library) => sum + library.bytes, 0) }
+    const bytes = libraries.reduce((sum, library) => sum + library.bytesByKind[KINDS[shelf]], 0)
+    return { shelf, bytes }
   })
   return parts.filter((part) => part.bytes > 0)
 }
