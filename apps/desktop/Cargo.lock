@@ -3699,8 +3699,19 @@ dependencies = [
  "gpui-kit",
  "image",
  "lms-api",
+ "lms-host",
  "lms-library",
  "raw-window-handle",
+ "serde",
+ "serde_json",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "lms-host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
  "serde",
  "serde_json",
  "windows 0.62.2",
@@ -3710,6 +3721,7 @@ dependencies = [
 name = "lms-library"
 version = "0.1.0"
 dependencies = [
+ "jiff 1.1.1",
  "lms-api",
  "unicode-normalization",
 ]
