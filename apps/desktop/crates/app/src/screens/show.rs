@@ -1,23 +1,22 @@
 use super::{
     PlayRequest, ScreenEvent, ask,
     browse::Sources,
+    episode_list::episode_list,
     hero::{self, Hero},
     page_frame::page_frame,
     problem,
 };
 use crate::{
-    controls::{
-        ChoiceBar, Chosen, Column, Menu, Scroller, TextTable, cell, main_button, said, spoken_line,
-    },
+    controls::{ChoiceBar, Chosen, Menu, Scroller, main_button, said},
     icons::Icon,
     theme::{Layout, Palette},
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, IntoElement, Render,
-    Role, ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, IntoElement, Render, ScrollHandle,
+    SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{Episode, Error, ShowPage};
-use lms_library::{EpisodeRow, EpisodeState, Title, episode_rows, season_name, words};
+use lms_library::{Title, season_name, words};
 
 /// With more seasons than this a menu takes less room than a bar.
 const MOST_SEASONS_IN_BAR: usize = 6;
@@ -152,7 +151,7 @@ impl ShowScreen {
         Some((season.number, episode))
     }
 
-    fn hero(&self, cx: &mut Context<Self>) -> Hero {
+    fn hero(&self, window: &Window, cx: &mut Context<Self>) -> Hero {
         let palette = self.palette(cx);
         let known = || {
             words::joined([
@@ -178,13 +177,23 @@ impl ShowScreen {
             let about = div().ml(px(8.)).text_color(palette.ink3).child(said(about));
             actions = vec![play.into_any_element(), about.into_any_element()];
         }
+        // Until the page arrived it isn't known whether there is one.
+        let is_picture_behind =
+            self.page.is_none() || self.show().is_some_and(|show| show.backdrop.is_some());
+        let picture = hero::picture_beside(
+            &self.title,
+            is_picture_behind,
+            &self.sources,
+            window,
+            palette,
+        );
         Hero {
             back_to: self.back_to.clone(),
             name: self.title.name.clone(),
             line: self.show().map_or_else(known, words::show_line),
             overview: self.show().and_then(|show| show.overview.clone()),
             actions,
-            upright: None,
+            picture,
         }
     }
 
@@ -209,31 +218,14 @@ impl ShowScreen {
         Some(div().flex().child(bar).into_any_element())
     }
 
-    fn episodes(
-        &self,
-        show: &ShowPage,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
+    fn episodes(&self, show: &ShowPage, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let season = show.seasons.get(self.season?)?;
-        let table = TextTable {
-            columns: [
-                Column::Fixed(76.),
-                Column::Share(1.0),
-                Column::Right(130.),
-                Column::Right(110.),
-            ],
-            palette: self.palette(cx),
-        };
-        let rows = episode_rows(season, show.next);
-        let last = rows.len().saturating_sub(1);
-        let rows = rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| episode_line(&table, row, index == last, cx));
-        Some(TextTable::<4>::body(
-            "Episodes",
-            Role::Group,
-            rows.collect(),
+        Some(episode_list(
+            season,
+            show.next,
+            &self.sources.pictures,
+            self.palette(cx),
+            |episode| play_episode(episode, cx),
         ))
     }
 }
@@ -243,10 +235,9 @@ impl Render for ShowScreen {
         hero::prepare_colour(&self.title, &self.sources, window, cx);
         let palette = self.palette(cx);
         let layout = Layout::new(window.viewport_size().width);
-        let hero = self.hero(cx);
+        let hero = self.hero(window, cx);
         let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
-        let below = div()
-            .px(px(layout.side))
+        let below = hero::title_column(layout)
             .pt(px(36.))
             .pb(px(48.))
             .flex()
@@ -265,43 +256,6 @@ impl Render for ShowScreen {
             .child(below)
             .finish()
     }
-}
-
-fn episode_line(
-    table: &TextTable<4>,
-    row: &EpisodeRow,
-    is_last: bool,
-    cx: &mut Context<ShowScreen>,
-) -> AnyElement {
-    let palette = table.palette;
-    let number = cell().text_color(palette.ink3).child(row.numbers());
-    let EpisodeRow::Held { episode, state } = row else {
-        let name = cell().text_color(palette.ink3).child(row.name());
-        let id = format!("missing-{}", row.numbers());
-        let label = spoken_line([&*row.numbers(), &*row.name()]);
-        let cells = [number, name, cell(), cell()];
-        let missing = table.plain_row(id.into(), label, cells, is_last);
-        return missing.into_any_element();
-    };
-
-    let length = episode.duration_sec.map(words::length).unwrap_or_default();
-    let is_next = matches!(state, EpisodeState::Next | EpisodeState::Started(_));
-    let state_text = state.text();
-    let label = spoken_line([&row.numbers(), &row.name(), state_text, &length]);
-    let label = format!("Play {label}");
-    let state_ink = if is_next { palette.ink } else { palette.ink2 };
-    let cells = [
-        number,
-        cell()
-            .when(is_next, |name| name.font_weight(FontWeight::MEDIUM))
-            .child(row.name()),
-        cell().text_color(state_ink).child(state_text.to_owned()),
-        cell().text_color(palette.ink2).child(length),
-    ];
-    let (id, play) = (episode.play_id.clone(), play_episode(episode, cx));
-    table
-        .button_row(id.into(), label, cells, is_last, play)
-        .into_any_element()
 }
 
 fn play_episode(

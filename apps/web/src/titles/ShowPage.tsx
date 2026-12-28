@@ -5,12 +5,13 @@ import { Button } from '../controls/buttons'
 import { ChoiceBar } from '../controls/fields'
 import { PlayIcon } from '../controls/icons'
 import { Menu } from '../controls/Menu'
-import { type EpisodeRow, episodeRows, rowName, rowNumbers, seasonName } from '../library/episodes'
+import { seasonName } from '../library/episodes'
 import type { Title } from '../library/titles'
-import { episodeLabel, joined, length, showLine, spokenLine, timeLeft } from '../library/words'
+import { episodeLabel, joined, showLine, timeLeft } from '../library/words'
 import { useIsAway } from '../state/session'
 import { useDetails } from './details'
-import { Hero } from './Hero'
+import { EpisodeList } from './EpisodeList'
+import { Hero, posterBeside } from './Hero'
 import { detailsPath } from './open'
 import { playEpisode } from './play'
 import { useDarkPage, useListed } from './useTitle'
@@ -24,7 +25,9 @@ export function ShowPage({ id }: { id: string }) {
   const { page: show, problem } = useDetails<Show>(detailsPath('shows', id))
   const name = show?.name ?? listed?.name ?? ''
   usePage(name)
-  useDarkPage(show?.poster ?? listed?.picture ?? null, show?.backdrop ?? null)
+  const poster = show?.poster ?? listed?.picture ?? null
+  const backdrop = show?.backdrop ?? null
+  useDarkPage(poster, backdrop)
 
   return (
     <article>
@@ -35,8 +38,11 @@ export function ShowPage({ id }: { id: string }) {
         line={show ? showLine(show) : lineOfListed(listed)}
         overview={show?.overview ?? null}
         actions={show && <Actions show={show} />}
+        picture={posterBeside(poster)}
+        // Until the details arrived it isn't known whether there is one.
+        isPictureBehind={show === null || backdrop !== null}
       />
-      <div className="under-hero seasons">
+      <div className="title-column under-hero seasons">
         {problem && <p>{problem}</p>}
         {show && <Seasons show={show} />}
       </div>
@@ -80,50 +86,8 @@ function Seasons({ show }: { show: Show }) {
     <>
       {seasons.length > MOST_SEASONS_IN_BAR && <Menu {...picker} />}
       {seasons.length > 1 && seasons.length <= MOST_SEASONS_IN_BAR && <ChoiceBar {...picker} />}
-      <section className="flat-table episodes" aria-label={seasonName(season.number)}>
-        <table>
-          <tbody>
-            {episodeRows(season, next).map((row) => (
-              <EpisodeLine key={rowNumbers(row)} row={row} />
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <EpisodeList season={season} next={next} onPlay={play} />
     </>
-  )
-}
-
-function EpisodeLine({ row }: { row: EpisodeRow }) {
-  const isAway = useIsAway()
-  if (row.kind === 'missing') {
-    return (
-      <tr className="missing">
-        <td className="number">{rowNumbers(row)}</td>
-        <td colSpan={3}>{rowName(row)}</td>
-      </tr>
-    )
-  }
-
-  const { episode, state } = row
-  const duration = episode.durationSec === null ? null : length(episode.durationSec)
-  const isNext = state.kind === 'next' || state.kind === 'started'
-  return (
-    <tr className={isNext ? 'playable next' : 'playable'}>
-      <td className="number">{rowNumbers(row)}</td>
-      <td className="strong">
-        <button
-          type="button"
-          className="row-button"
-          aria-label={`Play ${spokenLine([rowNumbers(row), rowName(row), state.text, duration])}`}
-          disabled={isAway}
-          onClick={() => play(episode)}
-        >
-          {rowName(row)}
-        </button>
-      </td>
-      <td className="state right">{state.text}</td>
-      <td className="length right">{duration}</td>
-    </tr>
   )
 }
 

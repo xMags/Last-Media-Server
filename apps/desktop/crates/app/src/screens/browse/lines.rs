@@ -137,7 +137,6 @@ impl Browse {
             .cloned()
             .collect();
         let cards = items.into_iter().enumerate().map(|(column, item)| {
-            let progress = item.progress.filter(|p| !p.watched && p.position_sec > 0.0);
             let artwork = Artwork::new(
                 &self.pictures,
                 item.picture.clone(),
@@ -149,9 +148,10 @@ impl Browse {
             .whole(item.is_video);
             let id = format!("watching-{}", item.title_id);
             let (name, line) = (item.name.clone(), words::watching_line(&item));
+            let watched = words::watching_share(item.progress);
             let resume = cx.listener(move |this, _, _, cx| this.resume(&item, cx));
             Tile::new(id, artwork, width, name, line, palette, resume)
-                .progress(progress.map(|p| (p.position_sec / p.duration_sec) as f32))
+                .progress(watched)
                 .focused(spot == Some(Spot { row: 0, column }))
         });
         let cards: Vec<_> = cards.collect();

@@ -35,24 +35,18 @@ impl EpisodeState {
 }
 
 impl EpisodeRow<'_> {
-    /// The number, or the first and last of a gap.
-    pub fn numbers(&self) -> String {
+    /// `2. Half Loop`, or which episodes the owner has no files of.
+    pub fn title(&self) -> String {
         match self {
-            Self::Held { episode, .. } => episode.number.to_string(),
-            Self::Missing { first, last } if first == last => first.to_string(),
-            Self::Missing { first, last } => format!("{first}–{last}"),
-        }
-    }
-
-    pub fn name(&self) -> String {
-        match self {
-            Self::Held { episode, .. } => episode
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("Episode {}", episode.number)),
-            Self::Missing { first, last } if first == last => "Not in your folders".into(),
+            Self::Held { episode, .. } => match &episode.name {
+                Some(name) => format!("{}. {name}", episode.number),
+                None => format!("Episode {}", episode.number),
+            },
+            Self::Missing { first, last } if first == last => {
+                format!("Episode {first} is not in your folders")
+            }
             Self::Missing { first, last } => {
-                format!("{} episodes not in your folders", last - first + 1)
+                format!("Episodes {first}–{last} are not in your folders")
             }
         }
     }
@@ -131,10 +125,14 @@ mod tests {
 
     #[test]
     fn draws_gaps_together() {
+        let pilot = Episode {
+            name: Some("Pilot".into()),
+            ..episode(1, true, 0.0, true)
+        };
         let season = Season {
             number: 1,
             episodes: vec![
-                episode(1, true, 0.0, true),
+                pilot,
                 episode(2, false, 0.0, false),
                 episode(3, false, 0.0, false),
                 episode(5, false, 0.0, false),
@@ -151,11 +149,18 @@ mod tests {
             }),
         );
 
-        let numbers: Vec<_> = rows.iter().map(EpisodeRow::numbers).collect();
-        assert_eq!(numbers, ["1", "2–3", "5", "6", "7", "8"]);
-        assert_eq!(rows[1].name(), "2 episodes not in your folders");
-        assert_eq!(rows[2].name(), "Not in your folders");
-        assert_eq!(rows[4].name(), "Episode 7");
+        let titles: Vec<_> = rows.iter().map(EpisodeRow::title).collect();
+        assert_eq!(
+            titles,
+            [
+                "1. Pilot",
+                "Episodes 2–3 are not in your folders",
+                "Episode 5 is not in your folders",
+                "Episode 6",
+                "Episode 7",
+                "Episode 8",
+            ]
+        );
 
         let states: Vec<_> = rows
             .iter()

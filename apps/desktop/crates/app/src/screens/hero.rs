@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, App, ClickEvent, Div, Entity, ImageSource, IntoElement, ObjectFit, Rgba,
     SharedString, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
-use lms_library::Title;
+use lms_library::{Shelf, Title};
 
 const BACKDROP_SHARE: f32 = 0.82;
 /// The backdrop is gone after this much scrolling.
@@ -18,13 +18,17 @@ const FADE_DISTANCE: f32 = 320.0;
 /// What has to stay visible under the title.
 const BELOW_HERO: f32 = 372.0;
 const HERO_SHARE: f32 = 0.44;
-/// The way back is above an upright picture.
-const ABOVE_UPRIGHT: f32 = 40.0;
-const LOWEST_UPRIGHT: f32 = 240.0;
-const TEXT_WIDTH: f32 = 640.0;
+/// How wide film and show pages get.
+const COLUMN_WIDTH: f32 = 1100.0;
+/// The picture beside the title. The first of a film's details is as wide.
+pub const PICTURE_WIDTH: f32 = 230.0;
+const NARROW_PICTURE_WIDTH: f32 = 160.0;
+/// Between that picture and the title.
+pub const PICTURE_GAP: f32 = 40.0;
+const PICTURE_RADIUS: f32 = 8.0;
 /// Wide enough to read the colour of a poster from.
 const POSTER_WIDTH: f32 = 148.0;
-const DESCRIPTION_WIDTH: f32 = 460.0;
+const DESCRIPTION_WIDTH: f32 = 560.0;
 
 /// What a page says about its film or show.
 pub struct Hero {
@@ -34,8 +38,7 @@ pub struct Hero {
     /// `None` until the page's data arrived.
     pub overview: Option<String>,
     pub actions: Vec<AnyElement>,
-    /// An upright picture beside the title, instead of a wide one behind it.
-    pub upright: Option<Artwork>,
+    pub picture: Option<Artwork>,
 }
 
 impl Hero {
@@ -55,8 +58,8 @@ impl Hero {
             .gap(px(8.));
 
         let text = div()
-            .pt(px(48.))
-            .max_w(px(TEXT_WIDTH))
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .items_start()
@@ -70,42 +73,92 @@ impl Hero {
                     .child(said(overview))
             }))
             .child(actions.children(self.actions));
+        let title = title_column(layout)
+            .mt_auto()
+            .pt(px(24.))
+            .flex()
+            .map(|row| {
+                if layout.is_narrow {
+                    row.flex_col().gap(px(24.))
+                } else {
+                    row.items_end().gap(px(PICTURE_GAP))
+                }
+            })
+            .children(self.picture)
+            .child(text);
 
         div()
             .min_h(px(hero_height(window)))
             .flex()
             .flex_col()
-            .items_start()
-            .px(px(layout.side))
             .pt(px(4.))
-            .child(back_link(self.back_to, palette, on_back))
-            .child(
-                div()
-                    .mt_auto()
-                    .w_full()
-                    .flex()
-                    .map(|row| {
-                        if layout.is_narrow {
-                            row.flex_col_reverse()
-                        } else {
-                            row.items_end().justify_between().gap(px(48.))
-                        }
-                    })
-                    .child(text)
-                    .children(self.upright.map(Artwork::shadow)),
-            )
+            .child(div().px(px(layout.side)).flex().child(back_link(
+                self.back_to,
+                palette,
+                on_back,
+            )))
+            .child(title)
     }
+}
+
+/// Holds what is on a film or show page, in the middle of the window.
+pub fn title_column(layout: Layout) -> Div {
+    div()
+        .w_full()
+        .max_w(px(COLUMN_WIDTH + 2.0 * layout.side))
+        .mx_auto()
+        .px(px(layout.side))
+}
+
+/// The room inside that column.
+pub fn column_width(window: &Window) -> f32 {
+    let view = window.viewport_size().width;
+    (f32::from(view) - 2.0 * Layout::new(view).side).min(COLUMN_WIDTH)
+}
+
+/// The poster beside the title, or an upright video in its own shape. A wide video has neither.
+/// A narrow window has room for it only when there is no picture behind the title.
+pub fn picture_beside(
+    title: &Title,
+    is_picture_behind: bool,
+    sources: &Sources,
+    window: &Window,
+    palette: Palette,
+) -> Option<Artwork> {
+    let address = title.picture.clone()?;
+    let shape = match title.shelf {
+        Shelf::Videos => Shape::Own(upright_aspect(title)?),
+        _ => Shape::Poster,
+    };
+    let is_narrow = Layout::new(window.viewport_size().width).is_narrow;
+    if is_narrow && is_picture_behind {
+        return None;
+    }
+    let width = if is_narrow {
+        NARROW_PICTURE_WIDTH
+    } else {
+        PICTURE_WIDTH
+    };
+    let name = title.name.clone();
+    let picture = Artwork::new(
+        &sources.pictures,
+        Some(address),
+        name,
+        shape,
+        width,
+        palette,
+    );
+    Some(picture.radius(PICTURE_RADIUS).shadow())
+}
+
+/// The shape of a video that is no wider than high. Behind the title little of it would show.
+pub fn upright_aspect(title: &Title) -> Option<f32> {
+    title.aspect.filter(|aspect| *aspect <= 1.0)
 }
 
 fn hero_height(window: &Window) -> f32 {
     let view = window.viewport_size();
     f32::from(view.height - px(BELOW_HERO)).min(f32::from(view.width) * HERO_SHARE)
-}
-
-/// How wide an upright picture beside the title is, for its width by its height.
-pub fn upright_width(aspect: f32, window: &Window) -> f32 {
-    let height = hero_height(window) - ABOVE_UPRIGHT;
-    height.max(LOWEST_UPRIGHT) * aspect
 }
 
 /// The picture behind the title. It stays in place and fades while the page scrolls over it.
@@ -163,8 +216,8 @@ pub fn backdrop(
             },
             0.22,
         ))
-        .child(shade(90.0, palette.ground, 0.68))
-        .child(shade(0.0, palette.ground, 0.52))
+        .child(shade(90.0, palette.ground, 0.82))
+        .child(shade(0.0, palette.ground, 0.64))
         .child(over_picture().bg(cover));
     Some(element.into_any_element())
 }

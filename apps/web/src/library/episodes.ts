@@ -34,16 +34,14 @@ export function episodeRows(season: Season, next: NextEpisode | null): EpisodeRo
   return rows
 }
 
-/** The number, or the first and last of a gap. */
-export function rowNumbers(row: EpisodeRow): string {
-  if (row.kind === 'held') return String(row.episode.number)
-  return row.first === row.last ? String(row.first) : `${row.first}–${row.last}`
-}
-
-export function rowName(row: EpisodeRow): string {
-  if (row.kind === 'held') return row.episode.name ?? `Episode ${row.episode.number}`
-  if (row.first === row.last) return 'Not in your folders'
-  return `${row.last - row.first + 1} episodes not in your folders`
+/** `2. Half Loop`, or which episodes the owner has no files of. */
+export function rowTitle(row: EpisodeRow): string {
+  if (row.kind === 'held') {
+    const { number, name } = row.episode
+    return name === null ? `Episode ${number}` : `${number}. ${name}`
+  }
+  if (row.first === row.last) return `Episode ${row.first} is not in your folders`
+  return `Episodes ${row.first}–${row.last} are not in your folders`
 }
 
 export function seasonName(number: number): string {

@@ -2,31 +2,45 @@
   display: flex;
   flex-direction: column;
   min-height: var(--hero);
-  padding: 4px var(--side) 0;
+  padding-top: 4px;
 
   --hero: min(calc(100vh - 372px), 44vw);
+}
+
+.hero > .back-link {
+  margin-left: var(--side);
+}
+
+.title-column {
+  width: 100%;
+  max-width: calc(var(--title-column) + 2 * var(--side));
+  margin-inline: auto;
+  padding-inline: var(--side);
 }
 
 .hero-body {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 48px;
+  gap: 40px;
   margin-top: auto;
+  padding-top: 24px;
 }
 
-/* As high as the space beside the title, below the way back. */
-.hero-upright {
+.hero-picture {
   flex: none;
-  width: calc(max(var(--hero) - 40px, 240px) * var(--aspect));
+  width: var(--title-picture);
+}
+
+.hero-picture .artwork {
+  border-radius: 8px;
 }
 
 .hero-text {
   display: grid;
+  flex: 1;
   justify-items: start;
   gap: 12px;
-  max-width: 640px;
-  padding-top: 48px;
+  min-width: 0;
 }
 
 .hero h1 {
@@ -42,7 +56,7 @@
 }
 
 .hero-overview {
-  max-width: 460px;
+  max-width: 560px;
   font-size: 15px;
   line-height: 23px;
 }
@@ -65,7 +79,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 36px;
-  padding: 36px var(--side) 48px;
+  padding-top: 36px;
+  padding-bottom: 48px;
 }
 
 .under-hero.seasons {
@@ -124,10 +139,6 @@
   white-space: nowrap;
 }
 
-.flat-table .missing > td {
-  color: var(--ink3);
-}
-
 .flat-table .disc > th {
   height: 44px;
   padding-top: 16px;
@@ -136,55 +147,113 @@
   font-weight: 600;
 }
 
-.files table {
-  min-width: 860px;
-  table-layout: fixed;
+.files {
+  display: grid;
+  gap: 24px;
 }
 
-.files th:nth-child(1) {
-  width: 174px;
+.file + .file {
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
 }
 
-.files th:nth-child(2) {
-  width: 22%;
+/* The first detail is as wide as the poster above it. */
+.file,
+.file dl {
+  display: grid;
+  gap: 20px 40px;
+  margin: 0;
 }
 
-.files th:nth-child(4) {
-  width: 90px;
+.file dl {
+  flex: 1;
+  grid-template-columns: var(--title-picture) repeat(auto-fit, minmax(0, 1fr));
 }
 
-.files td:nth-child(6) {
-  width: 130px;
+.file-place {
+  display: flex;
+  align-items: flex-end;
+  gap: 40px;
 }
 
-.files td.strong {
-  white-space: nowrap;
-}
-
-.files .path {
+.file dt {
   color: var(--ink3);
   font-size: 12px;
 }
 
-/* Cut off at the start; bdi keeps the slashes of the path in their places. */
-.cut-start {
+.file dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.episodes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.episodes li + li {
+  border-top: 1px solid var(--line);
+}
+
+.episode {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  align-items: center;
+  gap: 20px;
+  width: calc(100% + 24px);
+  min-height: 52px;
+  /* The picture lines up with the page; the hover reaches a little past it. */
+  margin: 0 -12px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.with-pictures .episode {
+  grid-template-columns: 150px minmax(0, 1fr) 110px;
+}
+
+.episode.missing {
+  color: var(--ink3);
+}
+
+.with-pictures .episode.missing {
+  padding-left: 182px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.episode:hover:not(:disabled, .missing) {
+  background: var(--up);
+}
+
+.episode:focus-visible {
+  border-radius: 4px;
+  outline-offset: -2px;
+}
+
+.episode-title {
   display: block;
+  font-weight: 600;
+}
+
+.episode-overview {
+  display: -webkit-box;
   overflow: hidden;
-  direction: rtl;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 600px;
+  margin-top: 3px;
+  color: var(--ink3);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.episodes td:first-child {
-  width: 76px;
+.episode-state {
+  display: grid;
+  color: var(--ink3);
+  text-align: right;
 }
 
-.episodes .state {
-  width: 130px;
-}
-
-.episodes .length {
-  width: 110px;
+.episode-state .strong {
+  color: var(--ink);
 }
 
 .songs td:first-child {
@@ -193,14 +262,6 @@
 
 .songs .length {
   width: 80px;
-}
-
-.episodes .next .strong {
-  font-weight: 500;
-}
-
-.episodes .next .state {
-  color: var(--ink);
 }
 
 .playable {
@@ -279,22 +340,30 @@
   }
 
   .hero-body {
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: stretch;
-    gap: 0;
+    gap: 24px;
   }
 
-  .hero-text {
+  .hero-body.over-picture {
     padding-top: 44vw;
   }
 
-  .hero-upright {
-    width: calc(320px * var(--aspect));
-    margin-top: 12px;
+  .over-picture > .hero-picture {
+    display: none;
   }
 
-  .hero-body:has(.hero-upright) .hero-text {
-    padding-top: 24px;
+  .hero-picture {
+    width: 160px;
+  }
+
+  .file dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .file {
+    gap: 14px;
   }
 
   .hero h1,
@@ -321,13 +390,42 @@
 }
 
 @media (max-width: 479px) {
-  .episodes td:first-child {
-    width: 52px;
+  /* The picture keeps its place; how long the episode is goes below its name. */
+  .episode,
+  .with-pictures .episode {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 14px;
   }
 
-  .episodes .state,
-  .episodes .length {
-    width: 1px;
+  .with-pictures .episode:not(.missing) {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+
+  .with-pictures .episode > .artwork {
+    grid-row: span 2;
+  }
+
+  .with-pictures .episode.missing {
+    padding-left: 146px;
+  }
+
+  .episode-about {
+    align-self: end;
+  }
+
+  .episode-title {
+    white-space: normal;
+  }
+
+  .episode-overview {
+    display: none;
+  }
+
+  .episode-state {
+    display: flex;
+    align-self: start;
+    gap: 10px;
+    text-align: left;
   }
 
   .under-hero .choice-bar {

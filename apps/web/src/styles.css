@@ -51,6 +51,9 @@
   --side: 32px;
   /* How wide a Server page gets. */
   --column: 760px;
+  /* How wide film and show pages get, and the poster on them. */
+  --title-column: 1100px;
+  --title-picture: 230px;
   --bar: 48px;
 }
 

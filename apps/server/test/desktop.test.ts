@@ -1,6 +1,7 @@
 import { eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { haloWatchStates, libraries as libraryTable, mediaFiles, titles, tracks, users } from '../src/db/schema.js'
+import { endAtWord } from '../src/desktop/format.js'
 import { libraryAnswer } from '../src/desktop/list.js'
 import { countEpisodes, showEpisodes } from '../src/desktop/showEpisodes.js'
 import { NOW, setupDesktop } from './desktop.fixtures.js'
@@ -98,6 +99,14 @@ describe('episodes of a show', () => {
 })
 
 describe('film, show and album pages', () => {
+  it('end a description the catalogue cut off at a whole word', () => {
+    const sentence = 'He tries to stop it. '.repeat(11)
+    expect(endAtWord(`${sentence}A terrible fu...`)).toBe(`${sentence}A terrible…`)
+    expect(endAtWord(sentence)).toBe(sentence)
+    expect(endAtWord('And then...')).toBe('And then...')
+    expect(endAtWord(null)).toBeNull()
+  })
+
   it('number the songs of an album whose tags hold no numbers', async () => {
     const { s, get } = await setupDesktop()
     const numbersWithout = async (names: string[]) => {

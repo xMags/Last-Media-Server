@@ -164,8 +164,8 @@
   inset: 0 0 -1px -1px;
   /* The dark top lies under the other two, or its left side would show as an edge. */
   background:
-    linear-gradient(90deg, var(--ground) 0%, transparent 68%),
-    linear-gradient(0deg, var(--ground) 0%, transparent 52%),
+    linear-gradient(90deg, var(--ground) 0%, transparent 82%),
+    linear-gradient(0deg, var(--ground) 0%, transparent 64%),
     linear-gradient(180deg, rgb(0 0 0 / 60%) 0%, transparent 22%);
 }
 

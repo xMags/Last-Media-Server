@@ -8,7 +8,7 @@ use crate::{
     theme::{Layout, Palette, TypeScale},
 };
 use gpui_kit::{
-    App, ClickEvent, Context, EventEmitter, FontWeight, IntoElement, Render, Role, ScrollHandle,
+    App, ClickEvent, Context, EventEmitter, FontWeight, IntoElement, Render, ScrollHandle,
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use lms_api::{AlbumPage, Error, Track};
@@ -151,7 +151,7 @@ impl AlbumScreen {
                 rows.push(row.into_any_element());
             }
         }
-        TextTable::<3>::body("Songs", Role::Group, rows)
+        TextTable::<3>::body("Songs", rows)
     }
 
     fn play(

@@ -120,6 +120,12 @@ pub fn time_left(progress: Option<Progress>) -> Option<String> {
     Some(format!("{} left", length(left.round() as u32)))
 }
 
+/// How much has been watched, from 0 to 1, for something stopped halfway.
+pub fn watching_share(progress: Option<Progress>) -> Option<f32> {
+    let progress = progress.filter(|progress| !progress.watched && progress.position_sec > 0.0)?;
+    Some((progress.position_sec / progress.duration_sec).min(1.0) as f32)
+}
+
 /// The line under a title of Continue watching.
 pub fn watching_line(item: &WatchingItem) -> String {
     let left = time_left(item.progress);

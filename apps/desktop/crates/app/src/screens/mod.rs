@@ -3,6 +3,8 @@
 mod account;
 mod album;
 mod browse;
+mod episode_list;
+mod file_details;
 mod film;
 mod hero;
 mod naming;

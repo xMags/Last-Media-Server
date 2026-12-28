@@ -1,15 +1,13 @@
 use super::{
     NamingRequest, PlayRequest, ScreenEvent, ask,
     browse::{Sources, TILE_GAP},
+    file_details::file_details,
     hero::{self, Hero},
     page_frame::page_frame,
     problem,
 };
 use crate::{
-    controls::{
-        Artwork, Column, Scroller, Shape, TextTable, Tile, button, cell, control_cell, heading,
-        link, main_button, said,
-    },
+    controls::{Artwork, Scroller, Shape, Tile, button, heading, link, main_button, said},
     icons::Icon,
     theme::{Layout, Palette, TypeScale},
 };
@@ -17,7 +15,7 @@ use gpui_kit::{
     AnyElement, App, ClickEvent, Context, EventEmitter, IntoElement, Render, Role, ScrollHandle,
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
-use lms_api::{Error, FileDetails, FilmPage};
+use lms_api::{Error, FilmPage};
 use lms_library::{FileToName, Fit, Shelf, Title, more_in_genre, words};
 
 const SMALLEST_RELATED: f32 = 148.0;
@@ -73,10 +71,7 @@ impl FilmScreen {
     }
 
     pub fn backdrop(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-        if self.upright().is_some() {
-            return None;
-        }
-        let address = self.film().and_then(|film| film.backdrop.as_deref());
+        let address = self.picture_behind();
         let palette = self.palette(cx);
         let scrolled = self.scroller.position();
         hero::backdrop(
@@ -89,9 +84,12 @@ impl FilmScreen {
         )
     }
 
-    /// The shape of a video that is no wider than high. Behind the title little of it would show.
-    fn upright(&self) -> Option<f32> {
-        self.title.aspect.filter(|aspect| *aspect <= 1.0)
+    /// The address of the wide picture behind the title. An upright video lies beside it instead.
+    fn picture_behind(&self) -> Option<&str> {
+        if hero::upright_aspect(&self.title).is_some() {
+            return None;
+        }
+        self.film()?.backdrop.as_deref()
     }
 
     fn film(&self) -> Option<&FilmPage> {
@@ -162,23 +160,22 @@ impl FilmScreen {
                 left.into_any_element()
             }));
         }
-        let upright = self.upright().map(|aspect| {
-            Artwork::new(
-                &self.sources.pictures,
-                self.title.picture.clone(),
-                self.title.name.clone(),
-                Shape::Own(aspect),
-                hero::upright_width(aspect, window),
-                palette,
-            )
-        });
+        // Until the page arrived it isn't known whether there is one.
+        let is_picture_behind = self.page.is_none() || self.picture_behind().is_some();
+        let picture = hero::picture_beside(
+            &self.title,
+            is_picture_behind,
+            &self.sources,
+            window,
+            palette,
+        );
         Hero {
             back_to: self.back_to.clone(),
             name: self.title.name.clone(),
             line,
             overview: self.film().and_then(|film| film.overview.clone()),
             actions,
-            upright,
+            picture,
         }
     }
 
@@ -206,46 +203,42 @@ impl FilmScreen {
         Some(name.into_any_element())
     }
 
-    fn files(&self, film: &FilmPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn files(
+        &self,
+        film: &FilmPage,
+        layout: Layout,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let palette = self.palette(cx);
         let has_several = film.files.len() > 1;
-        let table = TextTable {
-            columns: [
-                Column::Fixed(150.),
-                Column::Share(1.4),
-                Column::Share(1.0),
-                Column::Fixed(90.),
-                Column::Share(2.0),
-                Column::Right(if has_several { 130. } else { 0. }),
-            ],
-            palette: self.palette(cx),
-        };
-        let mut rows = vec![
-            table
-                .header(["Picture", "Sound", "Subtitles", "Size", "File", ""])
-                .into_any_element(),
-        ];
-        let last = film.files.len().saturating_sub(1);
-        rows.extend(film.files.iter().enumerate().map(|(index, file)| {
+        let files = film.files.iter().enumerate().map(|(index, file)| {
             let play = has_several.then(|| {
                 let play = play_film(film.play_id.clone(), Some(file.id.clone()), cx);
                 let id = SharedString::from(format!("play-{}", file.id));
-                link(id, "Play this one", table.palette, play).into_any_element()
+                let name = format!("Play this one: {}", file.name);
+                link(id, "Play this one", palette, play).spoken(name)
             });
-            let cells = file_cells(file, play, table.palette);
-            table
-                .row(file.id.clone().into(), cells, index == last)
-                .into_any_element()
-        }));
-        TextTable::<6>::body("Files", Role::Table, rows)
+            div()
+                .when(index > 0, |place| {
+                    place.pt(px(24.)).border_t_1().border_color(palette.line)
+                })
+                .child(file_details(file, play, layout, palette))
+        });
+        div()
+            .id("files")
+            .role(Role::Group)
+            .aria_label("Files")
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .children(files.collect::<Vec<_>>())
     }
 
     fn related(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let palette = self.palette(cx);
         let films = &self.sources.catalogue.read(cx).shelves().films;
         let (genre, others) = more_in_genre(films, &self.title)?;
-        let view = window.viewport_size().width;
-        let width = f32::from(view) - 2.0 * Layout::new(view).side;
-        let fit = Fit::new(width, SMALLEST_RELATED, TILE_GAP);
+        let fit = Fit::new(hero::column_width(window), SMALLEST_RELATED, TILE_GAP);
         let others: Vec<Title> = others.into_iter().take(fit.columns).cloned().collect();
 
         let tiles: Vec<_> = others
@@ -294,7 +287,7 @@ impl Render for FilmScreen {
         let hero = self.hero(window, cx);
         let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ScreenEvent::Back));
         let below = match &self.page {
-            Some(Ok(film)) => Some(self.files(&film.clone(), cx).into_any_element()),
+            Some(Ok(film)) => Some(self.files(&film.clone(), layout, cx).into_any_element()),
             Some(Err(error)) => problem(error).map(IntoElement::into_any_element),
             None => None,
         };
@@ -303,8 +296,7 @@ impl Render for FilmScreen {
         page_frame(&self.scroller, palette, cx)
             .child(hero.render(palette, window, back))
             .child(
-                div()
-                    .px(px(layout.side))
+                hero::title_column(layout)
                     .pt(px(36.))
                     .pb(px(48.))
                     .flex()
@@ -325,42 +317,5 @@ fn play_film(
     ask(
         ScreenEvent::Play(PlayRequest::Film { play_id, file_id }),
         cx,
-    )
-}
-
-fn file_cells(
-    file: &FileDetails,
-    play: Option<AnyElement>,
-    palette: Palette,
-) -> [gpui_kit::Div; 6] {
-    let plain = |text: String| cell().text_color(palette.ink2).child(said(text));
-    [
-        cell().child(said(file.picture.clone().unwrap_or_default())),
-        plain(file.sound.join(", ")),
-        plain(file.subtitles.join(", ")),
-        plain(words::size(file.size_bytes)),
-        // The name at the end says more than the folders before it.
-        cell()
-            .text_ellipsis_start()
-            .text_small()
-            .text_color(palette.ink3)
-            .child(said(full_path(file))),
-        control_cell()
-            .justify_end()
-            .text_color(palette.ink2)
-            .children(play),
-    ]
-}
-
-/// The folder is only told to the owner.
-fn full_path(file: &FileDetails) -> String {
-    let Some(folder) = &file.folder else {
-        return file.name.clone();
-    };
-    let separator = if folder.contains('\\') { '\\' } else { '/' };
-    format!(
-        "{}{separator}{}",
-        folder.trim_end_matches(separator),
-        file.name
     )
 }

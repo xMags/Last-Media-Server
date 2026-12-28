@@ -1,4 +1,4 @@
-import type { FileDetails, FilmPage as Film } from '../api/types'
+import type { FilmPage as Film } from '../api/types'
 import { openFromHere, usePage, usePageWidth } from '../app/page'
 import { Button, TextLink } from '../controls/buttons'
 import { PlayIcon } from '../controls/icons'
@@ -7,16 +7,19 @@ import { fitTiles } from '../library/grid'
 import { TILE_GAP } from '../library/plan'
 import { type FilmShelf, pathOf } from '../library/routes'
 import { SHELF_NAMES, type Title, moreInGenre } from '../library/titles'
-import { filmLine, size, timeLeft } from '../library/words'
+import { filmLine, timeLeft } from '../library/words'
 import { useCatalogue } from '../state/catalogue'
 import { useIsAway, useMe } from '../state/session'
 import { useDetails } from './details'
-import { Hero } from './Hero'
+import { FileDetails } from './FileDetails'
+import { Hero, posterBeside, type SidePicture } from './Hero'
 import { detailsPath, openTitle } from './open'
 import { playFilm } from './play'
 import { useDarkPage, useListed } from './useTitle'
 
 const SMALLEST_RELATED = 148
+/** As `--title-column` in the styles. */
+const COLUMN_WIDTH = 1100
 
 interface FilmPageProps {
   shelf: FilmShelf
@@ -29,10 +32,10 @@ export function FilmPage({ shelf, id }: FilmPageProps) {
   const { page: film, problem } = useDetails<Film>(detailsPath(shelf, id))
   const name = film?.name ?? listed?.name ?? ''
   usePage(name)
-  // Behind the title little would show of a picture that is no wider than high.
-  const aspect = listed?.aspect ?? null
-  const upright = listed && aspect !== null && aspect <= 1 ? { address: listed.picture, aspect } : null
-  useDarkPage(film?.poster ?? listed?.picture ?? null, upright ? null : (film?.backdrop ?? null))
+  const poster = film?.poster ?? listed?.picture ?? null
+  const upright = uprightVideo(listed)
+  const backdrop = upright ? null : (film?.backdrop ?? null)
+  useDarkPage(poster, backdrop)
 
   return (
     <article>
@@ -43,15 +46,23 @@ export function FilmPage({ shelf, id }: FilmPageProps) {
         line={lineOf(film, listed)}
         overview={film?.overview ?? null}
         actions={film && <Actions film={film} shelf={shelf} />}
-        upright={upright}
+        picture={shelf === 'videos' ? upright : posterBeside(poster)}
+        // Until the details arrived it isn't known whether there is one.
+        isPictureBehind={film === null || backdrop !== null}
       />
-      <div className="under-hero">
+      <div className="title-column under-hero">
         {problem && <p>{problem}</p>}
         {film && <Files film={film} />}
         {listed && <Related film={listed} />}
       </div>
     </article>
   )
+}
+
+/** Behind the title little would show of a picture that is no wider than high. */
+function uprightVideo(listed: Title | null): SidePicture | null {
+  if (!listed?.picture || listed.aspect === null || listed.aspect > 1) return null
+  return { address: listed.picture, aspect: listed.aspect }
 }
 
 function lineOf(film: Film | null, listed: Title | null): string {
@@ -90,56 +101,31 @@ function Files({ film }: { film: Film }) {
   const isAway = useIsAway()
   const hasSeveral = film.files.length > 1
   return (
-    <section className="flat-table files" aria-label="Files">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Picture</th>
-            <th scope="col">Sound</th>
-            <th scope="col">Subtitles</th>
-            <th scope="col">Size</th>
-            <th scope="col">File</th>
-            {hasSeveral && <td />}
-          </tr>
-        </thead>
-        <tbody>
-          {film.files.map((file) => (
-            <tr key={file.id}>
-              <td className="strong">{file.picture}</td>
-              <td>{file.sound.join(', ')}</td>
-              <td>{file.subtitles.join(', ')}</td>
-              <td>{size(file.sizeBytes)}</td>
-              <td className="path">
-                {/* The name at the end says more than the folders before it. */}
-                <span className="cut-start" title={fullPath(file)}>
-                  <bdi>{fullPath(file)}</bdi>
-                </span>
-              </td>
-              {hasSeveral && (
-                <td className="right">
-                  <TextLink
-                    aria-label={`Play this one: ${file.name}`}
-                    disabled={isAway}
-                    onClick={() => playFilm(film.playId, file.id)}
-                  >
-                    Play this one
-                  </TextLink>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section className="files" aria-label="Files">
+      {film.files.map((file) => (
+        <FileDetails key={file.id} file={file}>
+          {hasSeveral && (
+            <TextLink
+              aria-label={`Play this one: ${file.name}`}
+              disabled={isAway}
+              onClick={() => playFilm(film.playId, file.id)}
+            >
+              Play this one
+            </TextLink>
+          )}
+        </FileDetails>
+      ))}
     </section>
   )
 }
 
 function Related({ film }: { film: Title }) {
   const { films } = useCatalogue().shelves
-  const { width } = usePageWidth()
+  const { width: pageWidth } = usePageWidth()
   const related = moreInGenre(films, film)
   if (!related) return null
 
+  const width = Math.min(pageWidth, COLUMN_WIDTH)
   const fit = fitTiles(width, SMALLEST_RELATED, TILE_GAP)
   return (
     <section>
@@ -159,11 +145,4 @@ function Related({ film }: { film: Title }) {
       </div>
     </section>
   )
-}
-
-/** The folder is only told to the owner. */
-function fullPath({ folder, name }: FileDetails): string {
-  if (!folder) return name
-  const separator = folder.includes('\\') ? '\\' : '/'
-  return folder.endsWith(separator) ? folder + name : folder + separator + name
 }

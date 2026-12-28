@@ -31,5 +31,5 @@ pub use setting::{CONTROL_WIDTH, fact, setting, setting_box, setting_value, sett
 pub use size_slider::{SIZE_STEPS, SizeSlider};
 pub use spoken::{alert, announcement, heading, said, spoken_line};
 pub use table::{CELL_SIDE, Column, TextTable, cell, control_cell, growing};
-pub use tile::Tile;
+pub use tile::{Tile, progress_bar};
 pub use toggle::{Toggle, checkbox, switch};

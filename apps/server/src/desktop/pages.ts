@@ -9,7 +9,7 @@ import { guessTitle, isVideo } from '../library/videos.js'
 import { type TrackRow, tracksOfAlbum } from '../music/catalog.js'
 import { catalogueId } from '../surfaces/common.js'
 import type { AlbumPage, Episode, FileDetails, FilmPage, FindAs, Season, ShowPage } from './answers.js'
-import { albumFormat, readProbe, soundLabels, subtitleLabels } from './format.js'
+import { albumFormat, endAtWord, readProbe, soundLabels, subtitleLabels } from './format.js'
 import { longest } from './list.js'
 import { backdropAddress, coverAddress, episodeAddress, posterAddress } from './pictures.js'
 import { type ShowEpisode, countEpisodes, episodeKey, showEpisodes } from './showEpisodes.js'
@@ -110,7 +110,7 @@ function titleDetails(title: TitleRow, files: ReturnType<typeof readFiles>) {
     name: title.name,
     year: title.year,
     genres: title.genres ? (JSON.parse(title.genres) as string[]) : [],
-    overview: title.overview,
+    overview: endAtWord(title.overview),
     poster: posterAddress(title, frame),
     backdrop: backdropAddress(title, frame),
   }
@@ -154,7 +154,7 @@ function describeEpisode(show: TitleRow, episode: ShowEpisode, details: EpisodeR
     number: episode.episode,
     ...playing,
     name: details?.name ?? null,
-    overview: details?.overview ?? null,
+    overview: endAtWord(details?.overview ?? null),
     durationSec: episode.durationSec,
     picture: details ? episodeAddress(show, details) : null,
     held: episode.held,

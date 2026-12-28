@@ -135,7 +135,8 @@ fn own_focus(id: ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
     focus.read(cx).clone()
 }
 
-fn progress_bar(progress: f32) -> impl IntoElement {
+/// Over the lower edge of a picture: how much of it was watched, from 0 to 1.
+pub fn progress_bar(progress: f32) -> impl IntoElement {
     let done = div()
         .h_full()
         .w(relative(progress.clamp(0.0, 1.0)))

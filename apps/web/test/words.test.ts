@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Episode, WatchingItem } from '../src/api/types'
 import { upcomingDay, when } from '../src/library/dates'
-import { episodeRows, rowName, rowNumbers } from '../src/library/episodes'
+import { episodeRows, rowTitle } from '../src/library/episodes'
 import { count, episodeCount, filesNeedAName, length, size, clipLength, timeLeft, watchingLine } from '../src/library/words'
 
 const progress = (positionSec: number, watched = false) => ({ positionSec, durationSec: 3000, watched })
@@ -70,7 +70,7 @@ describe('episodes', () => {
 
   it('draws gaps together', () => {
     const episodes = [
-      episode(1, true, 0, true),
+      { ...episode(1, true, 0, true), name: 'Pilot' },
       episode(2, false),
       episode(3, false),
       episode(5, false),
@@ -79,10 +79,14 @@ describe('episodes', () => {
       episode(8, true),
     ]
     const rows = episodeRows({ number: 1, episodes }, { season: 1, episode: 7 })
-    expect(rows.map(rowNumbers)).toEqual(['1', '2–3', '5', '6', '7', '8'])
-    expect(rowName(rows[1]!)).toBe('2 episodes not in your folders')
-    expect(rowName(rows[2]!)).toBe('Not in your folders')
-    expect(rowName(rows[4]!)).toBe('Episode 7')
+    expect(rows.map(rowTitle)).toEqual([
+      '1. Pilot',
+      'Episodes 2–3 are not in your folders',
+      'Episode 5 is not in your folders',
+      'Episode 6',
+      'Episode 7',
+      'Episode 8',
+    ])
     const states = rows.flatMap((row) => (row.kind === 'held' ? [row.state.text] : []))
     expect(states).toEqual(['Watched', '21 min left', 'Next', ''])
   })
