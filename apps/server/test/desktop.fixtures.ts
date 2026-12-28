@@ -54,7 +54,7 @@ const tagReader: TagReader = async (file) => {
   return { common, format: { duration: 120, codec: 'FLAC', bitsPerSample: 24, sampleRate: 96000, bitrate: 2_000_000 } } as never
 }
 
-/** One of each library: a film, a show with gaps and an episode still to come, a home video, an album of two discs. */
+/** One of each library: a film, a show with gaps and an episode still to come, a clip among films, an album of two discs, a library of clips. */
 export async function setupDesktop(now: () => Date = () => NOW) {
   const s = makeServer({ metadata, prober, tagReader, now, fetch: async () => new Response(JPEG, { headers: { 'content-type': 'image/jpeg' } }) })
   const root = s.deps.env.mediaRoot
@@ -66,6 +66,7 @@ export async function setupDesktop(now: () => Date = () => NOW) {
   writeFile(root, 'tv/Northbound/Season 02/Northbound.S02E01.mkv', 1200)
   for (const n of [1, 2, 3]) writeFile(root, `music/Dawn/0${n}.flac`, 2000 + n)
   writeFile(root, 'music/Dawn/cover.jpg', 20)
+  writeFile(root, 'clips/Summer 2024/Rain on the roof, part 2.mp4', 600)
   const cookie = await s.claim()
   const addLibrary = async (name: string, kind: string, folder: string) =>
     (await (await s.request('/api/libraries', { body: { name, kind, folders: [folder] }, cookie })).json()).id as string
@@ -74,6 +75,7 @@ export async function setupDesktop(now: () => Date = () => NOW) {
     home: await addLibrary('Home videos', 'movies', 'home'),
     shows: await addLibrary('Shows', 'shows', 'tv'),
     music: await addLibrary('Music', 'music', 'music'),
+    videos: await addLibrary('Clips', 'videos', 'clips'),
   }
   await s.deps.scanner.whenIdle()
 

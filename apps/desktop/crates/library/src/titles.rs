@@ -1,25 +1,27 @@
 use crate::{SearchText, words};
-use lms_api::{AlbumItem, FilmItem, Library, LibraryKind, ShowItem};
+use lms_api::{AlbumItem, FilmItem, Library, LibraryKind, ShowItem, VideoItem};
 
 /// Fewer than this and a film page leaves out its row of related films.
 const FEWEST_RELATED: usize = 6;
 
-/// One of the three parts of the library.
+/// One of the parts of the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shelf {
     Films,
     Shows,
+    Videos,
     Music,
 }
 
 impl Shelf {
-    pub const ALL: [Self; 3] = [Self::Films, Self::Shows, Self::Music];
+    pub const ALL: [Self; 4] = [Self::Films, Self::Shows, Self::Videos, Self::Music];
 
     /// Where the titles of a library of the server are.
     pub fn of(kind: LibraryKind) -> Self {
         match kind {
             LibraryKind::Movies => Self::Films,
             LibraryKind::Shows => Self::Shows,
+            LibraryKind::Videos => Self::Videos,
             LibraryKind::Music => Self::Music,
         }
     }
@@ -28,21 +30,23 @@ impl Shelf {
         match self {
             Self::Films => "Films",
             Self::Shows => "Shows",
+            Self::Videos => "Videos",
             Self::Music => "Music",
         }
     }
 
-    /// What it holds, in the plural: `films`, `shows` or `albums`.
+    /// What it holds, in the plural: `films`, `shows`, `videos` or `albums`.
     pub fn holds(self) -> &'static str {
         match self {
             Self::Films => "films",
             Self::Shows => "shows",
+            Self::Videos => "videos",
             Self::Music => "albums",
         }
     }
 }
 
-/// A film, show or album as walls and lists show it.
+/// A film, show, video or album as walls and lists show it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Title {
     pub id: String,
@@ -88,6 +92,28 @@ impl Title {
             film.quality,
         )
         .with_picture(film.poster)
+    }
+
+    fn from_video(video: VideoItem) -> Self {
+        let VideoItem { film, picture } = video;
+        let length = film.duration_sec.map(words::clip_length);
+        let caption = words::joined([length, film.quality.clone()]);
+        Self::new(
+            Shelf::Videos,
+            film.id,
+            film.name,
+            None,
+            String::new(),
+            caption,
+        )
+        .with_genres(Vec::new())
+        .with_details(
+            film.added_at,
+            film.size_bytes,
+            film.duration_sec,
+            film.quality,
+        )
+        .with_picture(picture)
     }
 
     fn from_show(show: ShowItem) -> Self {
@@ -191,6 +217,7 @@ impl Title {
 pub struct Shelves {
     pub films: Vec<Title>,
     pub shows: Vec<Title>,
+    pub videos: Vec<Title>,
     pub albums: Vec<Title>,
 }
 
@@ -199,6 +226,7 @@ impl Shelves {
         Self {
             films: library.films.into_iter().map(Title::from_film).collect(),
             shows: library.shows.into_iter().map(Title::from_show).collect(),
+            videos: library.videos.into_iter().map(Title::from_video).collect(),
             albums: library.albums.into_iter().map(Title::from_album).collect(),
         }
     }
@@ -207,12 +235,18 @@ impl Shelves {
         match shelf {
             Shelf::Films => &self.films,
             Shelf::Shows => &self.shows,
+            Shelf::Videos => &self.videos,
             Shelf::Music => &self.albums,
         }
     }
 
     pub fn find(&self, shelf: Shelf, id: &str) -> Option<&Title> {
         self.on(shelf).iter().find(|title| title.id == id)
+    }
+
+    /// A title wherever it is. A video moves to another shelf once it is known what it is.
+    pub fn find_anywhere(&self, id: &str) -> Option<&Title> {
+        Shelf::ALL.iter().find_map(|shelf| self.find(*shelf, id))
     }
 
     /// How many titles match, for the number beside each tab.
@@ -299,6 +333,27 @@ pub(crate) mod tests {
     fn captions_leave_out_what_is_unknown() {
         assert_eq!(film("Wings", Some(1927), &[]).caption, "1927 · 1080p");
         assert_eq!(film("Wings", None, &[]).caption, "1080p");
+    }
+
+    #[test]
+    fn shows_a_video_with_its_length_and_wide_picture() {
+        let film = FilmItem {
+            id: "clip".into(),
+            library_id: "library".into(),
+            name: "Rain on the roof".into(),
+            year: None,
+            genres: Vec::new(),
+            added_at: "2026-01-01T00:00:00.000Z".into(),
+            size_bytes: 1_000_000,
+            duration_sec: Some(42),
+            quality: Some("2160p".into()),
+            poster: Some("/tall.jpg".into()),
+        };
+        let picture = Some("/wide.jpg".to_owned());
+        let video = Title::from_video(VideoItem { film, picture });
+        assert_eq!(video.caption, "0:42 · 2160p");
+        assert_eq!(video.picture.as_deref(), Some("/wide.jpg"));
+        assert!(video.matches(&SearchText::new("rain")));
     }
 
     #[test]

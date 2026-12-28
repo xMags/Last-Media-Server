@@ -13,7 +13,7 @@ use crate::{
     window::remember_place,
 };
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyBinding, KeyDownEvent,
+    App, Context, Entity, EntityId, FocusHandle, Focusable, IntoElement, KeyBinding, KeyDownEvent,
     MouseButton, NavigationDirection, NoAction, Render, SharedString, Subscription, Task, Window,
     actions,
     base::input::{InputEvent, InputState},
@@ -39,6 +39,7 @@ actions!(
         GoToResults,
         ShowFilms,
         ShowShows,
+        ShowVideos,
         ShowMusic
     ]
 );
@@ -51,6 +52,7 @@ pub struct Shell {
     sign_in: Entity<SignInScreen>,
     films: Entity<Browse>,
     shows: Entity<Browse>,
+    videos: Entity<Browse>,
     music: Entity<Browse>,
     shelf: Shelf,
     /// The server's pages or the person's own, when one of them is open.
@@ -79,7 +81,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-f", StartSearch, Some("Input")),
         KeyBinding::new("ctrl-1", ShowFilms, everywhere),
         KeyBinding::new("ctrl-2", ShowShows, everywhere),
-        KeyBinding::new("ctrl-3", ShowMusic, everywhere),
+        KeyBinding::new("ctrl-3", ShowVideos, everywhere),
+        KeyBinding::new("ctrl-4", ShowMusic, everywhere),
         KeyBinding::new("down", GoToResults, Some("Search > Input")),
         // In a dialog Enter presses the button the keyboard is on, instead of always the main one.
         KeyBinding::new("enter", NoAction, Some("DialogBox")),
@@ -119,10 +122,11 @@ impl Shell {
         };
         let films = browse(Shelf::Films, window, cx);
         let shows = browse(Shelf::Shows, window, cx);
+        let videos = browse(Shelf::Videos, window, cx);
         let music = browse(Shelf::Music, window, cx);
 
-        let subscriptions =
-            Self::subscribe(&sources, &search, [&films, &shows, &music], window, cx);
+        let shelves = [&films, &shows, &videos, &music];
+        let subscriptions = Self::subscribe(&sources, &search, shelves, window, cx);
         let (session, remembered) = (sources.session.clone(), sources.preferences.clone());
         let mut shell = Self {
             sign_in: cx.new(|cx| SignInScreen::new(session, &remembered, window, cx)),
@@ -130,6 +134,7 @@ impl Shell {
             search,
             films,
             shows,
+            videos,
             music,
             shelf: Shelf::Films,
             place: None,
@@ -150,7 +155,7 @@ impl Shell {
     fn subscribe(
         sources: &Sources,
         search: &Entity<InputState>,
-        shelves: [&Entity<Browse>; 3],
+        shelves: [&Entity<Browse>; 4],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
@@ -180,11 +185,13 @@ impl Shell {
             }),
         ];
         for browse in shelves {
-            subscriptions.push(
-                cx.subscribe_in(browse, window, |this, _, event, window, cx| {
-                    this.on_screen_event(event, window, cx);
-                }),
-            );
+            subscriptions.push(cx.subscribe_in(
+                browse,
+                window,
+                |this, browse, event, window, cx| {
+                    this.on_screen_event(browse.entity_id(), event, window, cx);
+                },
+            ));
         }
         subscriptions
     }
@@ -263,6 +270,7 @@ impl Shell {
 
     fn on_screen_event(
         &mut self,
+        screen: EntityId,
         event: &ScreenEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -274,6 +282,7 @@ impl Shell {
             ScreenEvent::Play(request) => self.play(request, cx),
             ScreenEvent::Say(message) => self.say(message.clone(), cx),
             ScreenEvent::Ready => self.show_opened(window, cx),
+            ScreenEvent::Gone => self.close_page(screen, window, cx),
             ScreenEvent::Back => self.go_back(window, cx),
         }
     }
@@ -282,6 +291,7 @@ impl Shell {
         match self.shelf {
             Shelf::Films => &self.films,
             Shelf::Shows => &self.shows,
+            Shelf::Videos => &self.videos,
             Shelf::Music => &self.music,
         }
     }
@@ -419,6 +429,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &ShowShows, window, cx| {
                 this.go_to(Shelf::Shows, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowVideos, window, cx| {
+                this.go_to(Shelf::Videos, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowMusic, window, cx| {
                 this.go_to(Shelf::Music, window, cx);

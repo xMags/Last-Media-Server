@@ -101,11 +101,13 @@ impl Browse {
             ..
         } = sources;
         let view = preferences.read(cx).get().shelf(shelf).clone();
-        let sort = Sort::ALL
-            .into_iter()
-            .position(|sort| sort == view.sort())
+        let sorts = Sort::on(shelf);
+        let sort = sorts
+            .iter()
+            .position(|sort| *sort == view.sort())
             .unwrap_or(0);
-        let sort_menu = cx.new(|cx| Menu::new("Sort by", Sort::ALL.map(Sort::label), sort, cx));
+        let labels = sorts.iter().map(|sort| sort.label());
+        let sort_menu = cx.new(|cx| Menu::new("Sort by", labels, sort, cx));
         let size = view.size_step(SIZE_STEPS, default_size_step(shelf));
         let size_slider = cx.new(|_| {
             let last = (SIZE_STEPS - 1) as f32;
@@ -130,7 +132,7 @@ impl Browse {
                 }
             }),
             cx.subscribe(&sort_menu, |this, _, Chosen(index), cx| {
-                this.sort_by(Sort::ALL[*index], cx);
+                this.sort_by(Sort::on(this.shelf)[*index], cx);
             }),
             cx.subscribe(&size_slider, |this, _, event, cx| {
                 let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
@@ -401,6 +403,6 @@ impl Render for Browse {
 fn default_size_step(shelf: Shelf) -> usize {
     match shelf {
         Shelf::Shows => 3,
-        Shelf::Films | Shelf::Music => 2,
+        Shelf::Films | Shelf::Videos | Shelf::Music => 2,
     }
 }

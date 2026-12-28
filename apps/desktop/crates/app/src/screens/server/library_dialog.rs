@@ -20,13 +20,14 @@ use gpui_kit::{
 use lms_api::{Client, FolderCounts, LibraryDetails, LibraryKind};
 use lms_library::folders::{folder_name, suggested_kind, suggested_name};
 
-const KINDS: [(LibraryKind, &str); 3] = [
+const KINDS: [(LibraryKind, &str); 4] = [
     (LibraryKind::Movies, "Films"),
     (LibraryKind::Shows, "Shows"),
+    (LibraryKind::Videos, "Videos"),
     (LibraryKind::Music, "Music"),
 ];
 
-/// Adds a library, or changes the name and folders of one.
+/// Adds a library, or changes one.
 pub struct LibraryDialog {
     sources: Sources,
     library: Option<LibraryDetails>,
@@ -198,8 +199,9 @@ impl LibraryDialog {
         let (library, kind, folders) = (self.library.clone(), self.kind, self.folders.clone());
         let change = move |client: &Client| match library {
             Some(library) => {
-                let changed = (library.folders != folders).then_some(folders.as_slice());
-                client.change_library(&library.id, &name, changed)
+                let new_kind = (library.kind != kind).then_some(kind);
+                let new_folders = (library.folders != folders).then_some(folders.as_slice());
+                client.change_library(&library.id, &name, new_kind, new_folders)
             }
             None => client.add_library(&name, kind, &folders),
         };
@@ -278,19 +280,30 @@ impl LibraryDialog {
             .child(div().flex().child(button(label, palette, choose)))
     }
 
+    /// What a library can hold. Music is read in another way, so it can't become anything else,
+    /// and nothing else can become music.
+    fn kinds(&self) -> Vec<(LibraryKind, &'static str)> {
+        let is_new = self.library.is_none();
+        KINDS
+            .into_iter()
+            .filter(|(kind, _)| is_new || *kind != LibraryKind::Music)
+            .collect()
+    }
+
     fn kind_choice(&self, palette: Palette, cx: &Context<Self>) -> Div {
-        let chosen = KINDS.iter().position(|(kind, _)| *kind == self.kind);
+        let kinds = self.kinds();
+        let names: Vec<_> = kinds.iter().map(|(_, name)| *name).collect();
+        let chosen = kinds.iter().position(|(kind, _)| *kind == self.kind);
         let dialog = cx.weak_entity();
         let choose = move |index: usize, _: &mut Window, cx: &mut App| {
             let chosen = dialog.update(cx, |this, cx| {
-                this.kind = KINDS[index].0;
+                this.kind = kinds[index].0;
                 this.is_kind_chosen = true;
                 cx.notify();
             });
             // The dialog was closed meanwhile.
             chosen.ok();
         };
-        let names = KINDS.map(|(_, name)| name);
         div()
             .flex()
             .flex_col()
@@ -343,7 +356,9 @@ impl Render for LibraryDialog {
         }
         let is_new = self.library.is_none();
         let action = if is_new { "Add and scan" } else { "Save" };
-        let kind = is_new.then(|| self.kind_choice(palette, cx));
+        let is_music =
+            self.library.as_ref().map(|library| library.kind) == Some(LibraryKind::Music);
+        let kind = (!is_music).then(|| self.kind_choice(palette, cx));
         let folders = self.folder_list(palette, cx);
         frame
             .child(folders)

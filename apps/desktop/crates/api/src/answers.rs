@@ -38,6 +38,9 @@ pub struct Library {
     pub libraries: Vec<LibraryInfo>,
     pub films: Vec<FilmItem>,
     pub shows: Vec<ShowItem>,
+    /// None from servers before 0.2.3.
+    #[serde(default)]
+    pub videos: Vec<VideoItem>,
     pub albums: Vec<AlbumItem>,
 }
 
@@ -53,6 +56,8 @@ pub struct LibraryInfo {
 pub enum LibraryKind {
     Movies,
     Shows,
+    /// Clips and recordings that no catalogue knows.
+    Videos,
     Music,
 }
 
@@ -61,6 +66,7 @@ impl LibraryKind {
         match self {
             Self::Movies => "movies",
             Self::Shows => "shows",
+            Self::Videos => "videos",
             Self::Music => "music",
         }
     }
@@ -80,6 +86,15 @@ pub struct FilmItem {
     pub duration_sec: Option<u32>,
     pub quality: Option<String>,
     pub poster: Option<String>,
+}
+
+/// A clip or recording. Its page is asked for as a film's.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct VideoItem {
+    #[serde(flatten)]
+    pub film: FilmItem,
+    /// A wide one, from the video itself.
+    pub picture: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -144,6 +159,17 @@ pub struct FilmPage {
     pub backdrop: Option<String>,
     pub progress: Option<Progress>,
     pub files: Vec<FileDetails>,
+    /// For the owner, of a video among films or shows. Not told by servers before 0.2.3.
+    pub find_as: Option<FindAs>,
+}
+
+/// What to look for when a video is a film or an episode after all.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct FindAs {
+    pub kind: TitleKind,
+    /// Read from the name of the file or its folder.
+    pub name: String,
+    pub season: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -245,6 +271,9 @@ pub enum TitleKind {
 #[serde(rename_all = "camelCase")]
 pub struct WatchingItem {
     pub kind: TitleKind,
+    /// A clip or recording rather than a film. Not told by servers before 0.2.3.
+    #[serde(default)]
+    pub is_video: bool,
     pub title_id: String,
     pub play_id: String,
     /// As on an episode.

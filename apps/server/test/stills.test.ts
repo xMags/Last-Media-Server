@@ -132,9 +132,10 @@ describe('Halo add-on pictures from the video', () => {
 
   it('gives titles without catalogue art a poster and background from their own video', async () => {
     const { s, get, movies, fake } = await withKey()
-    const { metas } = await (await get(`/catalog/movie/lib-${movies.id}.json`)).json()
-    const own = metas.find((m: { name: string }) => m.name === 'untitled 04')
-    const matched = metas.find((m: { id: string }) => m.id === 'tt1111111')
+    const { metas: films } = await (await get(`/catalog/movie/lib-${movies.id}.json`)).json()
+    const { metas: videos } = await (await get('/catalog/movie/videos.json')).json()
+    const own = videos.find((m: { name: string }) => m.name === 'untitled_04')
+    const matched = films.find((m: { id: string }) => m.id === 'tt1111111')
     expect(own.poster).toMatch(/\/art\/[0-9A-Za-z]{16}\/frame\.jpg$/)
     expect(matched.poster).toMatch(/\/poster\.jpg$/)
 
@@ -154,8 +155,8 @@ describe('Halo add-on pictures from the video', () => {
     const ctx = await setupLibraries({ stillMaker: async () => false })
     const [owner] = await (await ctx.s.request('/api/users', { cookie: ctx.cookie })).json()
     const { key } = await (await ctx.s.request('/api/keys', { body: { userId: owner.id, label: 'Halo', app: 'halo' }, cookie: ctx.cookie })).json()
-    const { metas } = await (await ctx.s.request(`/addon/${key}/catalog/movie/lib-${ctx.movies.id}.json`)).json()
-    const own = metas.find((m: { name: string }) => m.name === 'untitled 04')
+    const { metas } = await (await ctx.s.request(`/addon/${key}/catalog/movie/videos.json`)).json()
+    const own = metas.find((m: { name: string }) => m.name === 'untitled_04')
     expect((await ctx.s.request(new URL(own.poster).pathname)).status).toBe(404)
   })
 })

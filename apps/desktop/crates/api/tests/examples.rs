@@ -41,12 +41,15 @@ fn reads_the_library() {
     );
     assert_eq!(library.albums[0].format.as_deref(), Some("FLAC 24/96"));
     assert!(library.albums[0].cover.is_some());
+    assert_eq!(library.videos[0].film.name, "Garden party");
+    assert!(library.videos[0].picture.is_some());
 }
 
 #[test]
 fn reads_what_is_being_watched() {
     let watching: Vec<WatchingItem> = example("watching");
     assert_eq!(watching[0].kind, TitleKind::Film);
+    assert!(!watching[0].is_video);
     assert_eq!(watching[0].progress.unwrap().position_sec, 600.0);
     assert_eq!(watching[1].episode.as_ref().unwrap().number, 4);
     assert!(watching.iter().all(|item| item.file_id.is_some()));
@@ -55,11 +58,11 @@ fn reads_what_is_being_watched() {
 #[test]
 fn reads_files_without_a_name() {
     let files: Vec<UnnamedFile> = example("unnamed");
-    let [film, episode] = &files[..] else {
+    let [unknown, episode] = &files[..] else {
         panic!("there should be two files");
     };
-    assert_eq!(film.library.kind, LibraryKind::Movies);
-    assert_eq!(film.guess.as_ref().unwrap().imdb_id, None);
+    assert_eq!(unknown.library.kind, LibraryKind::Shows);
+    assert_eq!(unknown.guess.as_ref().unwrap().imdb_id, None);
     let guess = episode.guess.as_ref().unwrap();
     assert_eq!(guess.imdb_id.as_deref(), Some("tt1000002"));
     assert_eq!(guess.episode, None);
@@ -72,7 +75,9 @@ fn reads_files_without_a_name() {
 #[test]
 fn reads_the_pages() {
     let film: FilmPage = example("film");
-    assert!(film.files[0].folder.is_some());
+    assert!(film.files[0].folder.is_some() && film.find_as.is_none());
+    let video: FilmPage = example("video");
+    assert_eq!(video.find_as.unwrap().kind, TitleKind::Film);
     let show: ShowPage = example("show");
     assert_eq!(
         show.next,
@@ -96,7 +101,7 @@ fn reads_the_pages() {
 #[test]
 fn reads_libraries_and_folders() {
     let libraries: Vec<LibraryDetails> = example("libraries");
-    assert_eq!(libraries.len(), 4);
+    assert_eq!(libraries.len(), 5);
     assert_eq!(libraries[0].kind, LibraryKind::Movies);
     assert!(libraries[0].last_scan_at.is_some() && libraries[0].scan.is_none());
     let page: FolderPage = example("folders");

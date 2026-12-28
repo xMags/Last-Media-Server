@@ -1,4 +1,4 @@
-use crate::{SearchText, Title};
+use crate::{SearchText, Shelf, Title};
 use std::cmp::{Ordering, Reverse};
 
 /// The order of a wall or list.
@@ -13,6 +13,14 @@ pub enum Sort {
 
 impl Sort {
     pub const ALL: [Self; 4] = [Self::Added, Self::Name, Self::Year, Self::Size];
+
+    /// The orders that mean something on a shelf: a clip has no year.
+    pub fn on(shelf: Shelf) -> &'static [Self] {
+        match shelf {
+            Shelf::Videos => &[Self::Added, Self::Name, Self::Size],
+            Shelf::Films | Shelf::Shows | Shelf::Music => &Self::ALL,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {

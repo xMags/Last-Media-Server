@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { newPublicId } from '../auth/tokens.js'
@@ -6,6 +6,7 @@ import type { AppDeps, AppEnv } from '../context.js'
 import { libraries, mediaFiles, titles } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
+import { isVideo } from '../library/videos.js'
 import { pictureResponse } from '../media/titlePictures.js'
 import { CandidatePosters } from '../metadata/candidatePosters.js'
 import { MetadataUnavailable } from '../metadata/provider.js'
@@ -35,9 +36,10 @@ export function attentionRoutes(deps: AppDeps) {
 
   const findFile = (publicId: string) => {
     const row = db
-      .select({ file: mediaFiles, library: libraries })
+      .select({ file: mediaFiles, library: libraries, title: titles })
       .from(mediaFiles)
       .innerJoin(libraries, eq(libraries.id, mediaFiles.libraryId))
+      .leftJoin(titles, eq(titles.id, mediaFiles.titleId))
       .where(eq(mediaFiles.publicId, publicId))
       .get()
     if (!row) throw new ApiError(404, 'not_found', "That file isn't in a library any more.")
@@ -76,8 +78,9 @@ export function attentionRoutes(deps: AppDeps) {
    */
   app.post('/:id/match', async (c) => {
     const body = await readJson(c, MatchBody)
-    const { file, library } = findFile(c.req.param('id'))
+    const { file, library, title } = findFile(c.req.param('id'))
     if (library.kind === 'music') throw new ApiError(400, 'wrong_kind', 'Music is matched from its tags.')
+    if (library.kind === 'videos') throw new ApiError(400, 'wrong_kind', 'Videos keep the names of their files.')
     const type = library.kind === 'shows' ? ('show' as const) : ('movie' as const)
     const detail = await catalogue(() => deps.metadata.get(type, body.imdbId))
     if (!detail) throw new ApiError(404, 'not_in_catalogue', "That title couldn't be found. Try another result.")
@@ -89,7 +92,9 @@ export function attentionRoutes(deps: AppDeps) {
       .get()
 
     let titleId: number
-    if (file.titleId && (!existing || existing.id === file.titleId)) {
+    if (title && isVideo(title)) {
+      titleId = deps.scanner.nameVideo(library, title, detail)
+    } else if (file.titleId && (!existing || existing.id === file.titleId)) {
       titleId = file.titleId
     } else if (file.titleId && existing) {
       // Merge: keep the file's title (it holds the name key future scans look for).
@@ -127,9 +132,7 @@ export function attentionRoutes(deps: AppDeps) {
       .run()
     deps.scanner.refreshStatuses(library.id)
     // A title left without files after a move.
-    db.delete(titles)
-      .where(and(eq(titles.libraryId, library.id), notExists(db.select({ x: sql`1` }).from(mediaFiles).where(eq(mediaFiles.titleId, titles.id)))))
-      .run()
+    deps.scanner.removeEmptyTitles(library.id)
     return c.body(null, 204)
   })
 

@@ -5,8 +5,8 @@ import { PlayIcon } from '../controls/icons'
 import { Tile } from '../controls/Tile'
 import { fitTiles } from '../library/grid'
 import { TILE_GAP } from '../library/plan'
-import { pathOf } from '../library/routes'
-import { type Title, moreInGenre } from '../library/titles'
+import { type FilmShelf, pathOf } from '../library/routes'
+import { SHELF_NAMES, type Title, moreInGenre } from '../library/titles'
 import { filmLine, size, timeLeft } from '../library/words'
 import { useCatalogue } from '../state/catalogue'
 import { useIsAway, useMe } from '../state/session'
@@ -18,10 +18,15 @@ import { useDarkPage, useListed } from './useTitle'
 
 const SMALLEST_RELATED = 148
 
-/** One film: its story, its files and more of its kind. */
-export function FilmPage({ id }: { id: string }) {
-  const listed = useListed('films', id)
-  const { page: film, problem } = useDetails<Film>(detailsPath('films', id))
+interface FilmPageProps {
+  shelf: FilmShelf
+  id: string
+}
+
+/** One film or video: its story, its files and more of its kind. */
+export function FilmPage({ shelf, id }: FilmPageProps) {
+  const listed = useListed(shelf, id)
+  const { page: film, problem } = useDetails<Film>(detailsPath(shelf, id))
   const name = film?.name ?? listed?.name ?? ''
   usePage(name)
   useDarkPage(film?.poster ?? listed?.picture ?? null, film?.backdrop ?? null)
@@ -29,12 +34,12 @@ export function FilmPage({ id }: { id: string }) {
   return (
     <article>
       <Hero
-        parent="/films"
-        parentName="Films"
+        parent={pathOf({ page: 'shelf', shelf })}
+        parentName={SHELF_NAMES[shelf]}
         name={name}
         line={lineOf(film, listed)}
         overview={film?.overview ?? null}
-        actions={film && <Actions film={film} />}
+        actions={film && <Actions film={film} shelf={shelf} />}
       />
       <div className="under-hero">
         {problem && <p>{problem}</p>}
@@ -46,26 +51,30 @@ export function FilmPage({ id }: { id: string }) {
 }
 
 function lineOf(film: Film | null, listed: Title | null): string {
+  if (listed?.shelf === 'videos') return listed.caption
   const known = film ?? listed
   return known ? filmLine(known) : ''
 }
 
-function Actions({ film }: { film: Film }) {
+function Actions({ film, shelf }: { film: Film; shelf: FilmShelf }) {
+  const isVideo = shelf === 'videos'
   const isAway = useIsAway()
   const isOwner = useMe().role === 'owner'
+  // In a library of videos there is no other title to find.
+  const canCorrect = isOwner && film.files.length > 0 && (!isVideo || film.findAs !== null)
   const left = timeLeft(film.progress)
   // The first file is the largest.
   const play = () => playFilm(film.playId, film.files[0]?.id ?? null)
-  const correct = () => openFromHere(pathOf({ page: 'wrongTitle', filmId: film.id }))
+  const correct = () => openFromHere(pathOf({ page: 'wrongTitle', shelf, filmId: film.id }))
   return (
     <>
       <Button look="main" isLarge onClick={play} disabled={isAway}>
         <PlayIcon />
         {left ? 'Resume in Halo' : 'Play in Halo'}
       </Button>
-      {isOwner && film.files.length > 0 && (
+      {canCorrect && (
         <Button isLarge onClick={correct} disabled={isAway}>
-          Wrong title?
+          {isVideo ? 'Find title' : 'Wrong title?'}
         </Button>
       )}
       {left && <span className="hero-aside">{left}</span>}

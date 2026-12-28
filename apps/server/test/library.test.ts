@@ -17,7 +17,7 @@ describe('library scan', () => {
 
     const attention = await (await s.request('/api/attention', { cookie })).json()
     const problems = Object.fromEntries(attention.map((a: { path: string; problem: string }) => [path.basename(a.path), a.problem]))
-    expect(problems).toEqual({ 'untitled_04.mp4': 'No match found', 'ep-x.mkv': 'Episode number missing' })
+    expect(problems).toEqual({ 'ep-x.mkv': 'Episode number missing' })
 
     const multi = s.deps.db.select().from(mediaFiles).all().find((f) => f.path.endsWith('S02E06E07.mkv'))
     expect(multi).toMatchObject({ season: 2, episode: 6, episodeEnd: 7, status: 'matched' })
@@ -27,7 +27,7 @@ describe('library scan', () => {
     expect(subs[0]).toMatchObject({ lang: 'eng', format: 'srt' })
 
     const overview = await (await s.request('/api/overview', { cookie })).json()
-    expect(overview.totals).toMatchObject({ films: 2, shows: 2, episodes: 1, attention: 2 })
+    expect(overview.totals).toMatchObject({ films: 1, shows: 2, videos: 1, episodes: 1, attention: 1 })
   })
 
   it('removes deleted files on rescan, but keeps everything when a folder goes missing', async () => {
@@ -114,9 +114,8 @@ describe('library scan', () => {
 
   it('fixes a match by hand and keeps it on rescan', async () => {
     const { s, cookie, movies } = await setupLibraries()
-    const attention = await (await s.request('/api/attention', { cookie })).json()
-    const untitled = attention.find((a: { path: string }) => a.path.endsWith('untitled_04.mp4'))
-    expect((await s.request(`/api/attention/${untitled.id}/match`, { body: { imdbId: 'tt3333333' }, cookie })).status).toBe(204)
+    const untitled = s.deps.db.select().from(mediaFiles).all().find((f) => f.path.endsWith('untitled_04.mp4'))!
+    expect((await s.request(`/api/attention/${untitled.publicId}/match`, { body: { imdbId: 'tt3333333' }, cookie })).status).toBe(204)
     await s.request(`/api/libraries/${movies.id}/scan`, { method: 'POST', body: {}, cookie })
     await s.deps.scanner.whenIdle()
     const after = await (await s.request('/api/attention', { cookie })).json()

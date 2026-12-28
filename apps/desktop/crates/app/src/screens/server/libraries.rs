@@ -301,7 +301,7 @@ impl Render for LibrariesPage {
             return page.children(failed_load(&owned.libraries, palette, cx));
         };
         if libraries.is_empty() {
-            let text = "No libraries yet. Add a folder with films, shows or music.";
+            let text = "No libraries yet. Add a folder with films, shows, videos or music.";
             return page.child(hint(text, palette).pt(px(24.)));
         }
 

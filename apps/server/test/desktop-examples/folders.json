@@ -9,20 +9,36 @@
     }
   ],
   "here": {
-    "videos": 5,
+    "videos": 6,
     "audio": 3,
     "episodes": 3,
-    "bytes": 15006,
+    "bytes": 15606,
     "complete": true,
     "library": null,
     "holds": [
       "Example000000001",
       "Example000000002",
       "Example000000003",
-      "Example000000004"
+      "Example000000004",
+      "Example000000005"
     ]
   },
   "folders": [
+    {
+      "name": "clips",
+      "path": "/media/clips",
+      "videos": 1,
+      "audio": 0,
+      "episodes": 0,
+      "bytes": 600,
+      "complete": true,
+      "hasFolders": true,
+      "library": {
+        "id": "Example000000005",
+        "name": "Clips"
+      },
+      "holds": []
+    },
     {
       "name": "films",
       "path": "/media/films",

@@ -11,7 +11,7 @@ pub struct LibraryDetails {
     pub folders: Vec<String>,
     pub files: usize,
     pub bytes: u64,
-    /// Films, shows or albums.
+    /// Films, shows, videos or albums.
     pub titles: usize,
     pub unmatched: usize,
     /// Other libraries that have a folder in common with this one.
@@ -194,6 +194,8 @@ pub struct Totals {
     pub films: usize,
     pub shows: usize,
     pub episodes: usize,
+    #[serde(default)]
+    pub videos: usize,
     pub albums: usize,
     pub tracks: usize,
     pub bytes: u64,

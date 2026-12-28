@@ -1,5 +1,5 @@
 import { matches } from './search'
-import type { Title } from './titles'
+import type { Shelf, Title } from './titles'
 
 /** The orders of a wall or list, by the names they are remembered under. */
 export const SORTS = ['added', 'title', 'year', 'size'] as const
@@ -10,6 +10,11 @@ export const SORT_LABELS: Record<Sort, string> = {
   title: 'Title',
   year: 'Year',
   size: 'Size',
+}
+
+/** The orders that mean something on a shelf: a clip has no year. */
+export function sortsOn(shelf: Shelf): readonly Sort[] {
+  return shelf === 'videos' ? SORTS.filter((sort) => sort !== 'year') : SORTS
 }
 
 export function isSort(value: unknown): value is Sort {

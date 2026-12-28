@@ -41,8 +41,8 @@ pub fn length(seconds: u32) -> String {
     }
 }
 
-/// `3:05`, as songs are written.
-pub fn song_length(seconds: u32) -> String {
+/// `3:05`, as songs and clips are written.
+pub fn clip_length(seconds: u32) -> String {
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 {
         format!("{hours}:{minutes:02}:{seconds:02}")
@@ -79,6 +79,7 @@ pub fn holdings(totals: Totals) -> String {
         (totals.films, "film", "films"),
         (totals.shows, "show", "shows"),
         (totals.episodes, "episode", "episodes"),
+        (totals.videos, "video", "videos"),
         (totals.albums, "album", "albums"),
         (totals.tracks, "song", "songs"),
     ];
@@ -191,8 +192,8 @@ mod tests {
         assert_eq!(length(7200), "2 h");
         assert_eq!(length(10), "1 min");
         assert_eq!(length(3599), "1 h");
-        assert_eq!(song_length(185), "3:05");
-        assert_eq!(song_length(3725), "1:02:05");
+        assert_eq!(clip_length(185), "3:05");
+        assert_eq!(clip_length(3725), "1:02:05");
     }
 
     #[test]
@@ -224,6 +225,7 @@ mod tests {
     fn describes_what_is_being_watched() {
         let mut item = WatchingItem {
             kind: TitleKind::Show,
+            is_video: false,
             title_id: "a".into(),
             play_id: "b".into(),
             file_id: None,

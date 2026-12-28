@@ -9,7 +9,13 @@ import { prepareDetails } from './details'
 /** How long a page may take to be ready before it is shown without its details. */
 const PATIENCE_MS = 120
 
-const DETAILS: Record<Shelf, string> = { films: 'films', shows: 'shows', music: 'albums' }
+/** A video is described as a film is. */
+const DETAILS: Record<Shelf, string> = {
+  films: 'films',
+  shows: 'shows',
+  videos: 'films',
+  music: 'albums',
+}
 
 export function detailsPath(shelf: Shelf, id: string): string {
   return `/library/${DETAILS[shelf]}/${id}`

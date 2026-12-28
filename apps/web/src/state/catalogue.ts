@@ -4,8 +4,8 @@ import { NO_SHELVES, type Shelf, type Shelves, shelvesOf } from '../library/titl
 import { Store, useStore } from './store'
 
 /**
- * The full list of films, shows and albums, and what is being watched. Sorting and searching
- * happen here in the browser, so typing never waits for the network.
+ * The full list of films, shows, videos and albums, and what is being watched. Sorting and
+ * searching happen here in the browser, so typing never waits for the network.
  */
 export interface Catalogue {
   isLoaded: boolean
@@ -20,7 +20,7 @@ const EMPTY: Catalogue = {
   isLoaded: false,
   serverName: '',
   shelves: NO_SHELVES,
-  watching: { films: [], shows: [], music: [] },
+  watching: { films: [], shows: [], videos: [], music: [] },
   problem: null,
 }
 
@@ -79,9 +79,11 @@ export function clearCatalogue(): void {
 }
 
 function watchingOn(items: WatchingItem[]): Catalogue['watching'] {
+  const films = items.filter((item) => item.kind === 'film')
   return {
-    films: items.filter((item) => item.kind === 'film'),
+    films: films.filter((item) => !item.isVideo),
     shows: items.filter((item) => item.kind === 'show'),
+    videos: films.filter((item) => item.isVideo),
     music: [],
   }
 }

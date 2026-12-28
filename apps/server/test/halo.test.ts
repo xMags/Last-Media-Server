@@ -131,7 +131,7 @@ describe('Halo account API', () => {
     // The files add-on claims only its own ids for details, so a catalogue describes the rest.
     const files = global[0].manifest
     expect(files.resources.find((r: { name: string }) => r.name === 'meta').idPrefixes).toEqual(['lms:'])
-    expect(files.catalogs.map((c: { id: string }) => c.id).every((id: string) => id.startsWith('lib-'))).toBe(true)
+    expect(files.catalogs.map((c: { id: string }) => c.id).every((id: string) => id.startsWith('lib-') || id === 'videos')).toBe(true)
     expect(user).toEqual([])
     // A key for the member's links was made once, and is listed with their keys.
     await call('/addons', { bearer })
@@ -140,7 +140,7 @@ describe('Halo account API', () => {
   })
 
   it('ends its key when the password changes, and keeps saved posters working', async () => {
-    const { s, call, token, cookie, member, memberRow, movies, db } = await setup()
+    const { s, call, token, cookie, member, memberRow, db } = await setup()
     const setPassword = async (password: string) => {
       const { token: invite } = await (await s.request(`/api/users/${member.id}/invite`, { method: 'POST', body: {}, cookie })).json()
       expect((await s.request(`/api/invite/${invite}`, { body: { password } })).status).toBe(200)
@@ -148,7 +148,7 @@ describe('Halo account API', () => {
     const haloKeys = () => db.select().from(accessKeys).where(eq(accessKeys.userId, memberRow.id)).all().map((k) => k.publicId)
 
     const before = await token()
-    const { metas } = await (await call(`/catalog?addon=lms-files&type=movie&id=lib-${movies.id}`, { bearer: before })).json()
+    const { metas } = await (await call('/catalog?addon=lms-files&type=movie&id=videos', { bearer: before })).json()
     expect(JSON.stringify(metas)).not.toContain('lms_')
     const { id, name, poster } = metas.find((m: { id: string }) => m.id.startsWith('lms:'))
     const elsewhere = `https://other.test/addon/some-key/art/0000000000000000/poster.jpg`
@@ -314,8 +314,8 @@ describe('Halo account API', () => {
     expect(linkAsked.some((u) => u.startsWith('https://cinemeta.test/meta/'))).toBe(true)
 
     const { global } = await (await call('/addons', { bearer })).json()
-    const films = global[0].manifest.catalogs.find((c: { type: string }) => c.type === 'movie')
-    const catalog = await (await call(`/catalog?addon=lms-files&type=movie&id=${films.id}`, { bearer })).json()
+    const videos = global[0].manifest.catalogs.find((c: { name: string }) => c.name === 'Videos')
+    const catalog = await (await call(`/catalog?addon=lms-files&type=movie&id=${videos.id}`, { bearer })).json()
     const untitled = catalog.metas.find((m: { id: string }) => m.id.startsWith('lms:'))
     const own = await (await call(`/meta?type=movie&id=${encodeURIComponent(untitled.id)}&ownAddons=device`, { bearer })).json()
     expect(own.meta.id).toBe(untitled.id)

@@ -327,8 +327,8 @@ describe('second review', () => {
     await s.deps.scanner.whenIdle()
     const [owner] = await (await s.request('/api/users', { cookie })).json()
     const { key } = await (await s.request('/api/keys', { body: { userId: owner.id, label: 'Halo', app: 'halo' }, cookie })).json()
-    const res = await (await s.request(`/addon/${key}/catalog/movie/lib-${movies.id}/search=Tom%20%26%20Jerry.json`)).json()
-    expect(res.metas.map((m: { name: string }) => m.name)).toEqual(['Tom & Jerry'])
+    const res = await (await s.request(`/addon/${key}/catalog/movie/videos/search=Tom%20%26%20Jerry.json`)).json()
+    expect(res.metas.map((m: { name: string }) => m.name)).toEqual(['Tom & Jerry (2021)'])
   })
 
   it('stops serving a linked file re-pointed outside its library after the scan', async (ctx) => {

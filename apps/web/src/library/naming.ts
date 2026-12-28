@@ -43,7 +43,10 @@ export function waitingFile(file: AttentionItem): FileToName {
   }
 }
 
-/** The file of a film that has the wrong title. Its other files follow it. */
+/**
+ * The file of a film that has the wrong title, or of a video that may be a film or an episode.
+ * Its other files follow it.
+ */
 export function fileOfFilm(film: FilmPage): FileToName | null {
   const file = film.files[0]
   if (!file) return null
@@ -52,9 +55,9 @@ export function fileOfFilm(film: FilmPage): FileToName | null {
     name: file.name,
     folder: file.folder,
     sizeBytes: file.sizeBytes,
-    kind: 'movie',
-    firstSearch: film.name,
-    season: null,
+    kind: film.findAs?.kind === 'show' ? 'show' : 'movie',
+    firstSearch: film.findAs?.name ?? film.name,
+    season: film.findAs?.season ?? null,
     episode: null,
     knownTitle: null,
   }

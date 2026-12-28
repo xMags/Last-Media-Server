@@ -20,11 +20,16 @@
       "id": "Example000000004",
       "name": "Music",
       "kind": "music"
+    },
+    {
+      "id": "Example000000005",
+      "name": "Clips",
+      "kind": "videos"
     }
   ],
   "films": [
     {
-      "id": "Example000000005",
+      "id": "Example000000006",
       "libraryId": "Example000000001",
       "name": "The Long Harbour",
       "year": 2019,
@@ -35,20 +40,8 @@
       "addedAt": "2026-06-01T12:00:00.000Z",
       "sizeBytes": 5000,
       "quality": "2160p HDR10",
-      "poster": "/api/library/pictures/titles/Example000000005/poster.jpg?v=0123456789",
+      "poster": "/api/library/pictures/titles/Example000000006/poster.jpg?v=0123456789",
       "durationSec": 6120
-    },
-    {
-      "id": "Example000000006",
-      "libraryId": "Example000000002",
-      "name": "Garden party",
-      "year": null,
-      "genres": [],
-      "addedAt": "2026-06-01T12:00:00.000Z",
-      "sizeBytes": 700,
-      "quality": null,
-      "poster": "/api/library/pictures/titles/Example000000006/frame.jpg?v=0123456789",
-      "durationSec": null
     }
   ],
   "shows": [
@@ -71,9 +64,37 @@
       }
     }
   ],
-  "albums": [
+  "videos": [
     {
       "id": "Example000000008",
+      "libraryId": "Example000000002",
+      "name": "Garden party",
+      "year": null,
+      "genres": [],
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 700,
+      "quality": null,
+      "poster": "/api/library/pictures/titles/Example000000008/frame.jpg?v=0123456789",
+      "durationSec": null,
+      "picture": "/api/library/pictures/titles/Example000000008/frame-wide.jpg?v=0123456789"
+    },
+    {
+      "id": "Example000000009",
+      "libraryId": "Example000000005",
+      "name": "Rain on the roof, part 2",
+      "year": null,
+      "genres": [],
+      "addedAt": "2026-06-01T12:00:00.000Z",
+      "sizeBytes": 600,
+      "quality": null,
+      "poster": "/api/library/pictures/titles/Example000000009/frame.jpg?v=0123456789",
+      "durationSec": null,
+      "picture": "/api/library/pictures/titles/Example000000009/frame-wide.jpg?v=0123456789"
+    }
+  ],
+  "albums": [
+    {
+      "id": "Example000000010",
       "libraryId": "Example000000004",
       "name": "Dawn",
       "artist": "The Northern Echo",
@@ -84,7 +105,7 @@
       "durationSec": 360,
       "trackCount": 3,
       "format": "FLAC 24/96",
-      "cover": "/api/library/pictures/albums/Example000000008/cover?v=0123456789"
+      "cover": "/api/library/pictures/albums/Example000000010/cover?v=0123456789"
     }
   ]
 }

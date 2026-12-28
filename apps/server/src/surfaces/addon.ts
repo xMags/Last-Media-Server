@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lte, ne, not, sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import { keyByPublicId, visibleLibraryIds } from '../auth/access.js'
 import { resolveKey } from '../auth/keys.js'
@@ -8,6 +8,7 @@ import { getSetting } from '../config/settings.js'
 import { type AppDeps, forwardedTrusted } from '../context.js'
 import { episodes, libraries, mediaFiles, subtitles, titles } from '../db/schema.js'
 import { type ProbeInfo, audioTrackLabel, pictureLabel, qualityLabel } from '../library/probe.js'
+import { isVideoRow } from '../library/videos.js'
 import { catalogExtraProblem } from '../links/service.js'
 import { linkToken, verifyLinkToken } from '../media/signing.js'
 import { pictureResponse, titlePicture } from '../media/titlePictures.js'
@@ -25,6 +26,8 @@ import { bingeGroup, episodesIn, hasEpisodeCopies } from './nextEpisode.js'
  */
 
 const PAGE = 100
+/** The catalogue of videos found among films and shows. Libraries of videos have their own. */
+const VIDEOS = 'videos'
 type TitleRow = typeof titles.$inferSelect
 type StremioType = 'movie' | 'series'
 
@@ -155,6 +158,10 @@ export function addonRoutes(deps: AppDeps) {
         ],
       }
     })
+    const mixed = libs.filter((lib) => lib.kind !== 'videos').map((lib) => lib.id)
+    if (db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, mixed), isVideoRow, playable)).get()) {
+      catalogs.push({ type: 'movie', id: VIDEOS, name: 'Videos', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
+    }
     // Linked add-ons are passed on whole: their catalogues after ours, and their
     // types and id prefixes added to ours, so apps ask this server for their titles.
     const linked = ownFilesOnly(c) ? [] : deps.links.addons()
@@ -216,16 +223,18 @@ export function addonRoutes(deps: AppDeps) {
       const res = await deps.links.addonCatalog(linkedCat[1]!, c.req.param('type') ?? '', linkedCat[2]!, extra)
       return res ? c.json(res) : c.json({ err: "That catalogue couldn't be read." }, 502)
     }
-    const lib = catId.startsWith('lib-')
-      ? db.select().from(libraries).where(eq(libraries.publicId, catId.slice(4))).get()
-      : undefined
-    if (!lib || !a.libIds.includes(lib.id) || lib.kind === 'music') return c.json({ metas: [] })
+    const visible = a.libIds.length ? db.select().from(libraries).where(and(inArray(libraries.id, a.libIds), ne(libraries.kind, 'music'))).all() : []
+    const isVideos = catId === VIDEOS
+    const libs = visible.filter((lib) => (isVideos ? lib.kind !== 'videos' : catId === `lib-${lib.publicId}`))
+    if (!libs.length) return c.json({ metas: [] })
     const extra = parseExtra(extraRaw)
     const skip = Math.min(Math.max(Number(extra.skip) || 0, 0), 1_000_000)
-    const conds = [eq(titles.libraryId, lib.id), playable]
+    const conds = [inArray(titles.libraryId, libs.map((lib) => lib.id)), playable]
+    if (isVideos) conds.push(isVideoRow)
+    else if (libs[0]!.kind !== 'videos') conds.push(not(isVideoRow))
     if (extra.search) conds.push(sql`${titles.name} LIKE ${likePattern(extra.search.slice(0, 100))} ESCAPE '\\'`)
     if (extra.genre) conds.push(sql`exists (select 1 from json_each(${titles.genres}) where value = ${extra.genre})`)
-    const newestFirst = desc(lib.kind === 'shows' ? newestFileAt : titles.addedAt)
+    const newestFirst = desc(!isVideos && libs[0]!.kind === 'shows' ? newestFileAt : titles.addedAt)
     const rows = db.select().from(titles).where(and(...conds)).orderBy(newestFirst, asc(titles.id)).limit(PAGE).offset(skip).all()
     return c.json({ metas: rows.map((t) => metaPreview(t, artFor(c, t, a.key.publicId))) })
   }

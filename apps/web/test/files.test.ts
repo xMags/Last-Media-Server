@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AttentionItem, LibraryKind } from '../src/api/types'
+import type { AttentionItem, FilmPage, LibraryKind } from '../src/api/types'
 import { baseName, isInside, suggestedKind, suggestedName } from '../src/library/folders'
-import { episodeNumber, titleSearch, waitingFile } from '../src/library/naming'
+import { episodeNumber, fileOfFilm, titleSearch, waitingFile } from '../src/library/naming'
 
 type Guess = NonNullable<AttentionItem['guess']>
 
@@ -15,6 +15,16 @@ const unnamed = (path: string, kind: LibraryKind, guess: Guess | null = null): A
 })
 
 describe('naming', () => {
+  it('looks for what the server read from the name of a video', () => {
+    const file = { id: 'File1', name: 'evening.mkv', folder: null, sizeBytes: 1, durationSec: null, picture: null, sound: [], subtitles: [] }
+    const video: FilmPage = {
+      id: 'Clip1', playId: 'lms:Clip1', name: 'evening', year: null, genres: [], overview: null, durationSec: null,
+      poster: null, backdrop: null, progress: null, files: [file], findAs: { kind: 'show', name: 'Glass Coast', season: 2 },
+    }
+    expect(fileOfFilm(video)).toMatchObject({ kind: 'show', firstSearch: 'Glass Coast', season: 2, episode: null })
+    expect(fileOfFilm({ ...video, findAs: null })).toMatchObject({ kind: 'movie', firstSearch: 'evening', season: null })
+  })
+
   it('splits the folder from the name', () => {
     const file = waitingFile(unnamed('/media/films/new/some_film.2021.mkv', 'movies'))
     expect(file).toMatchObject({

@@ -30,6 +30,10 @@ const TILE_TEXT = 10 + 18 + 17
 const SHAPES = { poster: 1.5, cover: 1, wide: 9 / 16 } as const
 export type Shape = keyof typeof SHAPES
 
+const SHELF_SHAPES: Record<Shelf, Shape> = { films: 'poster', shows: 'poster', videos: 'wide', music: 'cover' }
+/** How much wider a wide picture is, so that it isn't tiny beside a poster of the same step. */
+const WIDE_TO_POSTER = 1.5
+
 /** What is shown on a page of the library. */
 export interface Content {
   shelf: Shelf
@@ -63,8 +67,8 @@ export interface Plan {
 export function planPage(content: Content): Plan {
   const { shelf, isList, titles, watching, width, isNarrow } = content
   const cards = fitTiles(width, isNarrow ? SMALLEST_CARD_NARROW : SMALLEST_CARD, TILE_GAP)
-  const shape = shelf === 'music' ? 'cover' : 'poster'
-  const fit = isList ? { columns: 1, tileWidth: width } : fitTiles(width, smallestPoster(content), TILE_GAP)
+  const shape = SHELF_SHAPES[shelf]
+  const fit = isList ? { columns: 1, tileWidth: width } : fitTiles(width, smallestTile(shape, content), TILE_GAP)
   const shownCards = Math.min(watching, cards.columns)
 
   const watchingHeight = WATCHING_HEADING + tileHeight('wide', cards.tileWidth) + WATCHING_GAP
@@ -120,8 +124,9 @@ export function positionAt(plan: Plan, spot: Spot): number | null {
   return spot.row === 0 ? null : (spot.row - 1) * plan.fit.columns + spot.column
 }
 
-function smallestPoster({ sizeStep, isNarrow }: Content): number {
-  return SMALLEST_POSTERS[isNarrow ? NARROW_SIZE_STEP : sizeStep] ?? SMALLEST_POSTERS[2]
+function smallestTile(shape: Shape, { sizeStep, isNarrow }: Content): number {
+  const poster = SMALLEST_POSTERS[isNarrow ? NARROW_SIZE_STEP : sizeStep] ?? SMALLEST_POSTERS[2]
+  return shape === 'wide' ? poster * WIDE_TO_POSTER : poster
 }
 
 function keyRows(shownCards: number, cards: Fit, titles: number, fit: Fit, rows: number): Row[] {

@@ -1,18 +1,17 @@
 import type { CSSProperties } from 'react'
 import { Artwork } from '../controls/Artwork'
 import { DownIcon, UpIcon } from '../controls/icons'
-import { LIST_HEADER, type Plan } from '../library/plan'
+import { LIST_HEADER, type Plan, type Shape } from '../library/plan'
 import { SORT_LABELS, type Sort, isDescending } from '../library/sort'
 import type { Shelf, Title } from '../library/titles'
-import { length, size } from '../library/words'
+import { clipLength, length, size } from '../library/words'
 import { changeShelfView } from '../state/preferences'
 import { openTitle } from '../titles/open'
 import type { Arranged } from './arranged'
 import type { TileKeys } from './Browse'
 import { titleTile } from './useTileKeys'
 
-const POSTER_WIDTH = 28
-const COVER_WIDTH = 40
+const PICTURE_WIDTHS: Record<Shape, number> = { poster: 28, cover: 40, wide: 72 }
 /** On both sides of a cell. */
 const CELL_SIDES = 24
 
@@ -27,11 +26,12 @@ interface TitleListProps {
 
 /** The library as a table. */
 export function TitleList({ arranged, plan, keys, titles, first }: TitleListProps) {
-  const pictureWidth = plan.shape === 'cover' ? COVER_WIDTH : POSTER_WIDTH
+  const pictureWidth = PICTURE_WIDTHS[plan.shape]
+  const columns = arranged.shelf === 'videos' ? 'list-columns of-videos' : 'list-columns'
   const style = { '--picture': `${pictureWidth + CELL_SIDES}px`, top: plan.titlesTop - LIST_HEADER }
   return (
     <div className="list-frame" style={style as CSSProperties} data-tiles>
-      <ListHeader shelf={arranged.shelf} sort={arranged.view.sort} />
+      <ListHeader shelf={arranged.shelf} sort={arranged.view.sort} columns={columns} />
       {titles.map((title, index) => {
         const tile = titleTile(title.id)
         return (
@@ -39,7 +39,7 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
             key={title.id}
             id={tile}
             type="button"
-            className="list-row list-columns"
+            className={`list-row ${columns}`}
             style={{ top: LIST_HEADER + (first + index) * plan.rowHeight }}
             aria-label={title.name}
             tabIndex={tile === keys.current ? 0 : -1}
@@ -51,8 +51,8 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
             </span>
             <span className="name cut">{title.name}</span>
             <span className="by cut">{title.by}</span>
-            <span>{title.year}</span>
-            <span className="length">{title.durationSec !== null && length(title.durationSec)}</span>
+            <span className="year">{title.year}</span>
+            <span className="length">{lengthOf(title)}</span>
             <span className="format cut">{title.format}</span>
             <span className="size">{size(title.sizeBytes)}</span>
           </button>
@@ -62,15 +62,26 @@ export function TitleList({ arranged, plan, keys, titles, first }: TitleListProp
   )
 }
 
-function ListHeader({ shelf, sort }: { shelf: Shelf; sort: Sort }) {
+function lengthOf({ shelf, durationSec }: Title): string | null {
+  if (durationSec === null) return null
+  return shelf === 'videos' ? clipLength(durationSec) : length(durationSec)
+}
+
+interface ListHeaderProps {
+  shelf: Shelf
+  sort: Sort
+  columns: string
+}
+
+function ListHeader({ shelf, sort, columns }: ListHeaderProps) {
   const isMusic = shelf === 'music'
   const heading = (by: Sort) => <SortHeading shelf={shelf} by={by} isActive={by === sort} />
   return (
-    <div className="list-header list-columns">
+    <div className={`list-header ${columns}`}>
       <span />
       <span>{heading('title')}</span>
       <span className="by">{isMusic ? 'Artist' : 'Genre'}</span>
-      <span>{heading('year')}</span>
+      <span className="year">{heading('year')}</span>
       <span className="length">Length</span>
       <span className="format">{isMusic ? 'Format' : 'Picture'}</span>
       <span className="size">{heading('size')}</span>

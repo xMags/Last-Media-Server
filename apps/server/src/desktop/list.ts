@@ -4,9 +4,10 @@ import type { AppDeps } from '../context.js'
 import type { Db } from '../db/client.js'
 import { albums, artists, episodes, libraries, mediaFiles, titles, tracks } from '../db/schema.js'
 import { pictureLabel } from '../library/probe.js'
-import type { AlbumItem, LibraryAnswer, ShowItem } from './answers.js'
+import { isVideo } from '../library/videos.js'
+import type { AlbumItem, LibraryAnswer, ShowItem, VideoItem } from './answers.js'
 import { albumFormat, readProbe } from './format.js'
-import { coverAddress, posterAddress } from './pictures.js'
+import { backdropAddress, coverAddress, posterAddress } from './pictures.js'
 import { type KnownEpisode, countEpisodes, showEpisodes } from './showEpisodes.js'
 
 type TitleRow = typeof titles.$inferSelect
@@ -17,12 +18,13 @@ export function libraryAnswer(deps: Pick<AppDeps, 'db' | 'now'>, libraryIds: num
   const { db } = deps
   const rows = db.select().from(libraries).where(inArray(libraries.id, libraryIds)).orderBy(libraries.createdAt, libraries.id).all()
   const publicIds = new Map(rows.map((library) => [library.id, library.publicId]))
-  const { films, shows } = titleItems(db, libraryIds, publicIds, deps.now())
+  const { films, shows, videos } = titleItems(db, libraryIds, publicIds, deps.now())
   return {
     serverName: getSetting(db, 'serverName'),
     libraries: rows.map((library) => ({ id: library.publicId, name: library.name, kind: library.kind })),
     films,
     shows,
+    videos,
     albums: albumItems(db, libraryIds, publicIds),
   }
 }
@@ -32,11 +34,16 @@ function titleItems(db: Db, libraryIds: number[], libraryPublicIds: ReadonlyMap<
   const known = readKnownEpisodes(db, libraryIds)
   const films: LibraryAnswer['films'] = []
   const shows: ShowItem[] = []
+  const videos: VideoItem[] = []
 
   for (const title of db.select().from(titles).where(inArray(titles.libraryId, libraryIds)).orderBy(titles.id).all()) {
     const held = files.get(title.id)
     if (!held) continue
     const item = titleItem(title, held, libraryPublicIds.get(title.libraryId)!)
+    if (isVideo(title)) {
+      videos.push({ ...item, durationSec: longest(held), picture: backdropAddress(title, held[0]!) })
+      continue
+    }
     if (title.type === 'movie') {
       films.push({ ...item, durationSec: longest(held) })
       continue
@@ -45,7 +52,7 @@ function titleItems(db: Db, libraryIds: number[], libraryPublicIds: ReadonlyMap<
     const total = all.reduce((sum, episode) => sum + (episode.durationSec ?? 0), 0)
     shows.push({ ...item, durationSec: total || null, episodes: countEpisodes(all) })
   }
-  return { films, shows }
+  return { films, shows, videos }
 }
 
 function titleItem(title: TitleRow, files: TitleFile[], libraryId: string) {

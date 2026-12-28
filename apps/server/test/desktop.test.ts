@@ -17,18 +17,18 @@ describe('the library list', () => {
     expect((await s.request('/api/library')).status).toBe(401)
 
     const all = await get('')
-    expect(all.libraries.map((l: { name: string }) => l.name)).toEqual(['Films', 'Home videos', 'Shows', 'Music'])
-    expect([all.films.length, all.shows.length, all.albums.length]).toEqual([2, 1, 1])
+    expect(all.libraries.map((l: { name: string }) => l.name)).toEqual(['Films', 'Home videos', 'Shows', 'Music', 'Clips'])
+    expect([all.films.length, all.shows.length, all.videos.length, all.albums.length]).toEqual([1, 1, 2, 1])
 
     const riya = await member('Riya', [libraries.home])
     const hers = await get('', riya.cookie)
     expect(hers.libraries).toEqual([{ id: libraries.home, name: 'Home videos', kind: 'movies' }])
-    expect(hers.films.map((f: { name: string }) => f.name)).toEqual(['Garden party'])
-    expect([hers.shows, hers.albums]).toEqual([[], []])
+    expect(hers.videos.map((v: { name: string }) => v.name)).toEqual(['Garden party'])
+    expect([hers.films, hers.shows, hers.albums]).toEqual([[], [], []])
     expect(JSON.stringify(hers)).not.toContain('Harbour')
 
     const nobody = await member('Sam', [])
-    expect(await get('', nobody.cookie)).toMatchObject({ libraries: [], films: [], shows: [], albums: [] })
+    expect(await get('', nobody.cookie)).toMatchObject({ libraries: [], films: [], shows: [], videos: [], albums: [] })
   })
 
   it('answers "nothing new" until something changes', async () => {
@@ -176,7 +176,7 @@ describe('continue watching', () => {
     watch('tt9999999', { positionSec: 100 })
     expect(await get('/watching')).toEqual([])
 
-    const party = named((await get('')).films, 'Garden party')
+    const party = named((await get('')).videos, 'Garden party')
     watch(`lms:${party.id}`, { positionSec: 60 })
     expect(summary(await get('/watching'))).toEqual([[`lms:${party.id}`, 60]])
     s.deps.db.delete(mediaFiles).run()

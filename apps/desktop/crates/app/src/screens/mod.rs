@@ -43,6 +43,8 @@ pub enum ScreenEvent {
     Play(PlayRequest),
     /// Shows a message for a moment.
     Say(SharedString),
+    /// What the page is about is no longer something it can show.
+    Gone,
     Back,
 }
 

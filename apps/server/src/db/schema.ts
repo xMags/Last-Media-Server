@@ -84,7 +84,8 @@ export const invites = sqliteTable('invites', {
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
 })
 
-export const LIBRARY_KINDS = ['movies', 'shows', 'music'] as const
+/** `videos` are clips and recordings that no catalogue knows: they keep the names of their files. */
+export const LIBRARY_KINDS = ['movies', 'shows', 'videos', 'music'] as const
 export type LibraryKind = (typeof LIBRARY_KINDS)[number]
 
 export const libraries = sqliteTable('libraries', {
@@ -125,7 +126,7 @@ export const userLibraries = sqliteTable(
   (t) => [uniqueIndex('user_libraries_pk').on(t.userId, t.libraryId)],
 )
 
-/** A film or a show, as one library knows it. */
+/** A film or a show, as one library knows it. A video of a `videos` library is kept as a film without a match. */
 export const titles = sqliteTable(
   'titles',
   {
@@ -135,7 +136,7 @@ export const titles = sqliteTable(
       .notNull()
       .references(() => libraries.id, { onDelete: 'cascade' }),
     type: text('type', { enum: ['movie', 'show'] }).notNull(),
-    /** Normalised title + year from file names; how files find their title on rescans. */
+    /** Normalised title + year from file names; how files find their title on rescans. A video's is its file (library/videos.ts). */
     matchKey: text('match_key').notNull(),
     name: text('name').notNull(),
     year: integer('year'),

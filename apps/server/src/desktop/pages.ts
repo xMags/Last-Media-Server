@@ -3,11 +3,12 @@ import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
 import type { UserRow } from '../auth/sessions.js'
 import type { AppDeps } from '../context.js'
 import type { Db } from '../db/client.js'
-import { albums, artists, episodes, mediaFiles, subtitles, titles, tracks } from '../db/schema.js'
+import { albums, artists, episodes, libraries, mediaFiles, subtitles, titles, tracks } from '../db/schema.js'
 import { qualityLabel } from '../library/probe.js'
+import { guessTitle, isVideo } from '../library/videos.js'
 import { type TrackRow, tracksOfAlbum } from '../music/catalog.js'
 import { catalogueId } from '../surfaces/common.js'
-import type { AlbumPage, Episode, FileDetails, FilmPage, Season, ShowPage } from './answers.js'
+import type { AlbumPage, Episode, FileDetails, FilmPage, FindAs, Season, ShowPage } from './answers.js'
 import { albumFormat, readProbe, soundLabels, subtitleLabels } from './format.js'
 import { longest } from './list.js'
 import { backdropAddress, coverAddress, episodeAddress, posterAddress } from './pictures.js'
@@ -36,13 +37,22 @@ export function filmPage(db: Db, viewer: Viewer, film: TitleRow): FilmPage | nul
   const files = readFiles(db, film)
   if (!files.length) return null
   const playId = catalogueId(film)
+  const isOwner = viewer.user.role === 'owner'
   return {
     ...titleDetails(film, files),
     playId,
     durationSec: longest(files),
     progress: progressOf(db, viewer.user.id, film).get(playId) ?? null,
-    files: fileDetails(db, files, viewer.user.role === 'owner'),
+    files: fileDetails(db, files, isOwner),
+    findAs: isOwner && isVideo(film) ? findAs(db, film, files[0]!.path) : null,
   }
+}
+
+function findAs(db: Db, video: TitleRow, file: string): FindAs | null {
+  const library = db.select().from(libraries).where(eq(libraries.id, video.libraryId)).get()
+  if (!library || library.kind === 'videos') return null
+  const guess = guessTitle(db, library, file)
+  return { kind: library.kind === 'shows' ? 'show' : 'film', name: guess?.name ?? video.name, season: guess?.season ?? null }
 }
 
 export function showPage(deps: Pick<AppDeps, 'db' | 'now'>, viewer: Viewer, show: TitleRow): ShowPage | null {

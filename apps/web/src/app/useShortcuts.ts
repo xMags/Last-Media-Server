@@ -8,7 +8,8 @@ export const SEARCH_FIELD = 'search'
 
 const STARTS_SEARCH = /^[\p{L}\p{N}]$/u
 const TAKES_TEXT = 'input:not([type=checkbox], [type=range]), textarea, [contenteditable], [role=listbox]'
-const SHELF_KEYS: Record<string, Shelf | undefined> = { 1: SHELVES[0], 2: SHELVES[1], 3: SHELVES[2] }
+/** Ctrl with 1 for the first shelf, 2 for the second, and so on. */
+const SHELF_KEYS = new Map<string, Shelf>(SHELVES.map((shelf, index) => [String(index + 1), shelf]))
 
 /** The keys that work everywhere. Those that move between tiles are in useTileKeys. */
 export function useShortcuts(route: Route | { moveTo: string }): void {
@@ -35,7 +36,7 @@ export function useShortcuts(route: Route | { moveTo: string }): void {
 }
 
 function withControl(event: KeyboardEvent) {
-  const shelf = SHELF_KEYS[event.key]
+  const shelf = SHELF_KEYS.get(event.key)
   if (event.key.toLowerCase() !== 'f' && !shelf) return
   event.preventDefault()
   if (shelf) navigate(pathOf({ page: 'shelf', shelf }))
@@ -52,7 +53,7 @@ function escape(route: Route | { moveTo: string }) {
 
 function parentOf(route: Route): string {
   if (route.page === 'title') return pathOf({ page: 'shelf', shelf: route.shelf })
-  if (route.page === 'wrongTitle') return pathOf({ page: 'title', shelf: 'films', id: route.filmId })
+  if (route.page === 'wrongTitle') return pathOf({ page: 'title', shelf: route.shelf, id: route.filmId })
   if (route.page === 'addon') return pathOf({ page: 'server', section: 'addons' })
   return '/films'
 }

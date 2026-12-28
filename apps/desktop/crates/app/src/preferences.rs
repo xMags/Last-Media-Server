@@ -22,6 +22,7 @@ pub struct Remembered {
     pub window: Option<WindowPlace>,
     films: ShelfView,
     shows: ShelfView,
+    videos: ShelfView,
     music: ShelfView,
 }
 
@@ -70,6 +71,7 @@ impl Remembered {
         match shelf {
             Shelf::Films => &self.films,
             Shelf::Shows => &self.shows,
+            Shelf::Videos => &self.videos,
             Shelf::Music => &self.music,
         }
     }
@@ -78,6 +80,7 @@ impl Remembered {
         match shelf {
             Shelf::Films => &mut self.films,
             Shelf::Shows => &mut self.shows,
+            Shelf::Videos => &mut self.videos,
             Shelf::Music => &mut self.music,
         }
     }

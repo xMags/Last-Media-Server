@@ -6,11 +6,14 @@
  * Picture addresses are paths on this server and need the same sign-in as everything here.
  */
 
+type LibraryKind = 'movies' | 'shows' | 'videos' | 'music'
+
 export interface LibraryAnswer {
   serverName: string
-  libraries: Array<{ id: string; name: string; kind: 'movies' | 'shows' | 'music' }>
+  libraries: Array<{ id: string; name: string; kind: LibraryKind }>
   films: FilmItem[]
   shows: ShowItem[]
+  videos: VideoItem[]
   albums: AlbumItem[]
 }
 
@@ -30,6 +33,12 @@ interface TitleItem {
 }
 
 export type FilmItem = TitleItem
+
+/** A clip or recording, called what its file is called. Its page is asked for as a film's. */
+export interface VideoItem extends TitleItem {
+  /** From the video itself, 16:9. */
+  picture: string | null
+}
 
 export interface ShowItem extends TitleItem {
   episodes: EpisodeCount
@@ -71,6 +80,15 @@ export interface FilmPage {
   backdrop: string | null
   progress: Progress | null
   files: FileDetails[]
+  /** For the owner, of a video among films or shows: what to look for if it is one of them after all. */
+  findAs: FindAs | null
+}
+
+export interface FindAs {
+  kind: 'film' | 'show'
+  /** Read from the name of the file or its folder. */
+  name: string
+  season: number | null
 }
 
 export interface Progress {
@@ -149,6 +167,8 @@ export interface Track {
 
 export interface WatchingItem {
   kind: 'film' | 'show'
+  /** A clip or recording rather than a film. Its `kind` is `film`. */
+  isVideo: boolean
   /** The film or show it belongs to. */
   titleId: string
   /** What Play starts. */

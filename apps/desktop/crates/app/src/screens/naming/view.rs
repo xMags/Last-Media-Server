@@ -52,7 +52,8 @@ impl NamingScreen {
     fn file_heading(&self, palette: Palette, cx: &Context<Self>) -> Div {
         let above = match self.queue {
             Some(shelf) => words::files_need_a_name(self.sources.unnamed.read(cx).count(shelf)),
-            None => format!("Now called {}", self.file.first_search),
+            // The page it was opened from is that of the title.
+            None => format!("Now called {}", self.back_to),
         };
         let size = Some(words::size(self.file.size_bytes));
         let place = words::joined([self.file.folder.clone(), size]);

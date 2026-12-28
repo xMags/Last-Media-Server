@@ -61,15 +61,20 @@ impl Client {
         read_json(self.post("/api/libraries", body)?)
     }
 
-    /// `folders` only when they changed, so that a name can be changed while a drive is away.
+    /// `kind` and `folders` only when they changed: the server looks through the files again
+    /// then, and a name can be changed while a drive is away.
     pub fn change_library(
         &self,
         id: &str,
         name: &str,
+        kind: Option<LibraryKind>,
         folders: Option<&[String]>,
     ) -> Result<LibraryDetails, Error> {
         check_id(id)?;
         let mut body = json!({ "name": name });
+        if let Some(kind) = kind {
+            body["kind"] = json!(kind.key());
+        }
         if let Some(folders) = folders {
             body["folders"] = json!(folders);
         }

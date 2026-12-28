@@ -5,7 +5,7 @@ import { Artwork } from '../controls/Artwork'
 import { BackLink, Button } from '../controls/buttons'
 import { PlayIcon } from '../controls/icons'
 import { albumPage, cssColour } from '../library/colour'
-import { joined, length, songLength } from '../library/words'
+import { joined, length, clipLength } from '../library/words'
 import { useIsAway } from '../state/session'
 import { usePageLook, useTheme } from '../state/theme'
 import { useArtworkColour } from './colours'
@@ -104,7 +104,7 @@ function SongLine({ albumId, track }: { albumId: string; track: Track }) {
           {track.artist && <span className="song-artist">{track.artist}</span>}
         </button>
       </td>
-      <td className="length right">{track.durationSec !== null && songLength(track.durationSec)}</td>
+      <td className="length right">{track.durationSec !== null && clipLength(track.durationSec)}</td>
     </tr>
   )
 }

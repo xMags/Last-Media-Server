@@ -19,7 +19,7 @@ impl SignInScreen {
         });
         page(
             "Choose your server",
-            "It holds your films, shows and music.",
+            "It holds your films, shows, videos and music.",
             palette,
         )
         .child(option_row(

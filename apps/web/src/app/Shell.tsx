@@ -10,14 +10,14 @@ import { AlbumPage } from '../titles/AlbumPage'
 import { Backdrop } from '../titles/Backdrop'
 import { FilmPage } from '../titles/FilmPage'
 import { ShowPage } from '../titles/ShowPage'
+import { useMovedTitle } from '../titles/useTitle'
 import { Bar } from './Bar'
 import { DomainOffer } from './DomainOffer'
 import { replace, usePlace } from './router'
 import { useRefreshing } from './useRefreshing'
 import { useShortcuts } from './useShortcuts'
 
-/** The heights of the bar and of the strip that can be under it. */
-const BAR = 48
+/** The height of the strip that can be under the bar. */
 const STRIP = 32
 
 /** Everything someone who is signed in sees: the bar, and a page below it. */
@@ -35,7 +35,7 @@ export function Shell() {
   useShortcuts(route)
 
   if ('moveTo' in route) return null
-  const style = { '--page-top': `${isAway ? BAR + STRIP : BAR}px` } as CSSProperties
+  const style = { '--page-top': isAway ? `calc(var(--bar) + ${STRIP}px)` : 'var(--bar)' } as CSSProperties
   return (
     <div style={style}>
       <Backdrop />
@@ -58,7 +58,7 @@ function Page({ route }: { route: Route }) {
     case 'naming':
       return <NamingPage fileId={route.fileId} />
     case 'wrongTitle':
-      return <WrongTitlePage filmId={route.filmId} />
+      return <WrongTitlePage shelf={route.shelf} filmId={route.filmId} />
     case 'server':
     case 'addon':
       return <ServerArea route={route} />
@@ -68,9 +68,11 @@ function Page({ route }: { route: Route }) {
 }
 
 function TitlePage({ shelf, id }: Extract<Route, { page: 'title' }>) {
+  useMovedTitle(shelf, id)
   switch (shelf) {
     case 'films':
-      return <FilmPage id={id} />
+    case 'videos':
+      return <FilmPage shelf={shelf} id={id} />
     case 'shows':
       return <ShowPage id={id} />
     case 'music':

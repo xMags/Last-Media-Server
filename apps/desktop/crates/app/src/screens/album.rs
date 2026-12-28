@@ -234,7 +234,7 @@ fn track_cells(track: &Track, palette: Palette) -> [gpui_kit::Div; 3] {
         .unwrap_or_default();
     let length = track
         .duration_sec
-        .map(words::song_length)
+        .map(words::clip_length)
         .unwrap_or_default();
     let artist = track.artist.clone();
     [

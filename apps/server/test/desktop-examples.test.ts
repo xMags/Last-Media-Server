@@ -25,6 +25,7 @@ describe('example answers for the desktop app', () => {
     await expect(stable(library)).toMatchFileSnapshot(example('library'))
     await expect(stable(await get('/watching'))).toMatchFileSnapshot(example('watching'))
     await expect(stable(await get(`/films/${film.id}`))).toMatchFileSnapshot(example('film'))
+    await expect(stable(await get(`/films/${library.videos[0].id}`))).toMatchFileSnapshot(example('video'))
     await expect(stable(await get(`/shows/${library.shows[0].id}`))).toMatchFileSnapshot(example('show'))
     await expect(stable(await get(`/albums/${library.albums[0].id}`))).toMatchFileSnapshot(example('album'))
   })
@@ -32,6 +33,7 @@ describe('example answers for the desktop app', () => {
   it('are what the server sends for files that need a name', async () => {
     const { s, root, cookie } = await setupDesktop()
     writeFile(root, 'tv/Northbound/Season 02/Northbound special.mkv', 900)
+    writeFile(root, 'tv/Paper Boats/Paper Boats.S01E02.mkv', 800)
     await scanAll(s, cookie)
     const stable = stableText(root)
     const console = async (address: string) => (await s.request(address, { cookie })).json()

@@ -2,7 +2,7 @@ use crate::{
     screens::{AccountScreen, AlbumScreen, FilmScreen, NamingScreen, ServerScreen, ShowScreen},
     theme::Palette,
 };
-use gpui_kit::{AnyElement, App, Entity, IntoElement, SharedString, Window};
+use gpui_kit::{AnyElement, App, Entity, EntityId, IntoElement, SharedString, Window};
 
 /// What the last name in the title bar leads to. It exists only while it is open, and stays
 /// where it is below a page that was opened from it.
@@ -38,6 +38,16 @@ pub enum Page {
 }
 
 impl Page {
+    pub fn is(&self, screen: EntityId) -> bool {
+        let id = match self {
+            Self::Film(film) => film.entity_id(),
+            Self::Show(show) => show.entity_id(),
+            Self::Album(album) => album.entity_id(),
+            Self::Naming(naming) => naming.entity_id(),
+        };
+        id == screen
+    }
+
     pub fn name(&self, cx: &App) -> SharedString {
         match self {
             Self::Film(film) => film.read(cx).name(),

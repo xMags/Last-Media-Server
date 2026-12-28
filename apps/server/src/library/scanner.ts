@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, or, sql } from 'drizzle-orm'
 import { newPublicId } from '../auth/tokens.js'
 import type { Db } from '../db/client.js'
 import { episodes, libraries, libraryFolders, mediaFiles, subtitles, titles } from '../db/schema.js'
@@ -20,12 +20,14 @@ import {
   parseSubtitleTags,
 } from './parse.js'
 import { type Prober, isCurrentProbe } from './probe.js'
+import { guessTitle, isVideo, isVideoRow, videoKey, videoName } from './videos.js'
 import { walkFiles } from './walk.js'
 
 export const NO_MATCH = 'No match found'
 const RECHECK_MS = 7 * 24 * 60 * 60 * 1000
 
 type LibraryRow = typeof libraries.$inferSelect
+type TitleRow = typeof titles.$inferSelect
 type TitleType = 'movie' | 'show'
 
 export interface ScanProgress {
@@ -161,7 +163,7 @@ export class Scanner {
           if (signal.aborted) break
           const ext = path.extname(file).toLowerCase()
           if (lib.kind !== 'music' && VIDEO_EXTENSIONS.has(ext)) {
-            const fileId = await this.scanVideo(lib, folder.path, file, gen)
+            const fileId = await this.scanVideo(lib, folder.path, file, gen, signal)
             if (fileId !== null) dirEntry(dirs, path.dirname(file)).videos.push({ base: path.parse(file).name, fileId })
           } else if (lib.kind !== 'music' && SUBTITLE_EXTENSIONS.has(ext)) {
             dirEntry(dirs, path.dirname(file)).subs.push(file)
@@ -187,11 +189,7 @@ export class Scanner {
     this.removeGone(lib, gen, okFolders, folders.map((f) => f.path), unread)
     if (lib.kind === 'music') await this.deps.music?.finish?.(lib, gen, okFolders)
     else {
-      progress.phase = 'metadata'
-      progress.done = 0
-      progress.total = null
-      await this.fetchMetadata(lib, signal)
-      this.refreshStatuses(lib.id)
+      if (lib.kind !== 'videos') await this.lookUpTitles(lib, signal)
       this.refreshArtwork(lib.id)
       this.refreshStills(lib.id)
     }
@@ -207,7 +205,7 @@ export class Scanner {
   }
 
   /** Adds or updates one video file. Returns its row id, or null if it vanished mid-scan or isn't a video. */
-  private async scanVideo(lib: LibraryRow, folderRoot: string, file: string, gen: number): Promise<number | null> {
+  private async scanVideo(lib: LibraryRow, folderRoot: string, file: string, gen: number, signal: AbortSignal): Promise<number | null> {
     const { db } = this.deps
     const st = await fs.stat(file).catch(() => null)
     if (!st) return null
@@ -222,6 +220,8 @@ export class Scanner {
     }
 
     const probe = await this.deps.prober(file)
+    // Stopped meanwhile, perhaps because the library now holds something else: the next scan matches this file.
+    if (signal.aborted) return null
     // Read again after the wait: the owner may have fixed or ignored this file meanwhile, and that wins.
     const fresh = existing ? db.select().from(mediaFiles).where(eq(mediaFiles.id, existing.id)).get() : undefined
     if (existing && !fresh) return null
@@ -229,7 +229,7 @@ export class Scanner {
       db.update(mediaFiles).set({ size: st.size, mtimeMs: Math.floor(st.mtimeMs), probe: probe ? JSON.stringify(probe) : null, seenAt: gen }).where(eq(mediaFiles.id, fresh.id)).run()
       return fresh.id
     }
-    const match = this.matchVideo(lib, folderRoot, file)
+    const match = this.matchVideo(lib, folderRoot, file, existing?.addedAt)
     const values = {
       libraryId: lib.id,
       size: st.size,
@@ -265,8 +265,12 @@ export class Scanner {
     return probe ? JSON.stringify(probe) : stored
   }
 
-  private matchVideo(lib: LibraryRow, folderRoot: string, file: string) {
+  private matchVideo(lib: LibraryRow, folderRoot: string, file: string, addedAt?: Date) {
     const none = { titleId: null, season: null, episode: null, episodeEnd: null }
+    // A changed file still has the name that said nothing, so it stays the video it is.
+    const video = this.findVideo(lib.id, file)
+    if (video !== null) return { ...none, titleId: video, problem: null }
+    if (lib.kind === 'videos') return { ...none, titleId: this.addVideo(lib.id, file, addedAt), problem: null }
     if (lib.kind === 'movies') {
       const g = parseMovie(file)
       if (!g.title) return { ...none, problem: 'Title not recognised' }
@@ -291,6 +295,24 @@ export class Scanner {
     return db
       .insert(titles)
       .values({ publicId: newPublicId(), libraryId, type, matchKey: key, name, year, addedAt: this.deps.now() })
+      .returning({ id: titles.id })
+      .get().id
+  }
+
+  private findVideo(libraryId: number, file: string): number | null {
+    const found = this.deps.db
+      .select({ id: titles.id })
+      .from(titles)
+      .where(and(eq(titles.libraryId, libraryId), eq(titles.type, 'movie'), eq(titles.matchKey, videoKey(file))))
+      .get()
+    return found?.id ?? null
+  }
+
+  /** Every file is a video of its own, called what its owner called it: two of one name are not copies. */
+  private addVideo(libraryId: number, file: string, addedAt = this.deps.now(), metaCheckedAt: Date | null = null): number {
+    return this.deps.db
+      .insert(titles)
+      .values({ publicId: newPublicId(), libraryId, type: 'movie', matchKey: videoKey(file), name: videoName(file), addedAt, metaCheckedAt })
       .returning({ id: titles.id })
       .get().id
   }
@@ -347,10 +369,23 @@ export class Scanner {
     for (let i = 0; i < staleSubs.length; i += 500) {
       db.delete(subtitles).where(inArray(subtitles.id, staleSubs.slice(i, i + 500))).run()
     }
-    // Titles with no files left.
-    db.delete(titles)
-      .where(and(eq(titles.libraryId, lib.id), notExists(db.select({ x: sql`1` }).from(mediaFiles).where(eq(mediaFiles.titleId, titles.id)))))
-      .run()
+    this.removeEmptyTitles(lib.id)
+  }
+
+  /** Titles with no files left. */
+  removeEmptyTitles(libraryId: number): void {
+    const { db } = this.deps
+    const files = db.select({ x: sql`1` }).from(mediaFiles).where(eq(mediaFiles.titleId, titles.id))
+    db.delete(titles).where(and(eq(titles.libraryId, libraryId), notExists(files))).run()
+  }
+
+  private async lookUpTitles(lib: LibraryRow, signal: AbortSignal): Promise<void> {
+    const progress = this.running!.progress
+    progress.phase = 'metadata'
+    progress.done = 0
+    progress.total = null
+    await this.fetchMetadata(lib, signal)
+    this.refreshStatuses(lib.id)
   }
 
   private async fetchMetadata(lib: LibraryRow, signal: AbortSignal): Promise<void> {
@@ -362,6 +397,8 @@ export class Scanner {
       .where(
         and(
           eq(titles.libraryId, lib.id),
+          // Without an episode number a file can't become part of a show by itself.
+          lib.kind === 'shows' ? not(isVideoRow) : undefined,
           or(isNull(titles.metaCheckedAt), and(lt(titles.metaCheckedAt, cutoff), or(eq(titles.type, 'show'), isNull(titles.imdbId)))),
         ),
       )
@@ -375,9 +412,7 @@ export class Scanner {
         if (t.imdbId) {
           detail = await this.deps.metadata.get(t.type, t.imdbId)
         } else if (!t.manual) {
-          const candidates = await this.deps.metadata.search(t.type, t.name)
-          const pick = pickCandidate(candidates, normalizeTitle(t.name), t.year, normalizeTitle)
-          if (pick) detail = await this.deps.metadata.get(t.type, pick.imdbId)
+          detail = await this.findInCatalogue(t.type, isVideo(t) ? this.guessOf(lib, t) : t)
         }
       } catch (err) {
         if (!(err instanceof MetadataUnavailable)) throw err
@@ -391,10 +426,48 @@ export class Scanner {
         progress.done += 1
         continue
       }
-      if (detail) this.applyDetail(t.id, detail, t.manual)
-      db.update(titles).set({ metaCheckedAt: this.deps.now() }).where(eq(titles.id, t.id)).run()
+      const titleId = detail && isVideo(t) ? this.nameVideo(lib, t, detail) : t.id
+      if (detail) this.applyDetail(titleId, detail, t.manual)
+      db.update(titles).set({ metaCheckedAt: this.deps.now() }).where(eq(titles.id, titleId)).run()
       progress.done += 1
     }
+  }
+
+  private async findInCatalogue(type: TitleType, wanted: { name: string; year: number | null } | null): Promise<MetaDetail | null> {
+    if (!wanted) return null
+    const candidates = await this.deps.metadata.search(type, wanted.name)
+    const pick = pickCandidate(candidates, normalizeTitle(wanted.name), wanted.year, normalizeTitle)
+    return pick ? this.deps.metadata.get(type, pick.imdbId) : null
+  }
+
+  private guessOf(lib: LibraryRow, video: TitleRow) {
+    const file = this.deps.db.select({ path: mediaFiles.path }).from(mediaFiles).where(eq(mediaFiles.titleId, video.id)).get()
+    return file ? guessTitle(this.deps.db, lib, file.path) : null
+  }
+
+  /**
+   * Makes a video the film or show it turned out to be, and returns the title it belongs to
+   * from now on: the library's own one of that name, or itself, so that links to it still work.
+   */
+  nameVideo(lib: LibraryRow, video: TitleRow, { type, imdbId }: Pick<MetaDetail, 'type' | 'imdbId'>): number {
+    const { db } = this.deps
+    const ofType = and(eq(titles.libraryId, lib.id), eq(titles.type, type))
+    const known = db.select({ id: titles.id }).from(titles).where(and(ofType, eq(titles.imdbId, imdbId))).get()
+    if (known) {
+      db.transaction((tx) => {
+        tx.update(mediaFiles).set({ titleId: known.id }).where(eq(mediaFiles.titleId, video.id)).run()
+        tx.delete(titles).where(eq(titles.id, video.id)).run()
+      })
+      return known.id
+    }
+
+    // The key later scans look for, unless a title that is something else has it.
+    const guess = this.guessOf(lib, video)
+    const guessed = guess && matchKey(guess.name, guess.year)
+    const isTaken = guessed && db.select({ id: titles.id }).from(titles).where(and(ofType, eq(titles.matchKey, guessed))).get()
+    const key = guessed && !isTaken ? guessed : `imdb:${imdbId}`
+    db.update(titles).set({ type, matchKey: key }).where(eq(titles.id, video.id)).run()
+    return video.id
   }
 
   /** Stores looked-up details on a title and replaces its episode list. */
@@ -459,12 +532,12 @@ export class Scanner {
     }).catch((err: unknown) => this.deps.log.debug('Video stills skipped', { error: (err as Error).message }))
   }
 
-  /** Files of titles without a match need attention; files whose title got one no longer do. */
+  /** Files whose title got a match need nothing more; those without one become videos or need attention. */
   refreshStatuses(libraryId: number): void {
     const { db } = this.deps
     const withImdb = db.select({ id: titles.id }).from(titles).where(isNotNull(titles.imdbId))
     // Only titles actually looked up: one the catalogue couldn't be asked about isn't "no match" yet.
-    const withoutImdb = db.select({ id: titles.id }).from(titles).where(and(isNull(titles.imdbId), isNotNull(titles.metaCheckedAt)))
+    const withoutImdb = db.select({ id: titles.id }).from(titles).where(and(isNull(titles.imdbId), isNotNull(titles.metaCheckedAt), not(isVideoRow)))
     db.update(mediaFiles)
       .set({ status: 'matched', problem: null })
       .where(and(eq(mediaFiles.libraryId, libraryId), ne(mediaFiles.status, 'ignored'), eq(mediaFiles.problem, NO_MATCH), inArray(mediaFiles.titleId, withImdb)))
@@ -473,6 +546,40 @@ export class Scanner {
       .set({ status: 'unmatched', problem: NO_MATCH })
       .where(and(eq(mediaFiles.libraryId, libraryId), ne(mediaFiles.status, 'ignored'), isNull(mediaFiles.problem), inArray(mediaFiles.titleId, withoutImdb)))
       .run()
+    this.makeVideos(libraryId)
+  }
+
+  /**
+   * Turns files that are neither a known film nor part of a show into videos. An episode with
+   * its number stays with its show, even one the catalogue doesn't know.
+   */
+  private makeVideos(libraryId: number): void {
+    const { db } = this.deps
+    const isUnknown = or(isNull(mediaFiles.titleId), and(isNull(titles.imdbId), isNotNull(titles.metaCheckedAt), not(isVideoRow)))
+    const unknown = db
+      .select({ file: mediaFiles, title: titles })
+      .from(mediaFiles)
+      .leftJoin(titles, eq(titles.id, mediaFiles.titleId))
+      .where(and(eq(mediaFiles.libraryId, libraryId), eq(mediaFiles.manual, false), isNull(mediaFiles.episode), isUnknown))
+      .orderBy(mediaFiles.id)
+      .all()
+    if (!unknown.length) return
+
+    db.transaction(() => {
+      const kept = new Set<number>()
+      for (const { file, title } of unknown) {
+        // The first file of a film keeps its title, and with it what was watched of it.
+        const keepsTitle = title?.type === 'movie' && !kept.has(title.id)
+        if (keepsTitle) {
+          kept.add(title.id)
+          db.update(titles).set({ matchKey: videoKey(file.path), name: videoName(file.path), year: null }).where(eq(titles.id, title.id)).run()
+        }
+        const titleId = keepsTitle ? title.id : this.addVideo(libraryId, file.path, file.addedAt, title?.metaCheckedAt ?? null)
+        const status = file.status === 'ignored' ? ('ignored' as const) : ('matched' as const)
+        db.update(mediaFiles).set({ titleId, season: null, status, problem: null }).where(eq(mediaFiles.id, file.id)).run()
+      }
+      this.removeEmptyTitles(libraryId)
+    })
   }
 }
 

@@ -18,6 +18,7 @@ type Views = Record<Shelf, ShelfView>
 const DEFAULTS: Views = {
   films: { sort: 'added', sizeStep: 2, isList: false },
   shows: { sort: 'added', sizeStep: 3, isList: false },
+  videos: { sort: 'added', sizeStep: 2, isList: false },
   music: { sort: 'added', sizeStep: 2, isList: false },
 }
 

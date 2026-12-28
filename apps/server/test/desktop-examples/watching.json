@@ -1,9 +1,10 @@
 [
   {
     "kind": "film",
-    "titleId": "Example000000005",
+    "isVideo": false,
+    "titleId": "Example000000006",
     "playId": "tt1000001",
-    "fileId": "Example000000009",
+    "fileId": "Example000000011",
     "name": "The Long Harbour",
     "episode": null,
     "progress": {
@@ -11,13 +12,14 @@
       "durationSec": 3000,
       "watched": false
     },
-    "picture": "/api/library/pictures/titles/Example000000005/background.jpg?v=0123456789"
+    "picture": "/api/library/pictures/titles/Example000000006/background.jpg?v=0123456789"
   },
   {
     "kind": "show",
+    "isVideo": false,
     "titleId": "Example000000007",
     "playId": "tt1000002:1:4",
-    "fileId": "Example000000010",
+    "fileId": "Example000000012",
     "name": "Northbound",
     "episode": {
       "season": 1,

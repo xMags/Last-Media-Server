@@ -45,7 +45,7 @@ describe('Halo add-on', () => {
     const res = await get('/manifest.json')
     expect(res.headers.get('access-control-allow-origin')).toBe('*')
     const m = Manifest.parse(await res.json())
-    expect(m.catalogs.map((c) => [c.type, c.name])).toEqual([['movie', 'Films'], ['series', 'TV Shows']])
+    expect(m.catalogs.map((c) => [c.type, c.name])).toEqual([['movie', 'Films'], ['series', 'TV Shows'], ['movie', 'Videos']])
     expect(m.id).toMatch(/^org\.lastmediaserver\.[0-9a-f]{12}$/)
   })
 
@@ -60,8 +60,10 @@ describe('Halo add-on', () => {
   it('lists titles with catalogue ids, and supports search and paging', async () => {
     const { get, movies } = await withKey()
     const all = z.object({ metas: z.array(MetaPreview) }).parse(await (await get(`/catalog/movie/lib-${movies.id}.json`)).json())
-    expect(all.metas.map((m) => m.id).sort()).toEqual(expect.arrayContaining(['tt1111111']))
-    expect(all.metas.find((m) => m.name === 'untitled 04')?.id).toMatch(/^lms:[0-9A-Za-z]{16}$/)
+    expect(all.metas.map((m) => m.id)).toEqual(['tt1111111'])
+    // What is neither a known film nor an episode is in a catalogue of its own.
+    const videos = z.object({ metas: z.array(MetaPreview) }).parse(await (await get('/catalog/movie/videos.json')).json())
+    expect(videos.metas).toMatchObject([{ name: 'untitled_04', id: expect.stringMatching(/^lms:[0-9A-Za-z]{16}$/) }])
 
     const found = await (await get(`/catalog/movie/lib-${movies.id}/search=harbour.json`)).json()
     expect(found.metas.map((m: { name: string }) => m.name)).toEqual(['The Long Harbour'])
@@ -115,7 +117,7 @@ describe('Halo add-on', () => {
     // One file holds episodes 6 and 7: each gets half its length.
     const show = (await get('/meta/series/tt2222222.json')).meta
     expect(show.videos.map((v: { runtime?: string }) => v.runtime)).toEqual(['45 min', '45 min'])
-    const unprobed = (await get(`/catalog/movie/lib-${ctx.movies.id}.json`)).metas.find((m: { name: string }) => m.name === 'untitled 04')
+    const unprobed = (await get('/catalog/movie/videos.json')).metas.find((m: { name: string }) => m.name === 'untitled_04')
     expect((await get(`/meta/movie/${unprobed.id}.json`)).meta.runtime).toBeUndefined()
 
     // Halo's rule for a source that plays without a download first: the word "instant".

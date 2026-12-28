@@ -7,8 +7,8 @@ use lms_library::{Shelf, Shelves};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refreshed;
 
-/// Owns the full list of films, shows and albums, and what is being watched. Sorting and
-/// searching happen here on the PC, so typing never waits for the network.
+/// Owns the full list of films, shows, videos and albums, and what is being watched. Sorting
+/// and searching happen here on the PC, so typing never waits for the network.
 pub struct Catalogue {
     session: Entity<Session>,
     server_name: String,
@@ -24,18 +24,33 @@ pub struct Catalogue {
     _session: Subscription,
 }
 
-/// What was left halfway, for films and for shows.
+/// What was left halfway, by the shelf it is on.
 #[derive(Default)]
 pub struct Watching {
     films: Vec<WatchingItem>,
     shows: Vec<WatchingItem>,
+    videos: Vec<WatchingItem>,
 }
 
 impl Watching {
+    fn new(items: Vec<WatchingItem>) -> Self {
+        let mut watching = Self::default();
+        for item in items {
+            let shelf = match item.kind {
+                TitleKind::Show => &mut watching.shows,
+                TitleKind::Film if item.is_video => &mut watching.videos,
+                TitleKind::Film => &mut watching.films,
+            };
+            shelf.push(item);
+        }
+        watching
+    }
+
     pub fn on(&self, shelf: Shelf) -> &[WatchingItem] {
         match shelf {
             Shelf::Films => &self.films,
             Shelf::Shows => &self.shows,
+            Shelf::Videos => &self.videos,
             Shelf::Music => &[],
         }
     }
@@ -135,10 +150,7 @@ impl Catalogue {
         let Ok(Fresh::New { answer, tag }) = answer else {
             return;
         };
-        let (films, shows) = answer
-            .into_iter()
-            .partition(|item| item.kind == TitleKind::Film);
-        self.watching = Watching { films, shows };
+        self.watching = Watching::new(answer);
         self.watching_tag = tag;
     }
 

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { episodes, haloWatchStates, mediaFiles, titles } from '../db/schema.js'
+import { isVideo } from '../library/videos.js'
 import { catalogueId } from '../surfaces/common.js'
 import type { Progress, WatchingItem } from './answers.js'
 import { readProbe } from './format.js'
@@ -73,7 +74,7 @@ function watchingFilm(db: Db, title: TitleRow, states: WatchedVideo[]): Watching
   const files = playableFiles(db, title)
   const largest = largestOf(files)
   if (!largest) return null
-  return { kind: 'film', titleId: title.publicId, playId, fileId: largest.publicId, name: title.name, episode: null, progress, picture: backdropAddress(title, largest) }
+  return { kind: 'film', isVideo: isVideo(title), titleId: title.publicId, playId, fileId: largest.publicId, name: title.name, episode: null, progress, picture: backdropAddress(title, largest) }
 }
 
 function watchingShow(db: Db, title: TitleRow, states: WatchedVideo[], now: Date): WatchingItem | null {
@@ -86,6 +87,7 @@ function watchingShow(db: Db, title: TitleRow, states: WatchedVideo[], now: Date
   const details = known.find((e) => episodeKey(e) === episodeKey(episode))
   return {
     kind: 'show',
+    isVideo: false,
     titleId: title.publicId,
     playId: episodeVideoId(title, episode),
     fileId: episode.fileId,

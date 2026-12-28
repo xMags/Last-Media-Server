@@ -30,7 +30,7 @@
           "durationSec": 3000,
           "picture": "/api/library/pictures/titles/Example000000007/s1e1.jpg?v=0123456789",
           "held": true,
-          "fileId": "Example000000011"
+          "fileId": "Example000000014"
         },
         {
           "number": 2,
@@ -63,7 +63,7 @@
           "durationSec": 3000,
           "picture": null,
           "held": true,
-          "fileId": "Example000000010"
+          "fileId": "Example000000012"
         }
       ]
     },
@@ -79,7 +79,7 @@
           "durationSec": 3000,
           "picture": null,
           "held": true,
-          "fileId": "Example000000012"
+          "fileId": "Example000000015"
         }
       ]
     }

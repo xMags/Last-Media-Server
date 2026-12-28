@@ -25,7 +25,7 @@
     "files": 1,
     "bytes": 700,
     "titles": 1,
-    "unmatched": 1,
+    "unmatched": 0,
     "overlaps": [],
     "lastScanAt": "2026-06-01T12:00:00.000Z",
     "lastScanError": null,
@@ -56,6 +56,22 @@
     ],
     "files": 3,
     "bytes": 6006,
+    "titles": 1,
+    "unmatched": 0,
+    "overlaps": [],
+    "lastScanAt": "2026-06-01T12:00:00.000Z",
+    "lastScanError": null,
+    "scan": null
+  },
+  {
+    "id": "Example000000005",
+    "name": "Clips",
+    "kind": "videos",
+    "folders": [
+      "/media/clips"
+    ],
+    "files": 1,
+    "bytes": 600,
     "titles": 1,
     "unmatched": 0,
     "overlaps": [],

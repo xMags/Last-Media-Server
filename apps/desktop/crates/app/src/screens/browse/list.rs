@@ -18,27 +18,31 @@ const FORMAT_WIDTH: f32 = 140.0;
 const SIZE_WIDTH: f32 = 90.0;
 const POSTER_WIDTH: f32 = 28.0;
 const COVER_WIDTH: f32 = 40.0;
+const WIDE_WIDTH: f32 = 72.0;
 
 /// The widths that differ between shelves.
 #[derive(Clone, Copy)]
 pub struct ListColumns {
     shape: Shape,
     picture: f32,
-    /// Without the genre or artist, so that names have room.
-    is_narrow: bool,
+    /// The genre or artist. Left out in a narrow window, so that names have room.
+    has_by: bool,
+    has_year: bool,
 }
 
 impl ListColumns {
     pub fn new(plan: &Plan) -> Self {
-        let picture = if plan.shape == Shape::Cover {
-            COVER_WIDTH
-        } else {
-            POSTER_WIDTH
+        let picture = match plan.shape {
+            Shape::Poster => POSTER_WIDTH,
+            Shape::Cover => COVER_WIDTH,
+            Shape::Wide => WIDE_WIDTH,
         };
+        let is_video = plan.shape == Shape::Wide;
         Self {
             shape: plan.shape,
             picture,
-            is_narrow: plan.is_narrow,
+            has_by: !plan.is_narrow && !is_video,
+            has_year: !is_video,
         }
     }
 
@@ -54,8 +58,8 @@ impl ListColumns {
             .items_center()
             .child(fixed(picture, self.picture + 2.0 * CELL_SIDE))
             .child(growing(name, 3.0))
-            .children((!self.is_narrow).then(|| growing(by, 2.0)))
-            .child(fixed(year, YEAR_WIDTH))
+            .children(self.has_by.then(|| growing(by, 2.0)))
+            .children(self.has_year.then(|| fixed(year, YEAR_WIDTH)))
             .child(fixed(length, LENGTH_WIDTH))
             .child(fixed(format, FORMAT_WIDTH))
             .child(fixed(size, SIZE_WIDTH))
@@ -71,7 +75,7 @@ pub fn header(
     let palette = Palette::of(cx);
     let (by, format) = match shelf {
         Shelf::Music => ("Artist", "Format"),
-        Shelf::Films | Shelf::Shows => ("Genre", "Picture"),
+        Shelf::Films | Shelf::Shows | Shelf::Videos => ("Genre", "Picture"),
     };
     let sorted = |by: Sort, cx: &mut Context<Browse>| {
         let is_active = by == sort;
@@ -137,6 +141,10 @@ pub fn row(
         palette,
     );
     let plain = |text: String| cell().text_color(palette.ink2).child(text);
+    let length = match title.shelf {
+        Shelf::Videos => words::clip_length,
+        Shelf::Films | Shelf::Shows | Shelf::Music => words::length,
+    };
     let id = title.id.clone();
     let name = title.name.clone();
 
@@ -148,7 +156,7 @@ pub fn row(
                 .child(title.name.clone()),
             plain(title.by.clone()),
             plain(title.year.map(|year| year.to_string()).unwrap_or_default()),
-            plain(title.duration_sec.map(words::length).unwrap_or_default()),
+            plain(title.duration_sec.map(length).unwrap_or_default()),
             plain(title.format.clone().unwrap_or_default()),
             plain(words::size(title.size_bytes)),
         ])

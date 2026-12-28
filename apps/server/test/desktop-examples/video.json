@@ -1,0 +1,29 @@
+{
+  "id": "Example000000008",
+  "name": "Garden party",
+  "year": null,
+  "genres": [],
+  "overview": null,
+  "poster": "/api/library/pictures/titles/Example000000008/frame.jpg?v=0123456789",
+  "backdrop": "/api/library/pictures/titles/Example000000008/frame-wide.jpg?v=0123456789",
+  "playId": "lms:Example000000008",
+  "durationSec": null,
+  "progress": null,
+  "files": [
+    {
+      "id": "Example000000013",
+      "name": "Garden party.mp4",
+      "folder": "/media/home",
+      "sizeBytes": 700,
+      "durationSec": null,
+      "picture": null,
+      "sound": [],
+      "subtitles": []
+    }
+  ],
+  "findAs": {
+    "kind": "film",
+    "name": "Garden party",
+    "season": null
+  }
+}

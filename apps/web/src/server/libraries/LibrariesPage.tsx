@@ -47,7 +47,7 @@ export function LibrariesPage() {
       <Section title="Libraries" tally={overview && holdings(overview.totals)} actions={actions}>
         <Problem text={scanning.problem ?? (list ? null : problem)} />
         {list?.length === 0 && (
-          <p className="box box-empty">No libraries yet. Add a folder with films, shows or music.</p>
+          <p className="box box-empty">No libraries yet. Add a folder with films, shows, videos or music.</p>
         )}
         {list && list.length > 0 && (
           <BoxTable columns={['Library', 'Folder', 'Files', 'Size', 'Last scan', '']}>

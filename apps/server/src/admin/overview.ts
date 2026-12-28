@@ -1,9 +1,10 @@
-import { and, count, desc, eq, gte, inArray, isNotNull, ne, sum } from 'drizzle-orm'
+import { type SQL, and, count, desc, eq, gte, isNotNull, ne, not, sum } from 'drizzle-orm'
 import { Hono } from 'hono'
 import type { AppDeps, AppEnv } from '../context.js'
 import { albums, libraries, mediaFiles, titles, tracks, users } from '../db/schema.js'
 import type { ProbeInfo } from '../library/probe.js'
 import { qualityLabel } from '../library/probe.js'
+import { isVideoRow } from '../library/videos.js'
 import { VERSION } from '../version.js'
 import { requireOwner } from './middleware.js'
 
@@ -13,12 +14,11 @@ export function overviewRoutes(deps: AppDeps) {
   app.use('*', requireOwner(deps))
 
   app.get('/', (c) => {
-    const titleCount = (type: 'movie' | 'show') => db.select({ n: count() }).from(titles).where(eq(titles.type, type)).get()?.n ?? 0
-    const showLibs = db.select({ id: libraries.id }).from(libraries).where(eq(libraries.kind, 'shows'))
+    const titleCount = (which: SQL | undefined) => db.select({ n: count() }).from(titles).where(which).get()?.n ?? 0
     const episodes = db
       .select({ n: count() })
       .from(mediaFiles)
-      .where(and(inArray(mediaFiles.libraryId, showLibs), isNotNull(mediaFiles.episode), ne(mediaFiles.status, 'ignored')))
+      .where(and(isNotNull(mediaFiles.episode), ne(mediaFiles.status, 'ignored')))
       .get()?.n ?? 0
     const storage = Number(db.select({ b: sum(mediaFiles.size) }).from(mediaFiles).get()?.b ?? 0)
     const dayAgo = new Date(deps.now().getTime() - 24 * 60 * 60 * 1000)
@@ -40,8 +40,9 @@ export function overviewRoutes(deps: AppDeps) {
     return c.json({
       version: VERSION,
       totals: {
-        films: titleCount('movie'),
-        shows: titleCount('show'),
+        films: titleCount(and(eq(titles.type, 'movie'), not(isVideoRow))),
+        shows: titleCount(eq(titles.type, 'show')),
+        videos: titleCount(isVideoRow),
         episodes,
         albums: db.select({ n: count() }).from(albums).get()?.n ?? 0,
         tracks: db.select({ n: count() }).from(tracks).get()?.n ?? 0,

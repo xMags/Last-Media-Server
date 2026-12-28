@@ -1,22 +1,32 @@
-import type { AlbumItem, FilmItem, LibraryAnswer, LibraryKind, ShowItem } from '../api/types'
+import type { AlbumItem, FilmItem, LibraryAnswer, LibraryKind, ShowItem, VideoItem } from '../api/types'
 import { matches, searchText } from './search'
-import { episodeCount, joined } from './words'
+import { clipLength, episodeCount, joined } from './words'
 
 /** Fewer than this and a film page leaves out its row of related films. */
 const FEWEST_RELATED = 6
 /** Numbers in names are filled up to this many digits for sorting. */
 const SORT_DIGITS = 6
 
-/** The three parts of the library. */
-export const SHELVES = ['films', 'shows', 'music'] as const
+/** The parts of the library. */
+export const SHELVES = ['films', 'shows', 'videos', 'music'] as const
 export type Shelf = (typeof SHELVES)[number]
 
-export const SHELF_NAMES: Record<Shelf, string> = { films: 'Films', shows: 'Shows', music: 'Music' }
+export const SHELF_NAMES: Record<Shelf, string> = {
+  films: 'Films',
+  shows: 'Shows',
+  videos: 'Videos',
+  music: 'Music',
+}
 
 /** What a shelf holds, in the plural. */
-export const SHELF_HOLDS: Record<Shelf, string> = { films: 'films', shows: 'shows', music: 'albums' }
+export const SHELF_HOLDS: Record<Shelf, string> = {
+  films: 'films',
+  shows: 'shows',
+  videos: 'videos',
+  music: 'albums',
+}
 
-/** A film, show or album as walls and lists show it. */
+/** A film, show, video or album as walls and lists show it. */
 export interface Title {
   id: string
   shelf: Shelf
@@ -41,12 +51,13 @@ export interface Title {
 
 export type Shelves = Record<Shelf, Title[]>
 
-export const NO_SHELVES: Shelves = { films: [], shows: [], music: [] }
+export const NO_SHELVES: Shelves = { films: [], shows: [], videos: [], music: [] }
 
 export function shelvesOf(library: LibraryAnswer): Shelves {
   return {
     films: library.films.map(titleOfFilm),
     shows: library.shows.map(titleOfShow),
+    videos: library.videos.map(titleOfVideo),
     music: library.albums.map(titleOfAlbum),
   }
 }
@@ -95,6 +106,20 @@ function titleOfShow(show: ShowItem): Title {
     format: show.quality,
     caption: episodeCount(show.episodes),
     picture: show.poster,
+  })
+}
+
+export function titleOfVideo(video: VideoItem): Title {
+  const length = video.durationSec === null ? null : clipLength(video.durationSec)
+  return prepared({
+    ...common(video),
+    shelf: 'videos',
+    by: '',
+    genres: [],
+    durationSec: video.durationSec,
+    format: video.quality,
+    caption: joined([length, video.quality]),
+    picture: video.picture,
   })
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Episode, WatchingItem } from '../src/api/types'
 import { upcomingDay, when } from '../src/library/dates'
 import { episodeRows, rowName, rowNumbers } from '../src/library/episodes'
-import { count, episodeCount, filesNeedAName, length, size, songLength, timeLeft, watchingLine } from '../src/library/words'
+import { count, episodeCount, filesNeedAName, length, size, clipLength, timeLeft, watchingLine } from '../src/library/words'
 
 const progress = (positionSec: number, watched = false) => ({ positionSec, durationSec: 3000, watched })
 
@@ -19,7 +19,7 @@ describe('words', () => {
 
   it('writes lengths', () => {
     expect([9180, 7200, 10, 3599].map(length)).toEqual(['2 h 33 min', '2 h', '1 min', '1 h'])
-    expect([185, 3725].map(songLength)).toEqual(['3:05', '1:02:05'])
+    expect([185, 3725].map(clipLength)).toEqual(['3:05', '1:02:05'])
   })
 
   it('writes counts', () => {
@@ -39,6 +39,7 @@ describe('words', () => {
     const episode = { season: 2, number: 6, name: 'The Licorice Kid', severalSeasons: false }
     const item: WatchingItem = {
       kind: 'show',
+      isVideo: false,
       titleId: 'a',
       playId: 'b',
       fileId: null,

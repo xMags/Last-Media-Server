@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matches, searchText, searchWords } from '../src/library/search'
-import { type Sort, arrange } from '../src/library/sort'
-import { countMatches, moreInGenre, withoutArticle } from '../src/library/titles'
+import { type Sort, arrange, sortsOn } from '../src/library/sort'
+import { countMatches, moreInGenre, titleOfVideo, withoutArticle } from '../src/library/titles'
 import { film } from './titles'
 
 const finds = (text: string, query: string) => matches(searchText(text), searchWords(query))
@@ -56,6 +56,24 @@ describe('sort', () => {
 })
 
 describe('titles', () => {
+  it('shows a video with its length and wide picture, and no order by year', () => {
+    const video = titleOfVideo({
+      id: 'clip',
+      libraryId: 'library',
+      name: 'Rain on the roof',
+      year: null,
+      genres: [],
+      addedAt: '2026-01-01T00:00:00.000Z',
+      sizeBytes: 1_000_000,
+      durationSec: 42,
+      quality: '2160p',
+      poster: '/tall.jpg',
+      picture: '/wide.jpg',
+    })
+    expect(video).toMatchObject({ shelf: 'videos', caption: '0:42 · 2160p', picture: '/wide.jpg' })
+    expect(sortsOn('videos')).toEqual(['added', 'title', 'size'])
+  })
+
   it('leaves what is unknown out of the caption', () => {
     expect(film('Wings', { year: 1927 }).caption).toBe('1927 · 1080p')
     expect(film('Wings').caption).toBe('1080p')

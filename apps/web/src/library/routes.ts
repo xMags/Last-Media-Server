@@ -7,12 +7,15 @@ const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{43})\/?$/
 export const SERVER_PAGES = ['libraries', 'people', 'addons', 'outside', 'settings'] as const
 export type ServerPage = (typeof SERVER_PAGES)[number]
 
+/** The shelves whose titles have a film's page. */
+export type FilmShelf = Extract<Shelf, 'films' | 'videos'>
+
 /** A page of the app. Ids are the server's public ones. */
 export type Route =
   | { page: 'shelf'; shelf: Shelf }
   | { page: 'title'; shelf: Shelf; id: string }
   | { page: 'naming'; fileId: string }
-  | { page: 'wrongTitle'; filmId: string }
+  | { page: 'wrongTitle'; shelf: FilmShelf; filmId: string }
   | { page: 'server'; section: ServerPage }
   | { page: 'addon'; id: string }
   | { page: 'account' }
@@ -44,7 +47,7 @@ export function pathOf(route: Route): string {
     case 'naming':
       return `/name/${route.fileId}`
     case 'wrongTitle':
-      return `/films/${route.filmId}/name`
+      return `/${route.shelf}/${route.filmId}/name`
     case 'server':
       return `/server/${route.section}`
     case 'addon':
@@ -81,8 +84,8 @@ function routeAt(parts: string[]): Route | null {
   if (!shelf) return null
   if (parts.length === 1) return { page: 'shelf', shelf }
   if (parts.length === 2) return { page: 'title', shelf, id: second! }
-  if (shelf === 'films' && parts.length === 3 && third === 'name') {
-    return { page: 'wrongTitle', filmId: second! }
+  if ((shelf === 'films' || shelf === 'videos') && parts.length === 3 && third === 'name') {
+    return { page: 'wrongTitle', shelf, filmId: second! }
   }
   return null
 }

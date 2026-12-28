@@ -59,9 +59,9 @@ describe('scans', () => {
 
   it('leaves out what there is none of', () => {
     const none = {
-      films: 0, shows: 0, episodes: 0, albums: 0, tracks: 0, bytes: 0, users: 1, activeToday: 0, attention: 0,
+      films: 0, shows: 0, episodes: 0, videos: 0, albums: 0, tracks: 0, bytes: 0, users: 1, activeToday: 0, attention: 0,
     }
-    expect(holdings({ ...none, films: 1, tracks: 12 })).toBe('1 film · 12 songs')
+    expect(holdings({ ...none, films: 1, videos: 2, tracks: 12 })).toBe('1 film · 2 videos · 12 songs')
   })
 })
 

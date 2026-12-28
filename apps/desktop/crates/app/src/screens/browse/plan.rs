@@ -20,6 +20,9 @@ const NOTICE: f32 = 200.0;
 /// The smallest poster width for each step of the size slider.
 const SMALLEST_POSTERS: [f32; crate::controls::SIZE_STEPS] = [110.0, 136.0, 164.0, 208.0, 270.0];
 
+/// How much wider a wide picture is, so that it isn't tiny beside a poster of the same step.
+const WIDE_TO_POSTER: f32 = 1.5;
+
 /// What is shown on a page of the library.
 #[derive(Clone, Copy, Debug)]
 pub struct Content {
@@ -61,10 +64,10 @@ impl Plan {
     pub fn new(content: Content, layout: Layout, window_width: f32) -> Self {
         let width = window_width - 2.0 * layout.side;
         let cards = Fit::new(width, SMALLEST_CARD, TILE_GAP);
-        let shape = if content.shelf == Shelf::Music {
-            Shape::Cover
-        } else {
-            Shape::Poster
+        let shape = match content.shelf {
+            Shelf::Films | Shelf::Shows => Shape::Poster,
+            Shelf::Videos => Shape::Wide,
+            Shelf::Music => Shape::Cover,
         };
         let fit = if content.is_list {
             Fit {
@@ -72,7 +75,7 @@ impl Plan {
                 tile_width: width,
             }
         } else {
-            Fit::new(width, SMALLEST_POSTERS[content.size_step], TILE_GAP)
+            Fit::new(width, smallest_tile(shape, content.size_step), TILE_GAP)
         };
 
         let mut head = vec![(Line::Space, TOP)];
@@ -191,6 +194,14 @@ impl Plan {
     pub fn position_at(&self, spot: Spot) -> Option<usize> {
         let row = spot.row.checked_sub(1)?;
         Some(row * self.fit.columns + spot.column)
+    }
+}
+
+fn smallest_tile(shape: Shape, size_step: usize) -> f32 {
+    let poster = SMALLEST_POSTERS[size_step];
+    match shape {
+        Shape::Wide => poster * WIDE_TO_POSTER,
+        Shape::Poster | Shape::Cover => poster,
     }
 }
 

@@ -1,20 +1,20 @@
 [
   {
     "id": "Example000000001",
-    "path": "/media/home/Garden party.mp4",
-    "sizeBytes": 700,
+    "path": "/media/tv/Paper Boats/Paper Boats.S01E02.mkv",
+    "sizeBytes": 800,
     "library": {
       "id": "Example000000002",
-      "name": "Home videos",
-      "kind": "movies"
+      "name": "Shows",
+      "kind": "shows"
     },
     "problem": "No match found",
     "guess": {
-      "name": "Garden party",
+      "name": "Paper Boats",
       "year": null,
       "imdbId": null,
-      "season": null,
-      "episode": null
+      "season": 1,
+      "episode": 2
     }
   },
   {
@@ -22,7 +22,7 @@
     "path": "/media/tv/Northbound/Season 02/Northbound special.mkv",
     "sizeBytes": 900,
     "library": {
-      "id": "Example000000004",
+      "id": "Example000000002",
       "name": "Shows",
       "kind": "shows"
     },

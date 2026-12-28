@@ -213,9 +213,9 @@ impl Browse {
     fn view_controls(&self, layout: Layout, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
         let is_list = self.is_list(cx);
-        let sort = Sort::ALL
-            .into_iter()
-            .position(|sort| sort == self.arranged.sort)
+        let sort = Sort::on(self.shelf)
+            .iter()
+            .position(|sort| *sort == self.arranged.sort)
             .unwrap_or(0);
         self.sort_menu
             .update(cx, |menu, _| menu.show(sort, palette));

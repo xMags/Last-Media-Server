@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import type { FilmPage } from '../api/types'
 import { goBack, replace } from '../app/router'
 import { fileOfFilm, waitingFile } from '../library/naming'
-import { pathOf } from '../library/routes'
+import { type FilmShelf, pathOf } from '../library/routes'
 import { SHELF_NAMES, shelfOf } from '../library/titles'
 import { filesNeedAName } from '../library/words'
 import { useUnnamed, waitingOn } from '../state/unnamed'
@@ -43,9 +43,9 @@ export function NamingPage({ fileId }: { fileId: string }) {
   )
 }
 
-/** Gives a film another title, by way of its file. */
-export function WrongTitlePage({ filmId }: { filmId: string }) {
-  const { page: film, problem } = useDetails<FilmPage>(detailsPath('films', filmId))
+/** Gives a film or video another title, by way of its file. */
+export function WrongTitlePage({ shelf, filmId }: { shelf: FilmShelf; filmId: string }) {
+  const { page: film, problem } = useDetails<FilmPage>(detailsPath(shelf, filmId))
   const shown = useRef(film)
   // The film's page changes as soon as it has its new title; the form is about the old one.
   shown.current ??= film
@@ -53,7 +53,7 @@ export function WrongTitlePage({ filmId }: { filmId: string }) {
 
   const file = fileOfFilm(shown.current)
   if (!file) return <Gone text="This film has no files." />
-  const parent = pathOf({ page: 'title', shelf: 'films', id: filmId })
+  const parent = pathOf({ page: 'title', shelf, id: filmId })
   return (
     <NamingForm
       file={file}
@@ -61,7 +61,7 @@ export function WrongTitlePage({ filmId }: { filmId: string }) {
       parent={parent}
       parentName={shown.current.name}
       isWaiting={false}
-      onDone={() => goBack('/films')}
+      onDone={() => goBack(pathOf({ page: 'shelf', shelf }))}
     />
   )
 }

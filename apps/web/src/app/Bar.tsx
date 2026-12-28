@@ -123,6 +123,5 @@ function Away() {
 }
 
 function shelfAt(route: Route): Shelf | null {
-  if (route.page === 'shelf' || route.page === 'title') return route.shelf
-  return route.page === 'wrongTitle' ? 'films' : null
+  return 'shelf' in route ? route.shelf : null
 }

@@ -4,7 +4,8 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { newPublicId } from '../auth/tokens.js'
 import type { AppDeps, AppEnv } from '../context.js'
-import { LIBRARY_KINDS, albums, libraries, libraryFolders, mediaFiles, titles } from '../db/schema.js'
+import type { Db } from '../db/client.js'
+import { LIBRARY_KINDS, type LibraryKind, albums, libraries, libraryFolders, mediaFiles, titles } from '../db/schema.js'
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
 import { listDrives } from '../library/drives.js'
@@ -24,6 +25,7 @@ const CreateBody = z.object({
 const UpdateBody = z.object({
   name: z.string().trim().min(1).max(64).optional(),
   folders: Folders.optional(),
+  kind: z.enum(LIBRARY_KINDS).optional(),
 })
 
 type LibraryRow = typeof libraries.$inferSelect
@@ -87,7 +89,7 @@ export function libraryRoutes(deps: AppDeps) {
       .from(mediaFiles)
       .where(and(eq(mediaFiles.libraryId, lib.id), eq(mediaFiles.status, 'unmatched')))
       .get()
-    // Music counts albums; films and TV count titles.
+    // Music counts albums; the others count titles.
     const titleCount = lib.kind === 'music'
       ? db.select({ n: count() }).from(albums).where(eq(albums.libraryId, lib.id)).get()
       : db.select({ n: count() }).from(titles).where(eq(titles.libraryId, lib.id)).get()
@@ -130,15 +132,22 @@ export function libraryRoutes(deps: AppDeps) {
     const lib = find(c.req.param('id'))
     const current = db.select({ path: libraryFolders.path }).from(libraryFolders).where(eq(libraryFolders.libraryId, lib.id)).all().map((f) => f.path)
     const folders = body.folders ? await resolveAll(body.folders, current) : null
+    const kind = body.kind && body.kind !== lib.kind ? body.kind : null
+    if (kind && (kind === 'music' || lib.kind === 'music')) {
+      throw new ApiError(400, 'wrong_kind', 'Music and video are read in different ways. Remove this library and add its folder again.')
+    }
     db.transaction((tx) => {
       assertFree(tx, { folders: folders ?? undefined, name: body.name, exceptLibraryId: lib.id })
+      if (kind) changeKind(tx, lib.id, kind)
       if (body.name) tx.update(libraries).set({ name: body.name }).where(eq(libraries.id, lib.id)).run()
       if (folders) {
         tx.delete(libraryFolders).where(eq(libraryFolders.libraryId, lib.id)).run()
         tx.insert(libraryFolders).values(folders.map((p) => ({ libraryId: lib.id, path: p }))).run()
       }
     })
-    if (folders) {
+    // A scan under way would go on matching files as what the library held before.
+    if (kind) deps.scanner.stop(lib.id)
+    if (kind || folders) {
       deps.scanner.enqueue(lib.id)
       deps.onConfigChanged()
     }
@@ -167,6 +176,16 @@ export function libraryRoutes(deps: AppDeps) {
   })
 
   return app
+}
+
+/** No file has this time, so the next scan looks at every file as if it had changed. */
+const NEVER_READ = 0
+
+/** Forgets what the files were taken for. The files keep their ids and the day they came. */
+function changeKind(tx: Pick<Db, 'update' | 'delete'>, libraryId: number, kind: LibraryKind): void {
+  tx.update(libraries).set({ kind }).where(eq(libraries.id, libraryId)).run()
+  tx.update(mediaFiles).set({ mtimeMs: NEVER_READ, manual: false }).where(eq(mediaFiles.libraryId, libraryId)).run()
+  tx.delete(titles).where(eq(titles.libraryId, libraryId)).run()
 }
 
 /** How long the picker waits for folder counts before showing what it has. */

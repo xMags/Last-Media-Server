@@ -4,7 +4,7 @@ import { ListIcon, PostersIcon } from '../controls/icons'
 import { Menu } from '../controls/Menu'
 import { SIZE_STEPS } from '../library/plan'
 import { pathOf } from '../library/routes'
-import { SORTS, SORT_LABELS } from '../library/sort'
+import { SORT_LABELS, sortsOn } from '../library/sort'
 import { SHELF_HOLDS, type Shelf, shelfOf } from '../library/titles'
 import { count, filesNeedAName, size } from '../library/words'
 import { scanLine } from '../library/scans'
@@ -12,8 +12,6 @@ import { useLibraries } from '../state/libraries'
 import { type ShelfView, changeShelfView } from '../state/preferences'
 import { useUnnamed, waitingOn } from '../state/unnamed'
 import type { Arranged } from './arranged'
-
-const SORT_CHOICES = SORTS.map((sort) => ({ value: sort, name: SORT_LABELS[sort] }))
 
 /** What is shown, how much of it, and how it is shown. */
 export function Heading({ arranged, top }: { arranged: Arranged; top: number }) {
@@ -62,9 +60,10 @@ function ViewControls({ shelf, view }: { shelf: Shelf; view: ShelfView }) {
     window.scrollTo(0, 0)
     change({ isList })
   }
+  const sorts = sortsOn(shelf).map((sort) => ({ value: sort, name: SORT_LABELS[sort] }))
   return (
     <div className="view-controls">
-      <Menu label="Sort by" choices={SORT_CHOICES} value={view.sort} onChange={(sort) => change({ sort })} />
+      <Menu label="Sort by" choices={sorts} value={view.sort} onChange={(sort) => change({ sort })} />
       {!view.isList && (
         <input
           type="range"

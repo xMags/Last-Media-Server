@@ -8,7 +8,9 @@ use crate::screens::{
     AccountScreen, AlbumScreen, FilmScreen, NamingRequest, NamingScreen, ScreenEvent, ServerScreen,
     ShowScreen,
 };
-use gpui_kit::{App, Context, Entity, EventEmitter, Render, SharedString, Window, prelude::*};
+use gpui_kit::{
+    App, Context, Entity, EntityId, EventEmitter, Render, SharedString, Window, prelude::*,
+};
 use lms_library::Shelf;
 
 impl Shell {
@@ -25,7 +27,7 @@ impl Shell {
         };
         let (back_to, sources) = (self.current_name(cx), self.sources.clone());
         let page = match shelf {
-            Shelf::Films => {
+            Shelf::Films | Shelf::Videos => {
                 let screen = cx.new(|cx| FilmScreen::new(title, back_to, sources, cx));
                 self.follow(&screen, window, cx);
                 Page::Film(screen)
@@ -98,8 +100,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        cx.subscribe_in(screen, window, |this, _, event, window, cx| {
-            this.on_screen_event(event, window, cx);
+        cx.subscribe_in(screen, window, |this, screen, event, window, cx| {
+            this.on_screen_event(screen.entity_id(), event, window, cx);
         })
         .detach();
     }
@@ -136,6 +138,19 @@ impl Shell {
             self.focus.focus(window, cx);
         }
         cx.notify();
+    }
+
+    /// Closes one page, wherever it is among the open ones.
+    pub(super) fn close_page(
+        &mut self,
+        screen: EntityId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pages.last().is_some_and(|page| page.is(screen)) {
+            return self.go_back(window, cx);
+        }
+        self.pages.retain(|page| !page.is(screen));
     }
 
     pub(super) fn close_pages(&mut self, cx: &mut Context<Self>) {

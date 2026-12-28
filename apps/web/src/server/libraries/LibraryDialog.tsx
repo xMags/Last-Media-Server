@@ -11,9 +11,12 @@ import { refreshCatalogue } from '../../state/catalogue'
 import { refreshLibraries } from '../../state/libraries'
 import { FolderPicker } from './FolderPicker'
 
-const KINDS: Array<{ value: LibraryKind; name: string }> = (['movies', 'shows', 'music'] as const).map(
-  (kind) => ({ value: kind, name: SHELF_NAMES[shelfOf(kind)] }),
-)
+const KINDS = (['movies', 'shows', 'videos', 'music'] as const).map((kind) => ({
+  value: kind as LibraryKind,
+  name: SHELF_NAMES[shelfOf(kind)],
+}))
+/** Music is read in another way, so it can't become anything else, and nothing else can become music. */
+const VIDEO_KINDS = KINDS.filter(({ value }) => value !== 'music')
 
 /** Changes a library, or makes one when there is none yet. */
 export function LibraryDialog({ library, onClose }: { library: Library | null; onClose: () => void }) {
@@ -32,7 +35,7 @@ export function LibraryDialog({ library, onClose }: { library: Library | null; o
     if (folders.length === 0) return setProblem('Tick at least one folder.')
     if (!name.trim()) return setProblem('Give the library a name.')
     void run(async () => {
-      if (library) await change(library, name.trim(), folders)
+      if (library) await change(library, name.trim(), kind, folders)
       else await send('POST', '/libraries', { name: name.trim(), kind, folders })
       await Promise.all([refreshLibraries(), refreshCatalogue()])
     }, onClose)
@@ -74,14 +77,30 @@ export function LibraryDialog({ library, onClose }: { library: Library | null; o
           setProblem(null)
         }}
       />
-      {!library && <ChoiceBar label="What it holds" choices={KINDS} value={kind} onChange={setKind} />}
+      {library?.kind !== 'music' && (
+        <ChoiceBar
+          label="What it holds"
+          choices={library ? VIDEO_KINDS : KINDS}
+          value={kind}
+          onChange={setKind}
+        />
+      )}
       <Problem text={problem} />
     </Dialog>
   )
 }
 
-async function change(library: Library, name: string, folders: string[]): Promise<void> {
+async function change(
+  library: Library,
+  name: string,
+  kind: LibraryKind,
+  folders: string[],
+): Promise<void> {
   // Folders are sent only when they changed, so a library can be renamed while its drive is away.
-  const hasChanged = !haveSameFolders(folders, library.folders)
-  await send('PATCH', `/libraries/${library.id}`, hasChanged ? { name, folders } : { name })
+  const hasNewFolders = !haveSameFolders(folders, library.folders)
+  await send('PATCH', `/libraries/${library.id}`, {
+    name,
+    ...(kind !== library.kind && { kind }),
+    ...(hasNewFolders && { folders }),
+  })
 }

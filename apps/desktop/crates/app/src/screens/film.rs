@@ -21,7 +21,7 @@ use lms_library::{FileToName, Fit, Shelf, Title, more_in_genre, words};
 
 const SMALLEST_RELATED: f32 = 148.0;
 
-/// One film: its story, its files and more of its kind.
+/// One film or video: its story, its files and more of its kind.
 pub struct FilmScreen {
     sources: Sources,
     /// Known from the list, so the page has something to show at once.
@@ -89,10 +89,17 @@ impl FilmScreen {
         self.page.as_ref()?.as_ref().ok()
     }
 
-    fn take_title(&mut self, cx: &Context<Self>) {
+    /// Takes up what changed. A video may have become a film, or the episode of a show, which
+    /// this page can't show.
+    fn take_title(&mut self, cx: &mut Context<Self>) {
         let shelves = self.sources.catalogue.read(cx).shelves();
-        if let Some(title) = shelves.find(Shelf::Films, &self.title.id) {
-            self.title = title.clone();
+        let Some(title) = shelves.find_anywhere(&self.title.id).cloned() else {
+            return;
+        };
+        if title.shelf == Shelf::Shows {
+            cx.emit(ScreenEvent::Gone);
+        } else {
+            self.title = title;
         }
     }
 
@@ -123,6 +130,10 @@ impl FilmScreen {
                 Some(self.title.by.clone()),
             ])
         };
+        let line = match self.title.shelf {
+            Shelf::Videos => self.title.caption.clone(),
+            _ => self.film().map_or_else(known, words::film_line),
+        };
         let mut actions = Vec::new();
         if let Some(film) = self.film() {
             let left = words::time_left(film.progress);
@@ -145,7 +156,7 @@ impl FilmScreen {
         Hero {
             back_to: self.back_to.clone(),
             name: self.title.name.clone(),
-            line: self.film().map_or_else(known, words::film_line),
+            line,
             overview: self.film().and_then(|film| film.overview.clone()),
             actions,
         }
@@ -158,10 +169,20 @@ impl FilmScreen {
         palette: Palette,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
+        let is_video = self.title.shelf == Shelf::Videos;
+        // In a library of videos there is no other title to find.
+        if is_video && film.find_as.is_none() {
+            return None;
+        }
         let account = self.sources.session.read(cx).account()?;
         let file = FileToName::of_film(film).filter(|_| account.me.is_owner())?;
         let name = ask(ScreenEvent::Name(NamingRequest { file, queue: None }), cx);
-        let name = button("Wrong title?", palette, name).large();
+        let label = if is_video {
+            "Find title"
+        } else {
+            "Wrong title?"
+        };
+        let name = button(label, palette, name).large();
         Some(name.into_any_element())
     }
 

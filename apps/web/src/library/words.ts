@@ -25,8 +25,8 @@ export function length(seconds: number): string {
   return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`
 }
 
-/** `3:05`, as songs are written. */
-export function songLength(seconds: number): string {
+/** `3:05`, as songs and clips are written. */
+export function clipLength(seconds: number): string {
   const two = (number: number) => String(number).padStart(2, '0')
   const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
   const rest = two(Math.floor(seconds) % 60)
@@ -45,11 +45,12 @@ export function counted(number: number, one: string, several = `${one}s`): strin
 
 /** `184 films · 12 shows · 640 episodes · 4.2 TB`, leaving out what there is none of. */
 export function holdings(totals: Overview['totals']): string {
-  const { films, shows, episodes, albums, tracks, bytes } = totals
+  const { films, shows, episodes, videos, albums, tracks, bytes } = totals
   const kinds: Array<[number, string]> = [
     [films, 'film'],
     [shows, 'show'],
     [episodes, 'episode'],
+    [videos, 'video'],
     [albums, 'album'],
     [tracks, 'song'],
   ]

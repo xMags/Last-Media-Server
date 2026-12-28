@@ -66,17 +66,19 @@ impl FileToName {
         }
     }
 
-    /// The file of a film that has the wrong title. Its other files follow it.
+    /// The file of a film that has the wrong title, or of a video that may be a film or an
+    /// episode. Its other files follow it.
     pub fn of_film(film: &FilmPage) -> Option<Self> {
         let file = film.files.first()?;
+        let find_as = film.find_as.as_ref();
         Some(Self {
             id: file.id.clone(),
             name: file.name.clone(),
             folder: file.folder.clone(),
             size_bytes: file.size_bytes,
-            kind: TitleKind::Film,
-            first_search: film.name.clone(),
-            season: None,
+            kind: find_as.map_or(TitleKind::Film, |find_as| find_as.kind),
+            first_search: find_as.map_or(&film.name, |find_as| &find_as.name).clone(),
+            season: find_as.and_then(|find_as| find_as.season),
             episode: None,
             known_title: None,
         })
