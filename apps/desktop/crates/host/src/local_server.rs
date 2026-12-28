@@ -1,5 +1,6 @@
 use crate::{
     HOST_ARGUMENT, PROFILE_ARGUMENT,
+    backup::copy_before_new_version,
     place::{HostSettings, Place},
     port::{PROFILE_PORT, USUAL_PORT, free_port, is_taken},
     program::Program,
@@ -8,7 +9,8 @@ use crate::{
     supervisor::supervise,
     tray::Tray,
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
+use lms_updates::{ROUND_PAUSE, Rounds, Updater};
 use std::{
     env,
     fs::{self, OpenOptions},
@@ -17,8 +19,13 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
+    time::{Duration, Instant},
 };
 use windows::Win32::System::Threading::DETACHED_PROCESS;
+
+/// The host gives the server 8 seconds to end.
+const LONGEST_STOP: Duration = Duration::from_secs(12);
+const STOP_CHECK_DELAY: Duration = Duration::from_millis(50);
 
 /// Why the server couldn't be started.
 #[derive(Debug)]
@@ -81,6 +88,18 @@ impl LocalServer {
         StopSignal::give_to(&self.place);
     }
 
+    /// Stops the server and waits until nothing of it runs any more, which must be so before
+    /// its files are replaced.
+    pub fn stop_and_wait(&self) -> Result<()> {
+        self.stop();
+        let asked = Instant::now();
+        while self.is_running() {
+            ensure!(asked.elapsed() < LONGEST_STOP, "the server didn't stop");
+            thread::sleep(STOP_CHECK_DELAY);
+        }
+        Ok(())
+    }
+
     pub fn is_running(&self) -> bool {
         RunningMark::exists(&self.place)
     }
@@ -130,6 +149,11 @@ impl LocalServer {
             .place
             .settings()
             .context("no server was started here")?;
+        if let Err(problem) = copy_before_new_version(&self.place) {
+            // Everyone would be without the server, for a copy that is hardly ever needed.
+            self.note(&problem);
+        }
+        keep_looking_for_updates();
         let stop = StopSignal::create(&self.place)?;
         let tray = Tray::new(self.place.profile())?;
         let closer = tray.closer();
@@ -165,7 +189,7 @@ impl LocalServer {
         let log = OpenOptions::new().append(true).open(self.log_file());
         if let Ok(mut log) = log {
             // Nothing is left to try when even this fails.
-            let _ = writeln!(log, "The server could not be run: {problem:#}");
+            let _ = writeln!(log, "Problem on this PC: {problem:#}");
         }
     }
 
@@ -191,4 +215,19 @@ impl LocalServer {
     fn can_start_with_windows(&self) -> bool {
         self.place.profile().is_none()
     }
+}
+
+/// Most people open the window only now and then, so the host looks as well. The download ends
+/// with the host, and what is unfinished then starts anew the next time.
+fn keep_looking_for_updates() {
+    let Some(updater) = Updater::installed() else {
+        return;
+    };
+    let mut rounds = Rounds::new(updater);
+    thread::spawn(move || {
+        loop {
+            rounds.fetch_if_due();
+            thread::sleep(ROUND_PAUSE);
+        }
+    });
 }

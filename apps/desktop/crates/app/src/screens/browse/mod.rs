@@ -8,7 +8,7 @@ use super::{NamingRequest, PlayRequest, ScreenEvent};
 use crate::{
     controls::{Chosen, Menu, SIZE_STEPS, Scroller, scroll_bar, wheel_area},
     preferences::Preferences,
-    state::{Catalogue, Owned, Pictures, Session, Unnamed},
+    state::{Catalogue, Owned, Pictures, Session, Unnamed, Updates},
     theme::{Layout, Palette},
 };
 use gpui_kit::{
@@ -78,6 +78,7 @@ pub struct Sources {
     pub unnamed: Entity<Unnamed>,
     pub preferences: Entity<Preferences>,
     pub owned: Owned,
+    pub updates: Entity<Updates>,
 }
 
 impl EventEmitter<ScreenEvent> for Browse {}
@@ -97,6 +98,7 @@ impl Browse {
             unnamed,
             preferences,
             owned,
+            ..
         } = sources;
         let view = preferences.read(cx).get().shelf(shelf).clone();
         let sort = Sort::ALL

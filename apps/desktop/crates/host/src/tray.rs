@@ -221,15 +221,23 @@ fn ask_menu(window: HWND) -> windows::core::Result<usize> {
     }
 }
 
+/// Whether the app has its window open.
+pub fn is_app_open(profile: Option<&str>) -> bool {
+    app_window(profile).is_some()
+}
+
+fn app_window(profile: Option<&str>) -> Option<HWND> {
+    let title = HSTRING::from(window_title(profile));
+    // SAFETY: both names outlive the call.
+    unsafe { FindWindowW(APP_WINDOW_CLASS, &title) }.ok()
+}
+
 /// Brings the app's window to the front, or starts the app when it has none.
 fn open_app() {
     let profile = STATE.with(|state| state.get().and_then(|state| state.profile.clone()));
-    let title = HSTRING::from(window_title(profile.as_deref()));
-    // SAFETY: both names outlive the call.
-    if let Ok(window) = unsafe { FindWindowW(APP_WINDOW_CLASS, &title) } {
-        bring_forward(window);
-    } else {
-        start_app(profile.as_deref());
+    match app_window(profile.as_deref()) {
+        Some(window) => bring_forward(window),
+        None => start_app(profile.as_deref()),
     }
 }
 

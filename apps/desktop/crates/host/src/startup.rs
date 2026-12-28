@@ -1,4 +1,4 @@
-use crate::HOST_ARGUMENT;
+use crate::{HOST_ARGUMENT, SIGN_IN_ARGUMENT};
 use anyhow::{Context, Result};
 use std::env;
 use windows::{
@@ -34,7 +34,8 @@ pub fn is_on() -> bool {
 
 pub fn turn_on() -> Result<()> {
     let app = env::current_exe().context("finding the app's own file")?;
-    let command = HSTRING::from(format!("\"{}\" {HOST_ARGUMENT}", app.display()));
+    let command = format!("\"{}\" {HOST_ARGUMENT} {SIGN_IN_ARGUMENT}", app.display());
+    let command = HSTRING::from(command);
     // The size counts the closing zero, which an HSTRING always has.
     let size = (command.len() + 1) * size_of::<u16>();
     // SAFETY: the names are constants, and `command` holds `size` bytes for the whole call.

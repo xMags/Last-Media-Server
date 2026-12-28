@@ -2,13 +2,12 @@
 
 use super::Shell;
 use crate::{
-    controls::{link, search_field},
+    controls::search_field,
     theme::{Layout, Palette},
     window::{BAR_HEIGHT, CaptionButtons, Tab, tab},
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, IntoElement, Window, WindowControlArea, div, prelude::*,
-    px,
+    AnyElement, App, Context, IntoElement, Window, WindowControlArea, div, prelude::*, px,
 };
 use lms_library::{SearchText, Shelf};
 
@@ -66,47 +65,6 @@ impl Shell {
             tab(shelf.name(), is_chosen, layout, palette, open).count(count)
         });
         tabs.collect()
-    }
-
-    pub(super) fn away_notice(
-        &self,
-        palette: Palette,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let session = self.sources.session.read(cx);
-        if !session.is_away() {
-            return None;
-        }
-        let is_stopped = session.is_server_here() && !session.local_server().is_running();
-        let server = match self.sources.catalogue.read(cx).server_name() {
-            "" => "the server",
-            name => name,
-        };
-        let text = if is_stopped {
-            "The server on this PC is stopped.".to_owned()
-        } else {
-            format!("Can't reach {server}. Trying again.")
-        };
-        let start = is_stopped.then(|| {
-            let start = cx.listener(|this, _: &ClickEvent, _, cx| {
-                let session = this.sources.session.clone();
-                session.update(cx, |session, cx| session.run_here(cx));
-            });
-            link("start-server", "Start it", palette, start)
-        });
-        Some(
-            div()
-                .flex_none()
-                .h(px(32.))
-                .gap(px(8.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(palette.up)
-                .text_color(palette.warn)
-                .child(text)
-                .children(start),
-        )
     }
 
     pub(super) fn content(&self, cx: &App) -> AnyElement {

@@ -432,9 +432,12 @@ mod tests {
     fn names_the_pc_in_plain_characters() {
         assert_eq!(
             user_agent("Büro (1)"),
-            "LastMediaServerDesktop/0.1.0 (B%C3%BCro%20%281%29)"
+            format!("LastMediaServerDesktop/{APP_VERSION} (B%C3%BCro%20%281%29)")
         );
-        assert_eq!(user_agent(""), "LastMediaServerDesktop/0.1.0");
+        assert_eq!(
+            user_agent(""),
+            format!("LastMediaServerDesktop/{APP_VERSION}")
+        );
     }
 
     #[test]

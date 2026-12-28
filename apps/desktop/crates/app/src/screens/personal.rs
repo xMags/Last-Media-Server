@@ -3,7 +3,7 @@
 use crate::{
     controls::{ChoiceBar, button, setting, setting_value},
     preferences::Preferences,
-    state::Session,
+    state::{Session, UpdateStep, Updates},
     theme::{Palette, ThemeChoice},
 };
 use gpui_kit::{App, ClickEvent, Div, Entity, Window, div, prelude::*, px};
@@ -35,13 +35,25 @@ pub fn password_row(
     setting("Password", "", palette, control)
 }
 
-pub fn version_row(palette: Palette) -> Div {
-    setting(
-        "App version",
-        "",
-        palette,
-        setting_value(APP_VERSION, palette),
-    )
+/// The version of the app, and the way to a newer one that was put off.
+pub fn version_row(updates: &Entity<Updates>, palette: Palette, cx: &App) -> Div {
+    let waiting = updates.read(cx).waiting();
+    let hint = waiting.map(|(version, _)| format!("Version {version} is ready"));
+    let install = waiting.map(|(_, step)| {
+        let updates = updates.clone();
+        let install = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            updates.update(cx, Updates::install);
+        };
+        let is_installing = step == UpdateStep::Installing;
+        button("Restart to update", palette, install).disabled(is_installing)
+    });
+    let control = div()
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .child(setting_value(APP_VERSION, palette))
+        .children(install);
+    setting("App version", hint.unwrap_or_default(), palette, control)
 }
 
 pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> Div {

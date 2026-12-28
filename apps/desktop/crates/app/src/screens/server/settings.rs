@@ -73,6 +73,7 @@ impl SettingsPage {
                 cx.notify();
             }),
             cx.observe(&sources.preferences, |_, _, cx| cx.notify()),
+            cx.observe(&sources.updates, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &server_name,
                 window,
@@ -313,7 +314,7 @@ impl SettingsPage {
             theme_row(&self.sources.preferences, palette, cx),
             password_row(palette, change_password),
             sign_out_row(&self.sources.session, palette, cx),
-            version_row(palette),
+            version_row(&self.sources.updates, palette, cx),
         ]
     }
 }

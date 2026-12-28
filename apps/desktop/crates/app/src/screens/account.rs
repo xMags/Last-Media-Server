@@ -33,6 +33,7 @@ impl AccountScreen {
         let subscriptions = vec![
             cx.observe(&sources.session, |_, _, cx| cx.notify()),
             cx.observe(&sources.preferences, |_, _, cx| cx.notify()),
+            cx.observe(&sources.updates, |_, _, cx| cx.notify()),
         ];
         let focus = cx.focus_handle();
         Self {
@@ -73,7 +74,7 @@ impl Render for AccountScreen {
             theme_row(&self.sources.preferences, palette, cx),
             password_row(palette, change_password),
             setting("Server", address, palette, setting_value(server, palette)),
-            version_row(palette),
+            version_row(&self.sources.updates, palette, cx),
             sign_out_row(&session, palette, cx),
         ];
         let page = div()

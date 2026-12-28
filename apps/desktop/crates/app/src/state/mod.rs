@@ -8,6 +8,7 @@ mod remote;
 mod session;
 mod sign_in_store;
 mod unnamed;
+mod updates;
 
 pub use catalogue::Catalogue;
 pub use owned::Owned;
@@ -15,3 +16,4 @@ pub use pictures::{PictureSize, Pictures};
 pub use remote::{Remote, save};
 pub use session::{Outdated, Session, SessionEvent, SessionState, SetupCode};
 pub use unnamed::{Settled, Unnamed};
+pub use updates::{UpdateStep, Updates};

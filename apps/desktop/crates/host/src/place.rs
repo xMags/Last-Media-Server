@@ -51,6 +51,16 @@ impl Place {
         format!("Local\\{MAIN_NAME}.{profile}.{object}")
     }
 
+    /// The version of the app that last ran the server.
+    pub fn version_file(&self) -> PathBuf {
+        self.folder.join("version.txt")
+    }
+
+    /// The database as it was before that version.
+    pub fn backup_folder(&self) -> PathBuf {
+        self.folder.join("before-update")
+    }
+
     /// Nothing when no server was ever started here.
     pub fn settings(&self) -> Option<HostSettings> {
         let text = fs::read(self.settings_file()).ok()?;

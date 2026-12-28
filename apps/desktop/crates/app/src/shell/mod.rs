@@ -1,4 +1,5 @@
 mod frame;
+mod notice;
 mod page;
 mod pages;
 
@@ -6,7 +7,8 @@ use crate::{
     players::PlayRequest,
     preferences::Preferences,
     screens::{Browse, ScreenEvent, SignInScreen, Sources},
-    state::{Catalogue, Owned, Pictures, Remote, Session, SessionEvent, Unnamed},
+    start::Start,
+    state::{Catalogue, Owned, Pictures, Remote, Session, SessionEvent, Unnamed, Updates},
     theme::{Palette, TypeScale},
     window::remember_place,
 };
@@ -18,10 +20,9 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use lms_host::LocalServer;
 use lms_library::Shelf;
 use page::{Page, Place};
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 /// How long a page may take to be ready before it is shown without its details.
 const LONGEST_WAIT: Duration = Duration::from_millis(120);
@@ -88,18 +89,18 @@ pub fn bind_keys(cx: &mut App) {
 impl Shell {
     pub fn new(
         preferences: Entity<Preferences>,
-        local_server: LocalServer,
-        data_folder: &Path,
-        profile: Option<&str>,
+        start: &Start,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let remembered = preferences.clone();
         let pc_name = std::env::var("COMPUTERNAME").unwrap_or_default();
+        let (local_server, profile) = (start.local_server(), start.profile.as_deref());
+        let updates = cx.new(|cx| Updates::new(start, preferences.clone(), cx));
         let session = cx.new(|cx| Session::new(remembered, local_server, profile, pc_name, cx));
         let catalogue = cx.new(|cx| Catalogue::new(session.clone(), cx));
         let pictures =
-            cx.new(|cx| Pictures::new(data_folder.join("pictures"), session.clone(), cx));
+            cx.new(|cx| Pictures::new(start.folder.join("pictures"), session.clone(), cx));
         let unnamed = cx.new(|cx| Unnamed::new(session.clone(), catalogue.clone(), cx));
         let sources = Sources {
             owned: Owned::new(&session, cx),
@@ -108,6 +109,7 @@ impl Shell {
             pictures,
             unnamed,
             preferences,
+            updates,
         };
 
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
@@ -155,6 +157,7 @@ impl Shell {
         let mut subscriptions = vec![
             cx.observe(&sources.session, |_, _, cx| cx.notify()),
             cx.observe(&sources.catalogue, |_, _, cx| cx.notify()),
+            cx.observe(&sources.updates, |_, _, cx| cx.notify()),
             cx.observe(&sources.owned.libraries, |this, _, cx| {
                 this.follow_libraries(cx)
             }),
@@ -437,7 +440,7 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .child(self.title_bar(palette, window, cx))
-                    .children(self.away_notice(palette, cx))
+                    .children(self.notice(palette, cx))
                     .child(div().flex_1().min_h_0().child(self.content(cx))),
             )
             .children(self.message_box(palette))
