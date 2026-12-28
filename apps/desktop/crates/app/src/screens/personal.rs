@@ -68,7 +68,7 @@ pub fn sign_out_row(session: &Entity<Session>, palette: Palette, cx: &App) -> St
     let sign_out = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
         session.update(cx, |session, cx| session.sign_out(cx));
     };
-    let control = button("Sign out", palette, sign_out);
+    let control = button("Sign out", palette, sign_out).removing();
     setting(
         Icon::Person,
         "Signed in",

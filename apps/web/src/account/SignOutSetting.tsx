@@ -10,7 +10,7 @@ export function SignOutSetting() {
   const isAway = useIsAway()
   return (
     <Setting icon={<PersonIcon />} label="Signed in" hint={name} problem={problem}>
-      <Button onClick={() => void run(signOut)} disabled={isBusy || isAway}>
+      <Button look="danger" onClick={() => void run(signOut)} disabled={isBusy || isAway}>
         Sign out
       </Button>
     </Setting>
