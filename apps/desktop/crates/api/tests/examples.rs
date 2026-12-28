@@ -1,0 +1,69 @@
+//! Reads the example answers the server's own tests keep up to date. When one of these fails,
+//! the server changed something this app relies on.
+
+use lms_api::{
+    AlbumPage, FilmPage, Health, Library, Me, NextEpisode, ShowPage, TitleKind, WatchingItem,
+};
+use serde::de::DeserializeOwned;
+use std::{fs, path::Path};
+
+fn example<T: DeserializeOwned>(name: &str) -> T {
+    let folder =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../server/test/desktop-examples");
+    let text = fs::read_to_string(folder.join(format!("{name}.json"))).unwrap();
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+#[test]
+fn reads_who_is_there() {
+    assert!(example::<Health>("health").oldest_desktop_app.is_some());
+    assert!(example::<Me>("me").is_owner());
+}
+
+#[test]
+fn reads_the_library() {
+    let library: Library = example("library");
+    let film = &library.films[0];
+    assert_eq!(
+        (film.name.as_str(), film.year),
+        ("The Long Harbour", Some(2019))
+    );
+    assert_eq!(film.quality.as_deref(), Some("2160p HDR10"));
+    assert_eq!(
+        (
+            library.shows[0].episodes.held,
+            library.shows[0].episodes.aired
+        ),
+        (3, 5)
+    );
+    assert_eq!(library.albums[0].format.as_deref(), Some("FLAC 24/96"));
+    assert!(library.albums[0].cover.is_some());
+}
+
+#[test]
+fn reads_what_is_being_watched() {
+    let watching: Vec<WatchingItem> = example("watching");
+    assert_eq!(watching[0].kind, TitleKind::Film);
+    assert_eq!(watching[0].progress.unwrap().position_sec, 600.0);
+    assert_eq!(watching[1].episode.as_ref().unwrap().number, 4);
+}
+
+#[test]
+fn reads_the_pages() {
+    let film: FilmPage = example("film");
+    assert!(film.files[0].folder.is_some());
+    let show: ShowPage = example("show");
+    assert_eq!(
+        show.next,
+        Some(NextEpisode {
+            season: 1,
+            episode: 4
+        })
+    );
+    assert!(!show.seasons[0].episodes[1].held);
+    let album: AlbumPage = example("album");
+    assert_eq!(
+        album.discs[1].tracks[0].artist.as_deref(),
+        Some("Ash Grove")
+    );
+}

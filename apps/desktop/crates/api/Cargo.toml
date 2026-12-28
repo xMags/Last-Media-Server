@@ -1,0 +1,17 @@
+[package]
+name = "lms-api"
+description = "Talks to a Last Media Server: requests, answers and errors."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2.0.27"
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+url = "2.5.9"
+
+[lints]
+workspace = true

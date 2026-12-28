@@ -7,3 +7,4 @@ config
 dev-data
 docker/media
 apps/server/test
+apps/desktop
