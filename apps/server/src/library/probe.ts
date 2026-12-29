@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { runTool } from '../tools/runTool.js'
 
 /** Raised when more is read from a file, so the next scan reads files saved before that again. */
 const PROBE_VERSION = 3
@@ -136,20 +136,18 @@ export function isCurrentProbe(stored: string | null): boolean {
   return stored === null || (JSON.parse(stored) as ProbeInfo).version === PROBE_VERSION
 }
 
+const MAX_PROBE_BYTES = 8 * 1024 * 1024
+
 /**
  * Runs ffprobe with a timeout. A file ffprobe can't read still gets served;
  * it just has no quality details. Missing ffprobe (plain local dev) is the same.
  */
 export function createFfprobe(binary = 'ffprobe', timeoutMs = 30_000): Prober {
-  return (file) =>
-    new Promise((resolve) => {
-      execFile(
-        binary,
-        ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file],
-        { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
-        (err, stdout) => resolve(err ? null : parseFfprobe(stdout)),
-      )
-    })
+  return async (file) => {
+    const args = ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]
+    const result = await runTool(binary, args, { timeoutMs, maxOutputBytes: MAX_PROBE_BYTES })
+    return result.ok ? parseFfprobe(result.output) : null
+  }
 }
 
 /** "2160p Dolby Vision · HEVC 10-bit" style label for stream lists. Halo reads its badges out of these words. */

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,6 +6,7 @@ import type { Db } from '../db/client.js'
 import { mediaFiles, titles } from '../db/schema.js'
 import type { Logger } from '../log.js'
 import { sniffImage } from '../metadata/artwork.js'
+import { runTool } from '../tools/runTool.js'
 
 /**
  * Pictures taken from a title's own video, for titles the catalogue has no
@@ -205,24 +205,22 @@ const FILTER = [
 /** Runs ffmpeg (no shell; the path comes from the database) with a time limit. */
 export function createFfmpegStillMaker(log: Logger, binary = 'ffmpeg', timeoutMs = 30_000): StillMaker {
   let missing = false
-  return (input, atSec, out) =>
-    new Promise((resolve) => {
-      if (missing) return resolve(false)
-      const args = [
-        '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2',
-        '-max_pixels', String(MAX_FRAME_PIXELS), '-ss', String(atSec), '-i', input, '-an', '-sn', '-dn',
-        '-filter_complex', FILTER,
-        '-map', '[poster]', '-frames:v', '1', '-q:v', '4', '-f', 'image2', '-update', '1', out.poster,
-        '-map', '[wide]', '-frames:v', '1', '-q:v', '4', '-f', 'image2', '-update', '1', out.wide,
-      ]
-      execFile(binary, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024, windowsHide: true }, (err) => {
-        if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
-          missing = true
-          log.info('ffmpeg not found; titles without artwork get no pictures from their video')
-        }
-        resolve(!err)
-      })
-    })
+  return async (input, atSec, out) => {
+    if (missing) return false
+    const args = [
+      '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2',
+      '-max_pixels', String(MAX_FRAME_PIXELS), '-ss', String(atSec), '-i', input, '-an', '-sn', '-dn',
+      '-filter_complex', FILTER,
+      '-map', '[poster]', '-frames:v', '1', '-q:v', '4', '-f', 'image2', '-update', '1', out.poster,
+      '-map', '[wide]', '-frames:v', '1', '-q:v', '4', '-f', 'image2', '-update', '1', out.wide,
+    ]
+    const result = await runTool(binary, args, { timeoutMs })
+    if (!result.ok && result.isMissing) {
+      missing = true
+      log.info('ffmpeg not found; titles without artwork get no pictures from their video')
+    }
+    return result.ok
+  }
 }
 
 /** The file a title's pictures come from: its largest playable one. */
