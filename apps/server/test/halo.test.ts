@@ -318,7 +318,7 @@ describe('Halo account API', () => {
     expect(linkAsked.some((u) => u.startsWith('https://cinemeta.test/meta/'))).toBe(true)
 
     const { global } = await (await call('/addons', { bearer })).json()
-    const videos = global[0].manifest.catalogs.find((c: { name: string }) => c.name === 'Videos')
+    const videos = global[0].manifest.catalogs.find((c: { name: string }) => c.name === 'Your Videos')
     const catalog = await (await call(`/catalog?addon=lms-files&type=movie&id=${videos.id}`, { bearer })).json()
     const untitled = catalog.metas.find((m: { id: string }) => m.id.startsWith('lms:'))
     const own = await (await call(`/meta?type=movie&id=${encodeURIComponent(untitled.id)}&ownAddons=device`, { bearer })).json()

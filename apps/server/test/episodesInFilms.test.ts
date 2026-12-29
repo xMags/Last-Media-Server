@@ -146,7 +146,7 @@ describe('episodes among films', () => {
     const [{ id }] = await ask('/api/users')
     const { key } = await (await s.request('/api/keys', { body: { userId: id, label: 'TV', app: 'halo' }, cookie })).json()
     const { catalogs } = await ask(`/addon/${key}/manifest.json`)
-    expect(catalogs.map((c: { type: string; name: string }) => [c.type, c.name])).toEqual([['movie', 'Mixed'], ['series', 'Shows']])
+    expect(catalogs.map((c: { type: string; name: string }) => [c.type, c.name])).toEqual([['movie', 'Your Movies'], ['series', 'Your Shows']])
 
     const names = async (c: { type: string; id: string }) => {
       const { metas } = await ask(`/addon/${key}/catalog/${c.type}/${c.id}.json`)

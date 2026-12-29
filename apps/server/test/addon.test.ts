@@ -45,8 +45,21 @@ describe('Halo add-on', () => {
     const res = await get('/manifest.json')
     expect(res.headers.get('access-control-allow-origin')).toBe('*')
     const m = Manifest.parse(await res.json())
-    expect(m.catalogs.map((c) => [c.type, c.name])).toEqual([['movie', 'Films'], ['series', 'TV Shows'], ['movie', 'Videos']])
+    expect(m.catalogs.map((c) => [c.type, c.name])).toEqual([['movie', 'Your Movies'], ['series', 'Your Shows'], ['movie', 'Your Videos']])
     expect(m.id).toMatch(/^org\.lastmediaserver\.[0-9a-f]{12}$/)
+  })
+
+  it('keeps the names of libraries that would otherwise be called the same', async () => {
+    const { s, get, cookie } = await withKey()
+    writeFile(s.deps.env.mediaRoot, 'kids/Paper Boat (2015).mkv', 100)
+    writeFile(s.deps.env.mediaRoot, 'clips/Rain.mp4', 100)
+    await s.request('/api/libraries', { body: { name: 'Kids', kind: 'movies', folders: ['kids'] }, cookie })
+    await s.request('/api/libraries', { body: { name: 'Clips', kind: 'videos', folders: ['clips'] }, cookie })
+    await s.deps.scanner.whenIdle()
+
+    const m = Manifest.parse(await (await get('/manifest.json')).json())
+    // The last row holds the videos found among the films.
+    expect(m.catalogs.map((c) => c.name)).toEqual(['Films', 'Your Shows', 'Kids', 'Clips', 'Your Videos'])
   })
 
   it('refuses unknown or revoked keys', async () => {
@@ -217,7 +230,7 @@ describe('Halo add-on', () => {
     const guest = await (await s.request('/api/users', { body: { name: 'Guest', allLibraries: false, libraryIds: [shows.id] }, cookie })).json()
     const { key } = await (await s.request('/api/keys', { body: { userId: guest.id, label: 'TV', app: 'halo' }, cookie })).json()
     const m = await (await s.request(`/addon/${key}/manifest.json`)).json()
-    expect(m.catalogs.map((c: { name: string }) => c.name)).toEqual(['TV Shows'])
+    expect(m.catalogs.map((c: { name: string }) => c.name)).toEqual(['Your Shows'])
     expect((await (await s.request(`/addon/${key}/stream/movie/tt1111111.json`)).json()).streams).toEqual([])
   })
 })

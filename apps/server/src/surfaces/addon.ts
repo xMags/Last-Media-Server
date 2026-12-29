@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { and, asc, desc, eq, gte, inArray, lte, ne, not, sql } from 'drizzle-orm'
+import { type SQL, and, asc, desc, eq, gte, inArray, lte, ne, not, sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import { keyByPublicId, visibleLibraryIds } from '../auth/access.js'
 import { resolveKey } from '../auth/keys.js'
@@ -31,6 +31,9 @@ const PAGE = 100
 const VIDEOS = 'videos'
 /** The catalogue of shows found among films. Libraries of shows have their own. */
 const SHOWS = 'shows'
+/** Headings of the rows on Halo's home page. */
+const ROW_NAMES = { movies: 'Your Movies', shows: 'Your Shows', videos: 'Your Videos' }
+type LibraryRow = typeof libraries.$inferSelect
 type TitleRow = typeof titles.$inferSelect
 type StremioType = 'movie' | 'series'
 
@@ -145,6 +148,17 @@ export function addonRoutes(deps: AppDeps) {
     const libs = a.libIds.length
       ? db.select().from(libraries).where(and(inArray(libraries.id, a.libIds), ne(libraries.kind, 'music'))).orderBy(asc(libraries.createdAt)).all()
       : []
+    const idsOfKinds = (...kinds: LibraryRow['kind'][]) => libs.filter((lib) => kinds.includes(lib.kind)).map((lib) => lib.id)
+    const holds = (libraryIds: number[], what: SQL) =>
+      Boolean(db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, libraryIds), what, playable)).get())
+    const hasLooseVideos = holds(idsOfKinds('movies', 'shows'), isVideoRow)
+    const hasLooseShows = holds(idsOfKinds('movies'), eq(titles.type, 'show'))
+    /** A library's own name is only needed to tell it from another row of the same kind. */
+    const rowName = ({ kind, name }: LibraryRow) => {
+      const hasLooseRow = (kind === 'videos' && hasLooseVideos) || (kind === 'shows' && hasLooseShows)
+      if (kind === 'music' || hasLooseRow || idsOfKinds(kind).length > 1) return name
+      return ROW_NAMES[kind]
+    }
     const catalogs = libs.map((lib) => {
       const genres = new Set<string>()
       for (const r of db.select({ g: titles.genres }).from(titles).where(eq(titles.libraryId, lib.id)).all()) {
@@ -153,7 +167,7 @@ export function addonRoutes(deps: AppDeps) {
       return {
         type: lib.kind === 'shows' ? 'series' : 'movie',
         id: `lib-${lib.publicId}`,
-        name: lib.name,
+        name: rowName(lib),
         extra: [
           { name: 'search', isRequired: false },
           { name: 'skip', isRequired: false },
@@ -161,13 +175,11 @@ export function addonRoutes(deps: AppDeps) {
         ],
       }
     })
-    const mixed = libs.filter((lib) => lib.kind !== 'videos').map((lib) => lib.id)
-    if (db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, mixed), isVideoRow, playable)).get()) {
-      catalogs.push({ type: 'movie', id: VIDEOS, name: 'Videos', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
+    if (hasLooseVideos) {
+      catalogs.push({ type: 'movie', id: VIDEOS, name: ROW_NAMES.videos, extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
     }
-    const ofFilms = libs.filter((lib) => lib.kind === 'movies').map((lib) => lib.id)
-    if (db.select({ id: titles.id }).from(titles).where(and(inArray(titles.libraryId, ofFilms), eq(titles.type, 'show'), playable)).get()) {
-      catalogs.push({ type: 'series', id: SHOWS, name: 'Shows', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
+    if (hasLooseShows) {
+      catalogs.push({ type: 'series', id: SHOWS, name: ROW_NAMES.shows, extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] })
     }
     // Linked add-ons are passed on whole: their catalogues after ours, and their
     // types and id prefixes added to ours, so apps ask this server for their titles.
