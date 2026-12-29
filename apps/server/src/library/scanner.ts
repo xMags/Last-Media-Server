@@ -9,6 +9,7 @@ import type { ArtworkCache } from '../metadata/artwork.js'
 import { stillSources, type VideoStills } from '../media/stills.js'
 import { pickCandidate } from '../metadata/cinemeta.js'
 import { type MetaDetail, type MetadataProvider, MetadataUnavailable } from '../metadata/provider.js'
+import { type FolderAccess, isOpen, unlimitedAccess } from './folderAccess.js'
 import { joinFilmsToTheirShows, moveEpisodesToShows } from './episodesInFilms.js'
 import {
   type EpisodeGuess,
@@ -24,6 +25,7 @@ import {
   showInFileName,
 } from './parse.js'
 import { type Prober, isCurrentProbe } from './probe.js'
+import { Refusals } from './refusals.js'
 import { guessTitle, isVideo, isVideoRow, videoKey, videoName } from './videos.js'
 import { walkFiles } from './walk.js'
 
@@ -67,6 +69,8 @@ export interface ScannerDeps {
   artwork?: ArtworkCache
   /** Pictures from the video itself for titles without catalogue artwork. */
   stills?: VideoStills
+  /** Which folders the server gets to see; all of them when left out. */
+  folderAccess?: FolderAccess
 }
 
 interface DirEntry {
@@ -152,6 +156,10 @@ export class Scanner {
     const folders = db.select().from(libraryFolders).where(eq(libraryFolders.libraryId, lib.id)).all()
     const okFolders: string[] = []
     const missing: string[] = []
+    const access = this.deps.folderAccess ?? unlimitedAccess
+    const refusals = new Refusals(access)
+    /** Files Windows keeps from the server even in an open folder. */
+    let refused = 0
     const dirs = new Map<string, DirEntry>()
     /** Sub-folders that failed to open (a network share hiccup): what is under them is kept as it was. */
     const unread: string[] = []
@@ -160,14 +168,18 @@ export class Scanner {
     if (lib.kind === 'music') this.deps.music?.start?.(lib)
 
     for (const folder of folders) {
+      // Waits for the owner, who is asked in the app. What is known of it stays.
+      if (!isOpen(access, folder.path)) continue
       const ok = await fs.stat(folder.path).then((s) => s.isDirectory(), () => false)
       if (!ok) {
         missing.push(folder.path)
         continue
       }
       try {
-        for await (const file of walkFiles(folder.path, signal, unread, folders.map((f) => f.path))) {
+        const openFolder = (dir: string) => refusals.openFolder(dir, folder.path)
+        for await (const file of walkFiles(folder.path, signal, unread, folders.map((f) => f.path), openFolder)) {
           if (signal.aborted) break
+          if (!(await refusals.canRead(file, folder.path))) refused += 1
           const ext = path.extname(file).toLowerCase()
           if (lib.kind !== 'music' && VIDEO_EXTENSIONS.has(ext)) {
             const fileId = await this.scanVideo(lib, folder.path, file, gen, signal)
@@ -193,6 +205,7 @@ export class Scanner {
 
     this.attachSubtitles(dirs, gen)
     if (unread.length) log.warn('Some folders could not be read; their files are kept as they were', { library: lib.name, folders: unread.slice(0, 10) })
+    if (refused) log.warn('Windows keeps some files from the server', { library: lib.name, files: refused })
     this.removeGone(lib, gen, okFolders, folders.map((f) => f.path), unread)
     if (lib.kind === 'music') await this.deps.music?.finish?.(lib, gen, okFolders)
     else {

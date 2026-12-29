@@ -1,3 +1,4 @@
+import type { Dir } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isBrowsable, isWithin } from './folders.js'
@@ -10,7 +11,13 @@ import { isBrowsable, isWithin } from './folders.js'
  * simply deleted), so the caller can keep what it knew about them; an
  * unreadable root throws.
  */
-export async function* walkFiles(root: string, signal?: AbortSignal, unread?: string[], within: string[] = [root]): AsyncGenerator<string> {
+export async function* walkFiles(
+  root: string,
+  signal?: AbortSignal,
+  unread?: string[],
+  within: string[] = [root],
+  openFolder: (dir: string) => Promise<Dir> = (dir) => fs.opendir(dir),
+): AsyncGenerator<string> {
   const stack = [root]
   const withinReal = await Promise.all(within.map((folder) => fs.realpath(folder).catch(() => folder)))
   let first = true
@@ -19,7 +26,7 @@ export async function* walkFiles(root: string, signal?: AbortSignal, unread?: st
     const dir = stack.pop()!
     let handle
     try {
-      handle = await fs.opendir(dir)
+      handle = await openFolder(dir)
     } catch (err) {
       if (first) throw err
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') unread?.push(dir)

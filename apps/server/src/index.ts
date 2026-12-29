@@ -10,8 +10,12 @@ import { PasswordSignIn } from './auth/passwordSignIn.js'
 import { loadEnv } from './config/env.js'
 import { getSetting } from './config/settings.js'
 import type { AppDeps } from './context.js'
-import { openDb } from './db/client.js'
+import { type Db, openDb } from './db/client.js'
+import { libraryFolders } from './db/schema.js'
 import { findWebDir } from './http/static.js'
+import { HostLink } from './door/hostLink.js'
+import { takeFromDoor } from './door/visitors.js'
+import { AppFolderAccess, unlimitedAccess } from './library/folderAccess.js'
 import { createFfprobe } from './library/probe.js'
 import { MusicScanner } from './library/music.js'
 import { Scanner } from './library/scanner.js'
@@ -19,6 +23,7 @@ import { ScanScheduler } from './library/scheduler.js'
 import { addDefaultAddons } from './links/defaults.js'
 import { LinkedMusic } from './links/linkedMusic.js'
 import { LinkedServices } from './links/service.js'
+import { LocalTunnel } from './outside/localTunnel.js'
 import { OutsideAccess } from './outside/service.js'
 import { TunnelRunner } from './outside/tunnel.js'
 import { ArtworkCache } from './metadata/artwork.js'
@@ -37,6 +42,7 @@ function main(): void {
   const env = loadEnv()
   const log = createLogger(env.logLevel)
   fs.mkdirSync(env.configDir, { recursive: true })
+  if (env.box) useOwnTemporaryFolder(env.configDir)
 
   const database = openDb(path.join(env.configDir, 'lms.db'))
   const secret = loadOrCreateSecret(env.configDir)
@@ -45,7 +51,9 @@ function main(): void {
   const metadata = createCinemeta(log)
   const artwork = new ArtworkCache(path.join(env.configDir, 'artwork'), log)
   const stills = new VideoStills(path.join(env.configDir, 'stills'), log, createFfmpegStillMaker(log))
-  const scanner = new Scanner({ db: database.db, log, prober: createFfprobe(), metadata, now, artwork, stills, music: new MusicScanner(database.db, log, now) })
+  const host = new HostLink()
+  const folderAccess = env.box ? new AppFolderAccess(env.box.allowedFile, host) : unlimitedAccess
+  const scanner = new Scanner({ db: database.db, log, prober: createFfprobe(), metadata, now, artwork, stills, folderAccess, music: new MusicScanner(database.db, log, now) })
   const links = new LinkedServices({ db: database.db, secret, log, now })
   const deps: AppDeps = {
     db: database.db,
@@ -55,6 +63,7 @@ function main(): void {
     log,
     now,
     scanner,
+    folderAccess,
     metadata,
     artwork,
     stills,
@@ -68,10 +77,13 @@ function main(): void {
       secret,
       log,
       port: env.port,
-      // The Docker image ships cloudflared here; anywhere else it's looked up on PATH.
-      tunnel: new TunnelRunner({ binary: fs.existsSync(CLOUDFLARED) ? CLOUDFLARED : 'cloudflared', log, now }),
+      // It leads back to this PC, where nothing in the box may go, so there the app runs it.
+      tunnel: new TunnelRunner({ program: env.box ? host : localTunnel(), log, now }),
     }),
-    onConfigChanged: () => scheduler.refresh(),
+    onConfigChanged: () => {
+      host.tellUsedFolders(folderPaths(database.db))
+      scheduler.refresh()
+    },
     // Docker copies the console next to the server; in a checkout it sits in apps/web.
     webDir: findWebDir([
       process.env.LMS_WEB_DIR,
@@ -101,11 +113,14 @@ function main(): void {
     ])
   }
 
+  host.tellUsedFolders(folderPaths(database.db))
   scheduler.start()
   deps.outside.resume()
   const server = http.createServer(createRequestListener(deps))
-  server.listen(env.port, env.host, () => {
-    log.info('Listening', { version: VERSION, address: `${env.host}:${env.port}`, config: env.configDir })
+  if (env.box) takeFromDoor(server, (socket) => host.attach(socket))
+  const address = env.box ? { path: env.box.door } : { port: env.port, host: env.host }
+  server.listen(address, () => {
+    log.info('Listening', { version: VERSION, address: env.box?.door ?? `${env.host}:${env.port}`, config: env.configDir })
   })
 
   let stopping = false
@@ -116,6 +131,7 @@ function main(): void {
     scheduler.stop()
     clearInterval(manifestTimer)
     void deps.outside.shutdown()
+    host.close()
     server.close(() => {
       database.close()
       process.exit(0)
@@ -133,6 +149,27 @@ function main(): void {
     process.stdin.on('error', () => shutdown('stdin closed'))
     process.stdin.resume()
   }
+}
+
+/**
+ * Windows gives a program in a box a temporary folder of its own choice, which isn't always there.
+ * What a server that crashed left behind goes at the next start.
+ */
+function useOwnTemporaryFolder(configDir: string): void {
+  const folder = path.join(configDir, 'tmp')
+  fs.rmSync(folder, { recursive: true, force: true })
+  fs.mkdirSync(folder, { recursive: true })
+  process.env.TEMP = folder
+  process.env.TMP = folder
+}
+
+/** The Docker image ships cloudflared in its own place; anywhere else it's looked up on PATH. */
+function localTunnel(): LocalTunnel {
+  return new LocalTunnel({ binary: fs.existsSync(CLOUDFLARED) ? CLOUDFLARED : 'cloudflared' })
+}
+
+function folderPaths(db: Db): string[] {
+  return db.select({ path: libraryFolders.path }).from(libraryFolders).all().map((folder) => folder.path)
 }
 
 /** Only the account that runs the server can read the file, which is what the code has to prove. */

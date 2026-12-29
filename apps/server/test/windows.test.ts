@@ -68,6 +68,34 @@ describe('a server without a media root', () => {
   })
 })
 
+describe('a server that sees only the folders opened in the app', () => {
+  it('keeps what it knows of a folder that is closed', async () => {
+    let open: string[] = []
+    const s = makeServer({ folderAccess: { openFolders: () => open, renew: async () => {} } })
+    const films = fs.realpathSync.native(s.deps.env.mediaRoot)
+    fs.writeFileSync(path.join(films, 'Harbour.mkv'), 'x'.repeat(100))
+    ;(s.deps as AppDeps).env.mediaRoot = null
+    const cookie = await s.claim()
+    const add = () => s.request('/api/libraries', { body: { name: 'Films', kind: 'movies', folders: [films] }, cookie })
+    const ask = async (address: string) => (await s.request(address, { cookie })).json()
+
+    expect((await (await add()).json()).code).toBe('folder_closed')
+    expect((await ask('/api/browse')).folders).toEqual([])
+
+    open = [films]
+    expect((await ask('/api/browse')).folders).toMatchObject([{ path: films }])
+    expect((await ask(`/api/browse?path=${encodeURIComponent(films)}`)).crumbs).toHaveLength(2)
+    const library = await (await add()).json()
+    await s.deps.scanner.whenIdle()
+    expect((await ask('/api/libraries'))[0]).toMatchObject({ files: 1, titles: 1, closedFolders: [] })
+
+    open = []
+    await s.request(`/api/libraries/${library.id}/scan`, { method: 'POST', cookie })
+    await s.deps.scanner.whenIdle()
+    expect((await ask('/api/libraries'))[0]).toMatchObject({ files: 1, titles: 1, closedFolders: [films], lastScanError: null })
+  })
+})
+
 describe('a setup code an app on the same PC reads', () => {
   it('says when it was used', () => {
     let used = 0

@@ -12,8 +12,18 @@ const EnvSchema = z.object({
   LMS_PORT: z.coerce.number().int().min(1).max(65535).default(4810),
   LMS_LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   LMS_SETUP_CODE_FILE: z.string().min(1).optional(),
+  LMS_DOOR: z.string().min(1).optional(),
+  LMS_ALLOWED_FILE: z.string().min(1).optional(),
   LMS_STOP_WITH_STDIN: z.enum(['0', '1']).default('0'),
 })
+
+/** How the server reaches out of its box, and what it may see. */
+export interface Box {
+  /** The pipe that connections come in by, as nobody on the PC can connect to a port in the box. */
+  door: string
+  /** Where the app writes what the owner has allowed. */
+  allowedFile: string
+}
 
 export interface Env {
   configDir: string
@@ -28,6 +38,8 @@ export interface Env {
   setupCodeFile: string | null
   /** Windows has no polite way to stop a program from outside, so the one that started it closes its input. */
   stopWithStdin: boolean
+  /** Set in the Windows app, which runs the server in a box of Windows'. */
+  box: Box | null
 }
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env, platform = process.platform): Env {
@@ -48,5 +60,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, platform = proc
     logLevel: e.LMS_LOG_LEVEL,
     setupCodeFile: e.LMS_SETUP_CODE_FILE ?? null,
     stopWithStdin: e.LMS_STOP_WITH_STDIN === '1',
+    box: boxOf(e.LMS_DOOR, e.LMS_ALLOWED_FILE),
   }
+}
+
+function boxOf(door: string | undefined, allowedFile: string | undefined): Box | null {
+  if (!door && !allowedFile) return null
+  // With only one of them the server would run without its walls, or without a way in.
+  if (!door || !allowedFile) throw new Error('Invalid environment: LMS_DOOR and LMS_ALLOWED_FILE belong together')
+  return { door, allowedFile }
 }

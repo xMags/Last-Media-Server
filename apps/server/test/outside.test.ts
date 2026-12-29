@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkOrigin, checkProof, normalizeOrigin } from '../src/outside/check.js'
+import { LocalTunnel } from '../src/outside/localTunnel.js'
 import { TunnelRunner, explainTunnelError, parseTunnelToken } from '../src/outside/tunnel.js'
 import { silentLogger } from '../src/log.js'
 import { setSettings } from '../src/config/settings.js'
@@ -74,7 +75,7 @@ describe('tunnel tokens', () => {
 describe('the tunnel runner', () => {
   it('connects, and stops when asked', async () => {
     const stub = stubSpawn()
-    const runner = new TunnelRunner({ binary: 'x', log: silentLogger, now: () => new Date(), spawn: stub.spawnFn, pollMs: 20, backoffMs: 20 })
+    const runner = new TunnelRunner({ program: new LocalTunnel({ binary: 'x', spawn: stub.spawnFn, pollMs: 20 }), log: silentLogger, now: () => new Date(), backoffMs: 20 })
     runner.start(TOKEN)
     expect(runner.status().state).toBe('starting')
     await until(() => runner.status().state === 'connected')
@@ -87,7 +88,7 @@ describe('the tunnel runner', () => {
 
   it('keeps retrying a refused token, with the reason', async () => {
     const stub = stubSpawn()
-    const runner = new TunnelRunner({ binary: 'x', log: silentLogger, now: () => new Date(), spawn: stub.spawnFn, pollMs: 20, backoffMs: 20 })
+    const runner = new TunnelRunner({ program: new LocalTunnel({ binary: 'x', spawn: stub.spawnFn, pollMs: 20 }), log: silentLogger, now: () => new Date(), backoffMs: 20 })
     runner.start(tokenFor('bad'))
     await until(() => stub.starts() >= 2)
     expect(runner.status()).toMatchObject({ state: 'retrying', error: expect.stringMatching(/refused this token/) })
@@ -98,7 +99,7 @@ describe('the tunnel runner', () => {
   })
 
   it('says so when the program is missing, without retrying', async () => {
-    const runner = new TunnelRunner({ binary: path.join(os.tmpdir(), 'no-such-cloudflared'), log: silentLogger, now: () => new Date(), pollMs: 20, backoffMs: 20 })
+    const runner = new TunnelRunner({ program: new LocalTunnel({ binary: path.join(os.tmpdir(), 'no-such-cloudflared'), pollMs: 20 }), log: silentLogger, now: () => new Date(), backoffMs: 20 })
     runner.start(TOKEN)
     await until(() => runner.status().state === 'failed')
     expect(runner.status().error).toMatch(/tunnel program is missing/)

@@ -9,6 +9,7 @@ import { LIBRARY_KINDS, type LibraryKind, albums, libraries, libraryFolders, med
 import { ApiError } from '../http/errors.js'
 import { readJson } from '../http/validate.js'
 import { listDrives } from '../library/drives.js'
+import { isOpen } from '../library/folderAccess.js'
 import { type FolderSummary, folderName, isWithin, listSubfolders, resolveMediaFolder, summarizeFolder } from '../library/folders.js'
 import { AUDIO_EXTENSIONS } from '../library/music.js'
 import { VIDEO_EXTENSIONS } from '../library/parse.js'
@@ -44,7 +45,7 @@ export function libraryRoutes(deps: AppDeps) {
 
   /** Resolves folders to real paths inside the media root. Folders the library already has are kept as stored, so an unplugged drive doesn't block an edit. */
   const resolveAll = async (input: string[], keep: string[] = []) => {
-    const folders = [...new Set(await Promise.all(input.map((f) => (keep.includes(f) ? f : resolveMediaFolder(deps.env.mediaRoot, f)))))]
+    const folders = [...new Set(await Promise.all(input.map((f) => (keep.includes(f) ? f : resolveMediaFolder(deps.env.mediaRoot, f, deps.folderAccess.openFolders())))))]
     for (const f of folders) {
       if (folders.some((g) => g !== f && isWithin(g, f))) throw new ApiError(400, 'folder_nested', `${folderName(f)} is inside another folder you picked.`)
     }
@@ -114,6 +115,8 @@ export function libraryRoutes(deps: AppDeps) {
       name: lib.name,
       kind: lib.kind,
       folders: folders.map((f) => f.path),
+      /** Those the owner still has to open to the server, in the app on the PC it runs on. */
+      closedFolders: folders.map((f) => f.path).filter((f) => !isOpen(deps.folderAccess, f)),
       files: files?.n ?? 0,
       bytes: Number(files?.bytes ?? 0),
       bytesByKind: bytesByKind(lib),
@@ -182,6 +185,8 @@ export function libraryRoutes(deps: AppDeps) {
   app.post('/:id/scan', (c) => {
     const lib = find(c.req.param('id'))
     deps.scanner.enqueue(lib.id)
+    // The app asks for this after it opened a folder, which can be watched from now on.
+    deps.onConfigChanged()
     return c.json(toDto(lib), 202)
   })
 
@@ -217,16 +222,17 @@ interface Place {
   path: string
 }
 
-async function foldersIn(dir: string): Promise<Place[]> {
-  if (dir === THIS_PC) return (await listDrives()).map((drive) => ({ name: folderName(drive), path: drive }))
+async function foldersIn(dir: string, openFolders: string[] | null): Promise<Place[]> {
+  if (dir === THIS_PC) return (openFolders ?? (await listDrives())).map((folder) => ({ name: folderName(folder), path: folder }))
   return (await listSubfolders(dir)).map((name) => ({ name, path: path.join(dir, name) }))
 }
 
 /** The way down to a folder, starting with the place the picker opens at. */
-function crumbsTo(dir: string, root: string): Place[] {
+function crumbsTo(dir: string, root: string, openFolders: string[] | null): Place[] {
   if (dir === root) return [{ name: root === THIS_PC ? 'This PC' : 'Media', path: root }]
-  const above = path.dirname(dir) === dir ? root : path.dirname(dir)
-  return [...crumbsTo(above, root), { name: folderName(dir), path: dir }]
+  const isTop = path.dirname(dir) === dir || openFolders?.some((open) => open === dir)
+  const above = isTop ? root : path.dirname(dir)
+  return [...crumbsTo(above, root, openFolders), { name: folderName(dir), path: dir }]
 }
 
 /** Folder picker for the Add and Edit library dialogs. */
@@ -248,10 +254,11 @@ export function browseRoutes(deps: AppDeps) {
 
   app.get('/', async (c) => {
     const { mediaRoot } = deps.env
+    const openFolders = deps.folderAccess.openFolders()
     const root = mediaRoot === null ? THIS_PC : await resolveMediaFolder(mediaRoot, '.')
     const asked = c.req.query('path')
-    const dir = asked ? await resolveMediaFolder(mediaRoot, asked) : root
-    const folders = await foldersIn(dir)
+    const dir = asked ? await resolveMediaFolder(mediaRoot, asked, openFolders) : root
+    const folders = await foldersIn(dir, openFolders)
     const owners = deps.db
       .select({ path: libraryFolders.path, id: libraries.publicId, name: libraries.name })
       .from(libraryFolders)
@@ -282,7 +289,7 @@ export function browseRoutes(deps: AppDeps) {
     const [here] = await Promise.all([countedHere, ...Array.from({ length: 4 }, worker)])
     const hasFolders = await Promise.all(folders.map(async (f) => (await listSubfolders(f.path)).length > 0))
 
-    const crumbs = crumbsTo(dir, root)
+    const crumbs = crumbsTo(dir, root, openFolders)
     return c.json({
       root,
       path: dir,

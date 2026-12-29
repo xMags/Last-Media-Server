@@ -24,6 +24,8 @@ export function settingsRoutes(deps: AppDeps) {
     port: deps.env.port,
     mediaRoot: deps.env.mediaRoot,
     runsIn: deps.env.runsIn,
+    /** Whether folders are opened to the server in the app on its PC, and nowhere else. */
+    opensFoldersInApp: deps.env.box !== null,
   })
 
   app.get('/', (c) => c.json(view()))

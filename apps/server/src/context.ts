@@ -6,6 +6,7 @@ import { clientAddress, isProxy } from './http/clientAddress.js'
 import type { UserRow } from './auth/sessions.js'
 import type { Env } from './config/env.js'
 import type { Db } from './db/client.js'
+import type { FolderAccess } from './library/folderAccess.js'
 import type { Scanner } from './library/scanner.js'
 import type { LinkedMusic } from './links/linkedMusic.js'
 import type { LinkedServices } from './links/service.js'
@@ -27,6 +28,8 @@ export interface AppDeps {
   log: Logger
   now: () => Date
   scanner: Scanner
+  /** Which folders of the machine the server gets to see. */
+  folderAccess: FolderAccess
   metadata: MetadataProvider
   /** The owner's TMDB key, for people search and link lookups in Halo. */
   tmdb: TmdbKey

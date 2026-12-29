@@ -9,6 +9,7 @@
     "state": "off",
     "error": null,
     "since": null,
+    "isAllowed": true,
     "tokenSet": false,
     "tunnelId": null
   },

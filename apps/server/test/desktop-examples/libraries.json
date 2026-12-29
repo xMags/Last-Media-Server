@@ -6,6 +6,7 @@
     "folders": [
       "/media/films"
     ],
+    "closedFolders": [],
     "files": 1,
     "bytes": 5000,
     "bytesByKind": {
@@ -28,6 +29,7 @@
     "folders": [
       "/media/home"
     ],
+    "closedFolders": [],
     "files": 1,
     "bytes": 700,
     "bytesByKind": {
@@ -50,6 +52,7 @@
     "folders": [
       "/media/tv"
     ],
+    "closedFolders": [],
     "files": 3,
     "bytes": 3300,
     "bytesByKind": {
@@ -72,6 +75,7 @@
     "folders": [
       "/media/music"
     ],
+    "closedFolders": [],
     "files": 3,
     "bytes": 6006,
     "bytesByKind": {
@@ -94,6 +98,7 @@
     "folders": [
       "/media/clips"
     ],
+    "closedFolders": [],
     "files": 1,
     "bytes": 600,
     "bytesByKind": {

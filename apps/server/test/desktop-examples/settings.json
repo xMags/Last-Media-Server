@@ -10,5 +10,6 @@
   "tmdbKey": "none",
   "port": 0,
   "mediaRoot": "/media",
-  "runsIn": "docker"
+  "runsIn": "docker",
+  "opensFoldersInApp": false
 }

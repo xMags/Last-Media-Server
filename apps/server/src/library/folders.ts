@@ -7,10 +7,15 @@ import { isVideoSize } from './parse.js'
  * Resolves `input` (absolute, or relative to the media root) to a real folder
  * inside the media root. Symlinks and `..` are resolved first, so a folder
  * can't point outside what the owner mounted. Without a media root any folder
- * of the PC will do, given in full.
+ * of the PC will do, given in full, unless the owner has to open it first.
  */
-export async function resolveMediaFolder(mediaRoot: string | null, input: string): Promise<string> {
-  if (mediaRoot === null) return realFolder(input, input)
+export async function resolveMediaFolder(mediaRoot: string | null, input: string, openFolders: string[] | null = null): Promise<string> {
+  if (mediaRoot === null) {
+    if (openFolders && !isWithinAny(openFolders, input)) throw folderClosed(input)
+    const real = await realFolder(input, input)
+    if (openFolders && !isWithinAny(openFolders, real)) throw folderClosed(input)
+    return real
+  }
 
   const rootReal = await fs.realpath(mediaRoot).catch(() => {
     throw new ApiError(400, 'no_media_root', `The media folder ${mediaRoot} isn't mounted.`)
@@ -20,6 +25,10 @@ export async function resolveMediaFolder(mediaRoot: string | null, input: string
     throw new ApiError(400, 'outside_media', `Folders must be inside ${mediaRoot}.`)
   }
   return real
+}
+
+function folderClosed(shown: string): ApiError {
+  return new ApiError(400, 'folder_closed', `The server isn't allowed to read ${shown}. Add it in the app on the PC the server runs on.`)
 }
 
 async function realFolder(folder: string, shown: string): Promise<string> {
@@ -129,6 +138,10 @@ export async function summarizeFolder(dir: string, deadline: number, videoExt: S
     // Breaking out of `for await` closes the handle; a finished loop closes it too.
   }
   return out
+}
+
+function isWithinAny(outer: string[], inner: string): boolean {
+  return outer.some((folder) => isWithin(folder, inner))
 }
 
 /** True when `inner` is `outer` or a folder inside it. */
