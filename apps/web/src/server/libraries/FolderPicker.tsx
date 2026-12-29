@@ -49,6 +49,9 @@ export function FolderPicker({ picked, libraryId, onChange, onFirstPick }: Folde
         )}
       </div>
       {isInContainer && <p className="hint">Other folders have to be added to the container first.</p>}
+      {settings?.opensFoldersInApp && (
+        <p className="hint">Other folders have to be added in the app on the PC the server runs on.</p>
+      )}
       <Picked
         folders={picked}
         root={browse?.root ?? ''}

@@ -86,7 +86,7 @@ interface LibraryRowProps {
 }
 
 function LibraryRow({ library, isLocked, run, onOpen }: LibraryRowProps) {
-  const { name, folders, files, bytes, overlaps, scan } = library
+  const { name, folders, closedFolders, files, bytes, overlaps, scan } = library
   return (
     <tr>
       <th scope="row" className="long">
@@ -96,6 +96,12 @@ function LibraryRow({ library, isLocked, run, onOpen }: LibraryRowProps) {
             {folder}
           </div>
         ))}
+        {closedFolders.length > 0 && (
+          <div className="hint warn">
+            The server isn't allowed to read {closedFolders.join(', ')} yet. Allow it in the app on the PC
+            the server runs on.
+          </div>
+        )}
         {overlaps.length > 0 && (
           <div className="hint warn">
             Shares a folder with {overlaps.join(', ')}, so its files are scanned twice
@@ -155,6 +161,7 @@ function LastScan({ library }: { library: Library }) {
       </>
     )
   }
+  if (library.closedFolders.length > 0) return <span className="warn">Not allowed yet</span>
   if (library.lastScanError) return <span className="problem">{library.lastScanError}</span>
   return when(library.lastScanAt)
 }

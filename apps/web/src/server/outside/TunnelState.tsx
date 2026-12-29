@@ -11,6 +11,7 @@ const STATES: Record<Tunnel['state'], { text: string; tone: 'plain' | 'warn' | '
 }
 
 export function TunnelState({ tunnel }: { tunnel: Tunnel }) {
+  if (!tunnel.isAllowed) return <span className="warn">Needs your permission</span>
   const { text, tone } = STATES[tunnel.state]
   return <span className={tone}>{text}</span>
 }

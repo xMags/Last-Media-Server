@@ -13,11 +13,14 @@ const plain = (text: string): ServerStatus => ({ text, tone: 'plain' })
 const waiting = (text: string): ServerStatus => ({ text, tone: 'waiting' })
 const failing = (text: string): ServerStatus => ({ text, tone: 'failing' })
 
-type LibraryFacts = Pick<Library, 'scan' | 'lastScanError' | 'titles'>
+const NEEDS_PERMISSION = 'Needs your permission'
+
+type LibraryFacts = Pick<Library, 'scan' | 'closedFolders' | 'lastScanError' | 'titles'>
 
 export function librariesStatus(libraries: LibraryFacts[], unnamedFiles: number): ServerStatus {
   if (libraries.length === 0) return plain('None yet')
   if (libraries.some((library) => library.scan)) return plain('Scanning')
+  if (libraries.some((library) => library.closedFolders.length > 0)) return waiting(NEEDS_PERMISSION)
   if (libraries.some((library) => library.lastScanError)) return failing('Last scan failed')
   if (unnamedFiles > 0) return waiting(filesNeedAName(unnamedFiles))
   const titles = libraries.reduce((sum, library) => sum + library.titles, 0)
@@ -43,6 +46,7 @@ export function settingsStatus(version: string): ServerStatus {
 export function outsideStatus({ mode, outsideUrl, tunnel }: OutsideView): ServerStatus {
   if (mode === 'off') return plain('Home network only')
   if (mode === 'tunnel' && tunnel.tokenSet) {
+    if (!tunnel.isAllowed) return waiting(NEEDS_PERMISSION)
     if (tunnel.state === 'starting') return waiting('Connecting')
     if (tunnel.state === 'retrying') return failing('Not connected')
     if (tunnel.state === 'failed') return failing("Can't start")

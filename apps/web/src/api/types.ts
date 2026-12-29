@@ -23,6 +23,8 @@ export interface Library {
   name: string
   kind: LibraryKind
   folders: string[]
+  /** Those the server isn't allowed to read yet. */
+  closedFolders: string[]
   files: number
   bytes: number
   /** By what the files are: a library of films may hold shows and videos too. */
@@ -176,6 +178,8 @@ export interface Settings {
   mediaRoot: string | null
   /** Missing on older servers, which all ran in a container. */
   runsIn?: 'docker' | 'windows'
+  /** Whether folders are opened to the server in the app on its PC, and nowhere else. */
+  opensFoldersInApp?: boolean
 }
 
 export type OutsideMode = 'off' | 'tunnel' | 'proxy'
@@ -191,6 +195,8 @@ export interface OutsideView {
     since: string | null
     tokenSet: boolean
     tunnelId: string | null
+    /** False while it waits for the owner's word in the app. */
+    isAllowed: boolean
   }
   port: number
 }

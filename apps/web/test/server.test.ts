@@ -204,7 +204,7 @@ describe('outside access', () => {
 })
 
 describe('the list of the Server pages', () => {
-  const library = { scan: null, lastScanError: null, titles: 1200 }
+  const library = { scan: null, closedFolders: [], lastScanError: null, titles: 1200 }
   const text = (answer: { text: string; tone: string }) => `${answer.text}, ${answer.tone}`
 
   it('says what matters most about the libraries', () => {
@@ -213,6 +213,8 @@ describe('the list of the Server pages', () => {
     expect(text(librariesStatus([library], 0))).toBe('1,200 titles, plain')
     expect(text(librariesStatus([library], 2))).toBe('2 files need a name, waiting')
     expect(text(librariesStatus([library, failed], 2))).toBe('Last scan failed, failing')
+    const closed = { ...failed, closedFolders: ['D:\\Films'] }
+    expect(text(librariesStatus([library, closed], 2))).toBe('Needs your permission, waiting')
     expect(text(librariesStatus([{ ...failed, scan: 'queued' }], 2))).toBe('Scanning, plain')
   })
 
@@ -232,12 +234,17 @@ describe('the list of the Server pages', () => {
 
   it('says how the server is reached', () => {
     const url = 'https://media.example.com'
-    const status = (mode: OutsideView['mode'], state: OutsideView['tunnel']['state'], outsideUrl: string) =>
+    const status = (
+      mode: OutsideView['mode'],
+      state: OutsideView['tunnel']['state'],
+      outsideUrl: string,
+      isAllowed = true,
+    ) =>
       outsideStatus({
         mode,
         outsideUrl,
         saved: { tunnel: '', proxy: '' },
-        tunnel: { state, error: null, since: null, tokenSet: state !== 'off', tunnelId: null },
+        tunnel: { state, error: null, since: null, tokenSet: state !== 'off', tunnelId: null, isAllowed },
         port: 4810,
       }).text
     expect(status('off', 'connected', url)).toBe('Home network only')
@@ -247,6 +254,7 @@ describe('the list of the Server pages', () => {
     expect(status('tunnel', 'retrying', url)).toBe('Not connected')
     expect(status('tunnel', 'failed', url)).toBe("Can't start")
     expect(status('tunnel', 'connected', url)).toBe('media.example.com')
+    expect(status('tunnel', 'retrying', url, false)).toBe('Needs your permission')
     // A tunnel that is kept but not in use says nothing.
     expect(status('proxy', 'failed', url)).toBe('media.example.com')
   })
