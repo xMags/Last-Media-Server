@@ -317,7 +317,10 @@ impl Render for LibrariesPage {
             return page.child(hint(text, palette).pt(px(24.)));
         }
 
-        let notes = libraries.iter().flat_map(|library| notes(library, palette));
+        let is_server_here = self.sources.session.read(cx).is_server_here();
+        let notes = libraries
+            .iter()
+            .flat_map(|library| notes(library, is_server_here, palette));
         page.child(self.table(&libraries, cx).mt(px(14.)))
             .children(notes.collect::<Vec<_>>())
             .children(self.waiting_files(cx))
@@ -343,6 +346,9 @@ fn last_scan(library: &LibraryDetails, palette: Palette) -> Div {
             .child(said(doing))
             .children(so_far.map(|so_far| cell_note(so_far, palette)));
     }
+    if !library.closed_folders.is_empty() {
+        return text.text_color(palette.warn).child(said("Not allowed yet"));
+    }
     if library.last_scan_error.is_some() {
         return text
             .text_color(palette.red)
@@ -353,8 +359,21 @@ fn last_scan(library: &LibraryDetails, palette: Palette) -> Div {
 }
 
 /// What is wrong with a library, in full, below the table.
-fn notes(library: &LibraryDetails, palette: Palette) -> Vec<Div> {
+fn notes(library: &LibraryDetails, is_server_here: bool, palette: Palette) -> Vec<Div> {
     let mut notes = Vec::new();
+    if !library.closed_folders.is_empty() {
+        let folders = library.closed_folders.join(", ");
+        // In this window it is said above the page, with the button.
+        let where_to_allow = match is_server_here {
+            true => "",
+            false => " Allow it in the app on the PC the server runs on.",
+        };
+        let text = format!(
+            "{}: the server isn't allowed to read {folders} yet.{where_to_allow}",
+            library.name
+        );
+        notes.push(div().pt(px(12.)).text_color(palette.warn).child(said(text)));
+    }
     if let Some(error) = library
         .last_scan_error
         .as_ref()

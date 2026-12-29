@@ -8,6 +8,8 @@ use lms_api::{
     ConnectedApp, LibraryDetails, Outside, Person, Service, ServiceStatus, TunnelState, WayIn,
 };
 
+const NEEDS_PERMISSION: &str = "Needs your permission";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Plain,
@@ -50,6 +52,12 @@ pub fn libraries_status(libraries: &[LibraryDetails], unnamed_files: usize) -> S
     }
     if libraries
         .iter()
+        .any(|library| !library.closed_folders.is_empty())
+    {
+        return ServerStatus::waiting(NEEDS_PERMISSION);
+    }
+    if libraries
+        .iter()
         .any(|library| library.last_scan_error.is_some())
     {
         return ServerStatus::failing("Last scan failed");
@@ -88,6 +96,9 @@ pub fn outside_status(outside: &Outside) -> ServerStatus {
         return ServerStatus::plain("Home network only");
     }
     if outside.mode == WayIn::Tunnel && outside.tunnel.token_set {
+        if !outside.tunnel.is_allowed {
+            return ServerStatus::waiting(NEEDS_PERMISSION);
+        }
         match outside.tunnel.state {
             TunnelState::Starting => return ServerStatus::waiting("Connecting"),
             TunnelState::Retrying => return ServerStatus::failing("Not connected"),
@@ -116,6 +127,7 @@ mod tests {
             name: "Films".into(),
             kind: LibraryKind::Movies,
             folders: Vec::new(),
+            closed_folders: Vec::new(),
             files: 1300,
             bytes: 0,
             bytes_by_kind: None,
@@ -160,6 +172,7 @@ mod tests {
                 error: None,
                 token_set: state != TunnelState::Off,
                 tunnel_id: None,
+                is_allowed: true,
             },
             port: 4810,
         }
@@ -183,6 +196,13 @@ mod tests {
         };
         let status = libraries_status(&[library(), failed.clone()], 2);
         assert_eq!(status, ServerStatus::failing("Last scan failed"));
+
+        let closed = LibraryDetails {
+            closed_folders: vec![r"D:\Films".into()],
+            ..failed.clone()
+        };
+        let status = libraries_status(&[library(), closed], 2);
+        assert_eq!(status, ServerStatus::waiting("Needs your permission"));
 
         let scanning = LibraryDetails {
             scan: Some(Scan::Waiting(ScanWaiting::Queued)),
@@ -229,5 +249,10 @@ mod tests {
         for (mode, state, url, words) in cases {
             assert_eq!(outside_status(&outside(mode, state, url)).text, words);
         }
+
+        let mut held = outside(WayIn::Tunnel, TunnelState::Retrying, url);
+        held.tunnel.is_allowed = false;
+        let status = ServerStatus::waiting("Needs your permission");
+        assert_eq!(outside_status(&held), status);
     }
 }

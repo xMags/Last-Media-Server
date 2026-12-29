@@ -21,22 +21,27 @@ use lms_updates::answer_setup;
 use preferences::Preferences;
 use shell::Shell;
 use start::Start;
+use std::process::ExitCode;
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let launch = answer_setup(start::before_update, start::before_uninstall);
     start::leave_program_folder();
     let start = Start::new(launch)?;
+    if let Some(ended) = start.lets_server_in() {
+        return Ok(ended);
+    }
     if start.installs_update() {
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if start.is_host {
-        return start.local_server().host();
+        start.local_server().host()?;
+        return Ok(ExitCode::SUCCESS);
     }
     start.serve();
     gpui_kit::application()
         .with_assets(icons::IconFiles)
         .run(move |cx| open(start, cx));
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 fn open(start: Start, cx: &mut App) {

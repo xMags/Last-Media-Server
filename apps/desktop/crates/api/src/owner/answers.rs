@@ -9,6 +9,9 @@ pub struct LibraryDetails {
     pub name: String,
     pub kind: LibraryKind,
     pub folders: Vec<String>,
+    /// Those the server isn't allowed to read yet. Servers before 0.2.12 don't say it.
+    #[serde(default)]
+    pub closed_folders: Vec<String>,
     pub files: usize,
     pub bytes: u64,
     /// Servers before 0.2.11 don't say it.
@@ -324,6 +327,13 @@ pub struct Tunnel {
     pub error: Option<String>,
     pub token_set: bool,
     pub tunnel_id: Option<String>,
+    /// False while it waits for the owner's word. Servers before 0.2.12 don't say it.
+    #[serde(default = "yes")]
+    pub is_allowed: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

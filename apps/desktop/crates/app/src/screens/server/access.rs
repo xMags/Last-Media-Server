@@ -127,6 +127,7 @@ mod tests {
             name: id.to_uppercase(),
             kind: LibraryKind::Movies,
             folders: Vec::new(),
+            closed_folders: Vec::new(),
             files: 0,
             bytes: 0,
             bytes_by_kind: None,

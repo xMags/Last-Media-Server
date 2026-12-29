@@ -3,10 +3,11 @@
 use super::Shell;
 use crate::{
     controls::{announcement, link},
-    state::{UpdateStep, Updates},
+    state::{Permissions, UpdateStep, Updates},
     theme::Palette,
 };
 use gpui_kit::{ClickEvent, Context, Div, div, prelude::*, px};
+use lms_library::words::counted;
 
 impl Shell {
     /// One line at a time. While a version is installed the server is away on purpose.
@@ -18,7 +19,23 @@ impl Shell {
             );
         }
         self.away_notice(palette, cx)
+            .or_else(|| self.permission_notice(palette, cx))
             .or_else(|| self.update_notice(palette, cx))
+    }
+
+    fn permission_notice(&self, palette: Palette, cx: &mut Context<Self>) -> Option<Div> {
+        let permissions = self.sources.permissions.read(cx);
+        let needed = permissions.needed(cx)?;
+        let line = line(palette).text_color(palette.warn);
+        if permissions.is_allowing() {
+            return Some(line.child(announcement("Allowing it. This can take a moment.")));
+        }
+        let allow = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.sources.permissions.update(cx, Permissions::allow);
+        });
+        let text = permission_text(needed.folders.len(), needed.tunnel_id.is_some());
+        let allow = link("allow-server", "Allow", palette, allow);
+        Some(line.child(announcement(text)).child(allow))
     }
 
     fn away_notice(&self, palette: Palette, cx: &mut Context<Self>) -> Option<Div> {
@@ -92,6 +109,14 @@ impl Shell {
     }
 }
 
+fn permission_text(folders: usize, needs_tunnel: bool) -> String {
+    let folders = (folders > 0).then(|| format!("read {}", counted(folders, "folder", "folders")));
+    let tunnel = needs_tunnel.then(|| "use its tunnel".to_owned());
+    let wishes: Vec<_> = folders.into_iter().chain(tunnel).collect();
+    let wishes = wishes.join(" and ");
+    format!("The server needs your permission to {wishes}.")
+}
+
 fn line(palette: Palette) -> Div {
     div()
         .flex_none()
@@ -101,4 +126,22 @@ fn line(palette: Palette) -> Div {
         .items_center()
         .justify_center()
         .bg(palette.up)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_what_is_missing() {
+        let cases = [
+            (1, false, "read 1 folder"),
+            (3, true, "read 3 folders and use its tunnel"),
+            (0, true, "use its tunnel"),
+        ];
+        for (folders, needs_tunnel, wish) in cases {
+            let text = format!("The server needs your permission to {wish}.");
+            assert_eq!(permission_text(folders, needs_tunnel), text);
+        }
+    }
 }

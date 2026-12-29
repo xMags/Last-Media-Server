@@ -73,9 +73,12 @@ The Windows app can run the server by itself:
 3. Choose a name and password, then pick your media folders.
 
 The server starts with Windows and stays in the system tray when you close the
-window. Both can be turned off in the settings. It runs with your own Windows
-permissions, so Docker is the safer choice for a server that is open to the
-internet.
+window. Both can be turned off in the settings.
+
+It runs in an app container, a closed box of Windows, and reads only the folders
+you add in the app. So folders have to be on a disk of this PC that is formatted as
+NTFS, and an add-on that runs on the same PC can't be reached. For either of
+those, use Docker.
 
 ## Connect your apps
 
@@ -167,7 +170,9 @@ it.
 
 ## Security
 
-- **Your files:** media folders are only read, never changed.
+- **Your files:** media folders are only read, never changed. On Windows the app
+  adds a permission to each folder you pick, so that the server may read it, and
+  takes it away with the library.
 - **Passwords and keys:** account passwords are hashed with Argon2id. The server
   looks up app keys and sessions by hash. It also keeps an encrypted copy of
   dedicated Subsonic keys to verify salted tokens. Your tunnel token and TMDB

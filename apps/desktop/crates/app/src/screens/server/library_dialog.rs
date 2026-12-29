@@ -6,7 +6,7 @@ use super::{
 use crate::{
     controls::{ChoiceBar, button, dialog, field, field_label, main_button, remove_button, said},
     screens::Sources,
-    state::save,
+    state::{open_folder, save},
     theme::Palette,
 };
 use gpui_kit::{
@@ -19,6 +19,7 @@ use gpui_kit::{
 };
 use lms_api::{Client, FolderCounts, LibraryDetails, LibraryKind};
 use lms_library::folders::{folder_name, suggested_kind, suggested_name};
+use std::path::PathBuf;
 
 const KINDS: [(LibraryKind, &str); 4] = [
     (LibraryKind::Movies, "Films"),
@@ -41,6 +42,8 @@ pub struct LibraryDialog {
     browser: Option<(Entity<FolderBrowser>, Subscription)>,
     /// The window of Windows that asks for a folder, or the server that looks into one.
     choosing: Task<()>,
+    /// The folder is being opened to the server, or Windows asks the person about it.
+    is_opening: bool,
     is_saving: bool,
     problem: Option<SharedString>,
     focus: FocusHandle,
@@ -83,6 +86,7 @@ impl LibraryDialog {
             library,
             browser: None,
             choosing: Task::ready(()),
+            is_opening: false,
             is_saving: false,
             problem: None,
             focus: cx.focus_handle(),
@@ -123,10 +127,29 @@ impl LibraryDialog {
             let Some(path) = paths.first() else {
                 return;
             };
-            let path = path.to_string_lossy().into_owned();
-            this.update_in(cx, |this, window, cx| this.look_into(path, window, cx))
+            let path = path.clone();
+            this.update_in(cx, |this, window, cx| this.open_to_server(path, window, cx))
                 .ok();
         });
+    }
+
+    /// The server sees only the folders that the app has opened to it.
+    fn open_to_server(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let server = self.sources.session.read(cx).local_server().clone();
+        let opened = cx.background_spawn(async move { open_folder(&server, &folder) });
+        self.is_opening = true;
+        self.choosing = cx.spawn_in(window, async move |this, cx| {
+            let opened = opened.await;
+            this.update_in(cx, |this, window, cx| {
+                this.is_opening = false;
+                match opened {
+                    Ok(path) => this.look_into(path, window, cx),
+                    Err(problem) => this.show_problem(problem, cx),
+                }
+            })
+            .ok();
+        });
+        cx.notify();
     }
 
     /// Asks the server what is in a folder that Windows gave. It also knows the path as it
@@ -267,7 +290,9 @@ impl LibraryDialog {
                 ))
         });
         let rows: Vec<_> = rows.collect();
-        let label = if self.folders.is_empty() {
+        let label = if self.is_opening {
+            "Opening the folder…"
+        } else if self.folders.is_empty() {
             "Choose a folder"
         } else {
             "Add another folder"
@@ -281,7 +306,11 @@ impl LibraryDialog {
             .gap(px(6.))
             .child(field_label(said("Folders"), palette))
             .children(rows)
-            .child(div().flex().child(button(label, palette, choose)))
+            .child(
+                div()
+                    .flex()
+                    .child(button(label, palette, choose).disabled(self.is_opening)),
+            )
     }
 
     /// What a library can hold. Music is read in another way, so it can't become anything else,

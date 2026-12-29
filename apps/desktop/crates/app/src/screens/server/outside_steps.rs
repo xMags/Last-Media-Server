@@ -83,7 +83,12 @@ impl OutsidePage {
             return;
         }
         let change = move |client: &Client| client.save_tunnel(&pasted);
-        self.save(change, window, cx, |this, _, window, cx| {
+        self.save(change, window, cx, |this, outside, window, cx| {
+            if let Some(id) = outside.tunnel.tunnel_id {
+                this.sources
+                    .permissions
+                    .update(cx, |permissions, cx| permissions.allow_tunnel(id, cx));
+            }
             this.steps.is_replacing_token = false;
             this.steps
                 .token

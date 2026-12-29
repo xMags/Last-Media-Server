@@ -10,7 +10,8 @@ use crate::{
     screens::{Browse, ScreenEvent, SignInScreen, Sources},
     start::Start,
     state::{
-        Catalogue, Owned, Pictures, Remote, Session, SessionEvent, SessionState, Unnamed, Updates,
+        Catalogue, NotAllowed, Owned, Permissions, Pictures, Remote, Session, SessionEvent,
+        SessionState, Unnamed, Updates,
     },
     theme::{Palette, TypeScale},
     window::remember_place,
@@ -112,8 +113,11 @@ impl Shell {
         let pictures =
             cx.new(|cx| Pictures::new(start.folder.join("pictures"), session.clone(), cx));
         let unnamed = cx.new(|cx| Unnamed::new(session.clone(), catalogue.clone(), cx));
+        let owned = Owned::new(&session, cx);
+        let permissions = cx.new(|cx| Permissions::new(session.clone(), owned.clone(), cx));
         let sources = Sources {
-            owned: Owned::new(&session, cx),
+            owned,
+            permissions,
             session,
             catalogue,
             pictures,
@@ -171,6 +175,10 @@ impl Shell {
             cx.observe(&sources.session, |_, _, cx| cx.notify()),
             cx.observe(&sources.catalogue, |_, _, cx| cx.notify()),
             cx.observe(&sources.updates, |_, _, cx| cx.notify()),
+            cx.observe(&sources.permissions, |_, _, cx| cx.notify()),
+            cx.subscribe(&sources.permissions, |this, _, NotAllowed(why), cx| {
+                this.say(why.clone(), cx);
+            }),
             cx.observe(&sources.owned.libraries, |this, _, cx| {
                 this.follow_libraries(cx)
             }),

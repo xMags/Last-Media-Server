@@ -1,13 +1,10 @@
 use crate::{
-    place::{HostSettings, Place},
-    program::Program,
+    contained::Contained,
     signal::{Owned, StopSignal},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::{
     mem::size_of,
-    os::windows::io::AsRawHandle,
-    process::Child,
     time::{Duration, Instant},
 };
 use windows::Win32::{
@@ -29,24 +26,24 @@ const STEADY_TIME: Duration = Duration::from_secs(120);
 /// The server gives itself 5 seconds to finish what it is sending.
 const STOP_TIME: Duration = Duration::from_secs(8);
 
-/// Keeps the server running until it is told to stop. Blocks its thread that long.
+/// Keeps the server running until it is told to stop, and notes each time it ended without. Blocks its thread that long.
 pub fn supervise(
-    program: &Program,
-    place: &Place,
-    settings: HostSettings,
+    family: &Family,
+    prepare: impl Fn() -> Result<Contained>,
     stop: &StopSignal,
+    note: impl Fn(anyhow::Error),
 ) -> Result<()> {
-    let family = Family::new().context("creating the job of the server")?;
     let mut pause = FIRST_PAUSE;
     loop {
         let started = Instant::now();
-        let mut server = program.start(place, settings)?;
-        family.add(&server)?;
+        let server = prepare()?;
+        family.add(server.handle())?;
+        server.run()?;
         if waits_for_stop(&server, stop) {
             return end(server);
         }
 
-        server.wait().context("reading how the server ended")?;
+        note(anyhow!("the server ended by itself, {}", server.outcome()));
         if started.elapsed() >= STEADY_TIME {
             pause = FIRST_PAUSE;
         }
@@ -58,42 +55,37 @@ pub fn supervise(
 }
 
 /// Waits until the server ends by itself (false) or has to be stopped (true).
-fn waits_for_stop(server: &Child, stop: &StopSignal) -> bool {
-    let either = [stop.handle(), HANDLE(server.as_raw_handle())];
+fn waits_for_stop(server: &Contained, stop: &StopSignal) -> bool {
+    let either = [stop.handle(), server.handle()];
     // SAFETY: both handles stay open while this waits: the caller owns the server and the signal.
     unsafe { WaitForMultipleObjects(&either, false, INFINITE) == WAIT_OBJECT_0 }
 }
 
-fn is_given_within(stop: &StopSignal, time: Duration) -> bool {
-    wait(stop.handle(), time)
-}
-
 /// Closes the server's input, which it takes as the request to stop, and waits for it.
-fn end(mut server: Child) -> Result<()> {
-    drop(server.stdin.take());
-    if !wait(HANDLE(server.as_raw_handle()), STOP_TIME) {
-        server.kill().context("ending the server")?;
+fn end(mut server: Contained) -> Result<()> {
+    server.close_input();
+    if !server.ends_within(STOP_TIME) {
+        server.kill()?;
     }
-    server.wait().context("reading how the server ended")?;
     Ok(())
 }
 
-fn wait(object: HANDLE, time: Duration) -> bool {
+fn is_given_within(stop: &StopSignal, time: Duration) -> bool {
     let time = u32::try_from(time.as_millis()).unwrap_or(INFINITE);
-    // SAFETY: the callers own the object and keep it open.
-    unsafe { WaitForSingleObject(object, time) == WAIT_OBJECT_0 }
+    // SAFETY: the signal is open as long as `stop`.
+    unsafe { WaitForSingleObject(stop.handle(), time) == WAIT_OBJECT_0 }
 }
 
 fn longer(pause: Duration) -> Duration {
     (pause * 2).min(LONGEST_PAUSE)
 }
 
-/// The server and every program it starts. Windows ends them all when the host is gone, even
+/// The server, its tunnel and every program they start. Windows ends them all when the host is gone, even
 /// if it crashed, so none is left behind holding the port.
-struct Family(Owned);
+pub struct Family(Owned);
 
 impl Family {
-    fn new() -> windows::core::Result<Self> {
+    pub fn new() -> windows::core::Result<Self> {
         // SAFETY: a job without a name or special rights; the handle is owned from here on.
         let job = Owned::new(unsafe { CreateJobObjectW(None, None) }?);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -110,11 +102,10 @@ impl Family {
         Ok(Self(job))
     }
 
-    fn add(&self, server: &Child) -> Result<()> {
-        let process = HANDLE(server.as_raw_handle());
+    pub fn add(&self, process: HANDLE) -> Result<()> {
         // SAFETY: both handles are open: `self` owns the job and the caller the process.
         unsafe { AssignProcessToJobObject(self.0.handle(), process) }
-            .context("adding the server to its job")
+            .context("adding a program to the job of the server")
     }
 }
 

@@ -3,8 +3,8 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE},
         System::Threading::{
-            CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, OpenEventW, OpenMutexW,
-            SYNCHRONIZATION_SYNCHRONIZE, SetEvent,
+            CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, OpenMutexW,
+            ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE, SetEvent, WaitForSingleObject,
         },
     },
     core::{HSTRING, Result},
@@ -84,6 +84,29 @@ impl StopSignal {
 
     pub fn handle(&self) -> HANDLE {
         self.0.handle()
+    }
+}
+
+/// Held while one program changes something that others change too. Belongs to its thread.
+pub struct Turn(Owned);
+
+impl Turn {
+    pub fn wait_for(place: &Place, thing: &str) -> Result<Self> {
+        let name = HSTRING::from(place.object_name(thing));
+        // SAFETY: the name outlives the call; the handle is owned from here on. One whose owner
+        // crashed is handed on as well, and what it guards is always written whole.
+        unsafe {
+            let turn = Owned::new(CreateMutexW(None, false, &name)?);
+            WaitForSingleObject(turn.handle(), INFINITE);
+            Ok(Self(turn))
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // SAFETY: held by this thread since `wait_for`.
+        let _ = unsafe { ReleaseMutex(self.0.handle()) };
     }
 }
 

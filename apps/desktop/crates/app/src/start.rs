@@ -2,10 +2,14 @@
 
 use anyhow::{Context as _, Result};
 use lms_host::{
-    HOST_ARGUMENT, LocalServer, PROFILE_ARGUMENT, SIGN_IN_ARGUMENT, StartProblem, is_app_open,
+    HOST_ARGUMENT, LET_IN_ARGUMENT, LocalServer, PROFILE_ARGUMENT, SIGN_IN_ARGUMENT, StartProblem,
+    is_app_open,
 };
 use lms_updates::{Launch, Progress, ReadyUpdate, Updater};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 const FOLDER_NAME: &str = "Last Media Server";
 /// Starts the server of this PC as well, whichever server the app is signed in to.
@@ -21,6 +25,8 @@ pub struct Start {
     pub failed_update: Option<ReadyUpdate>,
     is_sign_in: bool,
     needs_server: bool,
+    /// Opens this folder to the server, with the rights of an administrator, and nothing else.
+    lets_server_into: Option<PathBuf>,
 }
 
 impl Start {
@@ -42,6 +48,7 @@ impl Start {
             failed_update: None,
             is_sign_in: false,
             needs_server: false,
+            lets_server_into: None,
         };
         let mut arguments = std::env::args().skip(1);
         while let Some(argument) = arguments.next() {
@@ -49,6 +56,7 @@ impl Start {
                 HOST_ARGUMENT => start.is_host = true,
                 SIGN_IN_ARGUMENT => start.is_sign_in = true,
                 SERVE_ARGUMENT => start.needs_server = true,
+                LET_IN_ARGUMENT => start.lets_server_into = arguments.next().map(PathBuf::from),
                 PROFILE_ARGUMENT => start.use_profile(arguments.next())?,
                 _ => {}
             }
@@ -67,6 +75,15 @@ impl Start {
 
     pub fn local_server(&self) -> LocalServer {
         LocalServer::new(&self.folder, self.profile.as_deref())
+    }
+
+    /// Whether this was only started to open a folder, and if so, how that went.
+    pub fn lets_server_in(&self) -> Option<ExitCode> {
+        let folder = self.lets_server_into.as_ref()?;
+        Some(match self.local_server().let_in(folder) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        })
     }
 
     /// Hands over to the setup program when a new version waits and nothing of the app is in
@@ -148,9 +165,14 @@ pub fn before_update() {
 /// Takes back what the app has set in Windows. Libraries and accounts stay on the PC.
 pub fn before_uninstall() {
     before_update();
-    let removed = installed_server().and_then(|server| server.start_with_windows(false));
-    if let Err(error) = removed {
+    let Ok(server) = installed_server() else {
+        return;
+    };
+    if let Err(error) = server.start_with_windows(false) {
         eprintln!("Could not take the server out of the sign-in: {error:#}");
+    }
+    if let Err(error) = server.leave_windows() {
+        eprintln!("Could not take back what the server was allowed: {error:#}");
     }
 }
 
@@ -190,6 +212,7 @@ mod tests {
             failed_update: None,
             is_sign_in: true,
             needs_server: false,
+            lets_server_into: None,
         };
         assert_eq!(start.arguments(), ["--host"]);
 

@@ -41,8 +41,18 @@ impl Place {
         self.folder.join("server.log")
     }
 
+    /// Written by the server, so it lies among its own things.
     pub fn setup_code_file(&self) -> PathBuf {
-        self.folder.join("setup-code.txt")
+        self.data_folder().join("setup-code.txt")
+    }
+
+    /// What the server may read but not change.
+    pub fn shared_folder(&self) -> PathBuf {
+        self.folder.join("shared")
+    }
+
+    pub fn allowed_file(&self) -> PathBuf {
+        self.shared_folder().join("allowed.json")
     }
 
     /// The name that Windows knows one of the host's shared objects by.

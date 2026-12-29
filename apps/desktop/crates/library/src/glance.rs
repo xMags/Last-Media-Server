@@ -61,6 +61,7 @@ mod tests {
             name: "One".into(),
             kind,
             folders: Vec::new(),
+            closed_folders: Vec::new(),
             files: 1,
             bytes,
             bytes_by_kind: None,

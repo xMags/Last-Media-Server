@@ -476,6 +476,11 @@ fn paused_note(outside: &Outside, way: WayIn) -> Option<SharedString> {
 }
 
 fn tunnel_line(outside: &Outside, palette: Palette) -> Div {
+    if !outside.tunnel.is_allowed {
+        let text = "The tunnel needs your permission. Allow it in the app on the PC the server \
+                    runs on.";
+        return div().text_color(palette.warn).child(announcement(text));
+    }
     let (text, ink) = match outside.tunnel.state {
         TunnelState::Off => ("The tunnel is off", palette.ink3),
         TunnelState::Starting => ("The tunnel is connecting", palette.warn),

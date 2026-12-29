@@ -1,12 +1,19 @@
 use crate::{
     HOST_ARGUMENT, PROFILE_ARGUMENT,
+    access::{Access, is_open, open_folder},
+    admin,
+    allowed::{self, FolderProblem},
+    app_container::AppContainer,
+    assistance::Assistance,
     backup::copy_before_new_version,
+    door::PIPE_NAME,
+    link::Helper,
     place::{HostSettings, Place},
     port::{PROFILE_PORT, USUAL_PORT, free_port, is_taken},
     program::Program,
     signal::{RunningMark, StopSignal},
     startup,
-    supervisor::supervise,
+    supervisor::{Family, supervise},
     tray::Tray,
 };
 use anyhow::{Context, Result, ensure};
@@ -15,9 +22,11 @@ use std::{
     env,
     fs::{self, OpenOptions},
     io::Write,
+    net::{Ipv4Addr, TcpListener},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
@@ -25,6 +34,7 @@ use windows::Win32::System::Threading::DETACHED_PROCESS;
 
 /// The host gives the server 8 seconds to end.
 const LONGEST_STOP: Duration = Duration::from_secs(12);
+const LONGEST_SETUP_CODE: usize = 16;
 const STOP_CHECK_DELAY: Duration = Duration::from_millis(50);
 
 /// Why the server couldn't be started.
@@ -108,7 +118,35 @@ impl LocalServer {
     /// whose PC runs the server.
     pub fn setup_code(&self) -> Option<String> {
         let code = fs::read_to_string(self.place.setup_code_file()).ok()?;
-        Some(code.trim().to_owned()).filter(|code| !code.is_empty())
+        Some(code.trim().to_owned()).filter(|code| is_setup_code(code))
+    }
+
+    /// Lets the server read a folder and everything in it, and returns the folder's full name.
+    /// Takes seconds when it holds many files, so this must not run on the window's own thread.
+    pub fn open_folder(&self, folder: &Path) -> Result<String, FolderProblem> {
+        allowed::open_folder(&self.place, folder, allowed::let_in)
+    }
+
+    /// The same for a folder that isn't the person's own. Windows asks them for it first.
+    pub fn open_folder_as_admin(&self, folder: &Path) -> Result<String, FolderProblem> {
+        allowed::open_folder(&self.place, folder, admin::let_in)
+    }
+
+    /// Is what `open_folder_as_admin` starts with an administrator's rights.
+    pub fn let_in(&self, folder: &Path) -> Result<(), FolderProblem> {
+        allowed::let_in(&self.place, folder)
+    }
+
+    /// Lets the server use this tunnel, which leads from the internet to this PC. It starts by
+    /// itself then.
+    pub fn allow_tunnel(&self, tunnel_id: &str) -> Result<()> {
+        allowed::allow_tunnel(&self.place, tunnel_id)
+    }
+
+    /// Takes back what Windows was told about the server, before the app is uninstalled.
+    pub fn leave_windows(&self) -> Result<()> {
+        allowed::close_folders(&self.place, |_| false)?;
+        AppContainer::of(&self.place)?.delete()
     }
 
     pub fn log_file(&self) -> PathBuf {
@@ -154,13 +192,19 @@ impl LocalServer {
             self.note(&problem);
         }
         keep_looking_for_updates();
+        let container = self.open_box(&program)?;
+        let family = Arc::new(Family::new().context("creating the job of the server")?);
+        let assistance = self.assist(&program, &container, &family, settings)?;
         let stop = StopSignal::create(&self.place)?;
         let tray = Tray::new(self.place.profile())?;
         let closer = tray.closer();
 
         thread::scope(|threads| {
             let server = threads.spawn(|| {
-                let ended = supervise(&program, &self.place, settings, &stop);
+                let prepare = || program.prepare(&container, &self.place, settings);
+                let note = |problem| self.note(&problem);
+                let ended = supervise(&family, prepare, &stop, note);
+                drop(assistance);
                 closer.close();
                 ended
             });
@@ -169,6 +213,53 @@ impl LocalServer {
             stop.give();
             server.join().expect("the thread of the server panicked")
         })
+    }
+
+    /// Makes the server's box, with what it needs of its own in reach. The box may only read
+    /// the program and what the host tells it, or it could change what runs outside.
+    fn open_box(&self, program: &Program) -> Result<AppContainer> {
+        let container = AppContainer::of(&self.place)?;
+        container.create()?;
+        let (data, shared) = (self.place.data_folder(), self.place.shared_folder());
+        let folders = [
+            (program.folder(), Access::Read),
+            (&shared, Access::Read),
+            (&data, Access::Change),
+        ];
+        for (folder, access) in folders {
+            fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+            // Never again for the server's own folder: a link it made there would then open
+            // whatever it leads to.
+            if !is_open(folder, container.sid())? {
+                open_folder(folder, container.sid(), access)
+                    .with_context(|| format!("opening {} to the server", folder.display()))?;
+            }
+        }
+        Ok(container)
+    }
+
+    /// Opens the server's port and does what the server can't do from inside its box.
+    fn assist(
+        &self,
+        program: &Program,
+        container: &AppContainer,
+        family: &Arc<Family>,
+        settings: HostSettings,
+    ) -> Result<Assistance> {
+        // A profile is for trying things, so other devices can't reach its server.
+        let reached_at = match self.place.profile() {
+            Some(_) => Ipv4Addr::LOCALHOST,
+            None => Ipv4Addr::UNSPECIFIED,
+        };
+        let listener = TcpListener::bind((reached_at, settings.port))
+            .with_context(|| format!("opening port {}", settings.port))?;
+        let helper = Helper {
+            place: self.place.clone(),
+            pipe: container.pipe_path(PIPE_NAME)?,
+            tunnel_program: program.tunnel_program(),
+            family: family.clone(),
+        };
+        Assistance::start(listener, helper)
     }
 
     fn start_first_time(&self) -> Result<HostSettings> {
@@ -215,6 +306,12 @@ impl LocalServer {
     fn can_start_with_windows(&self) -> bool {
         self.place.profile().is_none()
     }
+}
+
+/// The server writes the file, so what is in it isn't passed on unseen.
+fn is_setup_code(text: &str) -> bool {
+    let is_part = |letter: char| letter.is_ascii_alphanumeric() || letter == '-';
+    (1..=LONGEST_SETUP_CODE).contains(&text.len()) && text.chars().all(is_part)
 }
 
 /// Most people open the window only now and then, so the host looks as well. The download ends
