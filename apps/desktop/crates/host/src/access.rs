@@ -1,4 +1,9 @@
-use std::{ffi::c_void, fs, path::Path, ptr};
+use std::{
+    ffi::c_void,
+    fs::{self, DirEntry},
+    path::Path,
+    ptr,
+};
 use windows::{
     Win32::{
         Foundation::{ERROR_SUCCESS, GENERIC_EXECUTE, GENERIC_READ, HLOCAL, LocalFree, MAX_PATH},
@@ -39,16 +44,21 @@ impl Access {
 }
 
 /// Lets `who` into a folder and all that is in it, now and later. Nothing else about who may
-/// use the folder changes. Done again, it reaches files that were moved in since, as Windows
-/// leaves those as they were elsewhere. Takes seconds for a folder with many files.
+/// use the folder changes. Files that take nothing from their folder are left out; for those
+/// there is `open_newcomers`. Takes seconds for a folder with many files.
 pub fn open_folder(folder: &Path, who: PSID, access: Access) -> Result<()> {
     change_entry(folder, who, access.rights(), SET_ACCESS)
 }
 
-/// Opens what is in the folder but got nothing from it, as far as the person may.
+/// Opens what is in the folder but got nothing from it, as far as the person may. Windows leaves
+/// a moved file as it was elsewhere, and some files never take anything from their folder.
+/// What is open already stays untouched, or a watched folder would seem to change every time.
 pub fn open_newcomers(folder: &Path, who: PSID) -> anyhow::Result<()> {
     for item in fs::read_dir(folder)? {
         let Ok(item) = item else { continue };
+        if is_link(&item) {
+            continue;
+        }
         let is_known = Permissions::of(&item.path()).is_ok_and(|now| now.lets_in(who));
         if !is_known {
             // Not the person's own. The scan tells that it can't be read.
@@ -73,9 +83,36 @@ pub fn has_permissions(folder: &Path) -> Result<bool> {
     Ok(features & FILE_PERSISTENT_ACLS != 0)
 }
 
-/// Takes the entry of `open_folder` away again.
-pub fn close_folder(folder: &Path, who: PSID) -> Result<()> {
-    change_entry(folder, who, 0, REVOKE_ACCESS)
+/// Takes the entries of `open_folder` and `open_newcomers` away again. What `stays_open` says
+/// yes to keeps its own, with everything in it.
+pub fn close_folder(folder: &Path, who: PSID, stays_open: &dyn Fn(&Path) -> bool) -> Result<()> {
+    change_entry(folder, who, 0, REVOKE_ACCESS)?;
+    close_newcomers(folder, who, stays_open)
+}
+
+fn close_newcomers(folder: &Path, who: PSID, stays_open: &dyn Fn(&Path) -> bool) -> Result<()> {
+    // What the person can't look into was never opened either.
+    let Ok(items) = fs::read_dir(folder) else {
+        return Ok(());
+    };
+    for item in items.flatten() {
+        let path = item.path();
+        if is_link(&item) || stays_open(&path) {
+            continue;
+        }
+        if is_open(&path, who).unwrap_or(false) {
+            change_entry(&path, who, 0, REVOKE_ACCESS)?;
+        }
+        if item.file_type().is_ok_and(|kind| kind.is_dir()) {
+            close_newcomers(&path, who, stays_open)?;
+        }
+    }
+    Ok(())
+}
+
+/// A link may lead out of the folder, to what nobody opened.
+fn is_link(item: &DirEntry) -> bool {
+    item.file_type().is_ok_and(|kind| kind.is_symlink())
 }
 
 /// Whether the folder has an entry of its own for `who`.
@@ -202,5 +239,96 @@ impl<T> Drop for Freed<T> {
         // SAFETY: Windows made it to be freed this way, and this is its only owner. Freeing
         // nothing does nothing.
         unsafe { LocalFree(Some(HLOCAL(self.0.cast()))) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{app_container::AppContainer, place::Place};
+    use std::{path::PathBuf, process::Command};
+
+    struct Trial {
+        folder: PathBuf,
+        container: AppContainer,
+    }
+
+    impl Trial {
+        fn new(name: &str) -> Self {
+            let folder = std::env::temp_dir().join(format!("lms-{name}-{}", std::process::id()));
+            fs::create_dir_all(folder.join("album")).unwrap();
+            let container = AppContainer::of(&Place::new(&folder, Some(name))).unwrap();
+            Self { folder, container }
+        }
+
+        fn song(&self, name: &str) -> PathBuf {
+            let song = self.folder.join("album").join(name);
+            fs::write(&song, "song").unwrap();
+            song
+        }
+
+        fn who(&self) -> PSID {
+            self.container.sid()
+        }
+
+        fn reaches(&self, path: &Path) -> bool {
+            Permissions::of(path).unwrap().lets_in(self.who())
+        }
+    }
+
+    impl Drop for Trial {
+        fn drop(&mut self) {
+            // Only leaves something in the folder for temporary files.
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    /// Makes the path keep its permissions, whatever its folder says.
+    fn lock(path: &Path) {
+        let done = Command::new("icacls")
+            .arg(path)
+            .arg("/inheritance:d")
+            .output();
+        assert!(done.unwrap().status.success());
+    }
+
+    #[test]
+    fn opens_a_file_that_takes_nothing_from_its_folder() {
+        let trial = Trial::new("newcomers");
+        let (plain, locked) = (trial.song("plain.m4a"), trial.song("locked.m4a"));
+        lock(&locked);
+
+        open_folder(&trial.folder, trial.who(), Access::Read).unwrap();
+        assert!(trial.reaches(&plain));
+        assert!(!trial.reaches(&locked));
+
+        open_newcomers(&trial.folder, trial.who()).unwrap();
+        assert!(trial.reaches(&locked));
+        assert!(!is_open(&plain, trial.who()).unwrap());
+    }
+
+    #[test]
+    fn closes_newcomers_with_their_folder() {
+        let trial = Trial::new("closing");
+        let locked = trial.song("locked.m4a");
+        lock(&locked);
+        open_folder(&trial.folder, trial.who(), Access::Read).unwrap();
+        open_newcomers(&trial.folder, trial.who()).unwrap();
+
+        close_folder(&trial.folder, trial.who(), &|_| false).unwrap();
+        assert!(!trial.reaches(&trial.folder));
+        assert!(!trial.reaches(&locked));
+    }
+
+    #[test]
+    fn leaves_a_folder_open_that_is_still_used() {
+        let trial = Trial::new("still-used");
+        let (album, song) = (trial.folder.join("album"), trial.song("song.m4a"));
+        open_folder(&trial.folder, trial.who(), Access::Read).unwrap();
+        open_folder(&album, trial.who(), Access::Read).unwrap();
+
+        close_folder(&trial.folder, trial.who(), &|path| path == album).unwrap();
+        assert!(!trial.reaches(&trial.folder));
+        assert!(trial.reaches(&song));
     }
 }

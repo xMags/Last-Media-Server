@@ -108,23 +108,24 @@ pub fn close_folders(place: &Place, is_used: impl Fn(&str) -> bool) -> Result<()
             .partition(|folder| is_used(folder));
         allowed.folders = used;
         allowed.left_open.extend(unused);
-        allowed
-            .left_open
-            .retain(|folder| access::close_folder(Path::new(folder), container.sid()).is_err());
+        let used = &allowed.folders;
+        let stays_open = |path: &Path| {
+            used.iter()
+                .any(|open| is_same(open, &path.to_string_lossy()))
+        };
+        allowed.left_open.retain(|folder| {
+            access::close_folder(Path::new(folder), container.sid(), &stays_open).is_err()
+        });
     })
 }
 
-/// Reaches files that were moved into an open folder since it was opened.
+/// Reaches files that came into an open folder since it was opened and are still closed.
 pub fn renew_folder(place: &Place, folder: &str) -> Result<()> {
     if !Allowed::read(place).has_folder(folder) {
         return Ok(());
     }
     let (folder, container) = (Path::new(folder), AppContainer::of(place)?);
-    match access::open_folder(folder, container.sid(), Access::Read) {
-        // An administrator opened it. What was moved in since may still be the person's own.
-        Err(error) if is_refusal(&error) => access::open_newcomers(folder, container.sid()),
-        opened => opened.context("opening a folder again"),
-    }
+    access::open_newcomers(folder, container.sid()).context("opening a folder again")
 }
 
 fn is_refusal(error: &windows::core::Error) -> bool {
