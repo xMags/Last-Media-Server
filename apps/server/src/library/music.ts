@@ -223,8 +223,9 @@ export class MusicScanner implements KindScanner {
     if (!st) return null
     const existing = db.select().from(mediaFiles).where(eq(mediaFiles.path, file)).get()
     if (existing && existing.libraryId === lib.id && existing.size === st.size && existing.mtimeMs === Math.floor(st.mtimeMs)) {
-      const track = db.select({ id: tracks.id }).from(tracks).where(eq(tracks.mediaFileId, existing.id)).get()
-      if (track) {
+      const track = db.select({ id: tracks.id, codec: tracks.codec }).from(tracks).where(eq(tracks.mediaFileId, existing.id)).get()
+      // Without a codec the file couldn't be read: Windows may have kept it from the server, which can end.
+      if (track && track.codec !== null) {
         db.update(mediaFiles).set({ seenAt: gen }).where(eq(mediaFiles.id, existing.id)).run()
         return track.id
       }

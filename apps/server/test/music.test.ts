@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { artists, tracks } from '../src/db/schema.js'
 import { parseLrc } from '../src/library/lyrics.js'
 import { readTags, tagsFrom, titleFromFile } from '../src/library/music.js'
 import type { TagReader } from '../src/library/music.js'
@@ -72,6 +74,23 @@ describe('music scan', () => {
     const [after] = await (await s.request('/api/libraries', { cookie })).json()
     expect(after).toMatchObject({ files: 2, titles: 1 })
     expect((await (await get('/search?q=signal')).json()).results).toEqual([])
+  })
+
+  it('reads a file again that it was kept from, though the file is unchanged', async () => {
+    const { '01 - Opening.flac': kept, ...tags } = TAGS
+    const s = makeServer({ tagReader: fakeReader(tags) })
+    writeFile(s.deps.env.mediaRoot, 'music/Harbour Lights/Tidal/01 - Opening.flac', 4000)
+    const cookie = await s.claim()
+    const lib = await (await s.request('/api/libraries', { body: { name: 'Music', kind: 'music', folders: ['music'] }, cookie })).json()
+    await s.deps.scanner.whenIdle()
+    const songs = () => s.deps.db.select({ id: tracks.id, artist: artists.name, codec: tracks.codec }).from(tracks).innerJoin(artists, eq(artists.id, tracks.artistId)).all()
+    const [before] = songs()
+    expect(before).toMatchObject({ artist: 'Unknown artist', codec: null })
+
+    tags['01 - Opening.flac'] = kept!
+    await s.request(`/api/libraries/${lib.id}/scan`, { method: 'POST', body: {}, cookie })
+    await s.deps.scanner.whenIdle()
+    expect(songs()).toEqual([{ id: before!.id, artist: 'Harbour Lights', codec: 'FLAC' }])
   })
 })
 
